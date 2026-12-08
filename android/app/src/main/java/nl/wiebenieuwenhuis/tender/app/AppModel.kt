@@ -1,6 +1,7 @@
 package nl.wiebenieuwenhuis.tender.app
 
 import android.content.Context
+import nl.wiebenieuwenhuis.tender.api.ProxyHeaders
 import nl.wiebenieuwenhuis.tender.api.ClientCertificate
 import android.net.ConnectivityManager
 import android.net.Network
@@ -20,6 +21,10 @@ import kotlinx.coroutines.coroutineScope
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.TenderApplication
 import nl.wiebenieuwenhuis.tender.api.L
+import nl.wiebenieuwenhuis.tender.api.FrigateJson
+import nl.wiebenieuwenhuis.tender.ui.live.TileSize
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import nl.wiebenieuwenhuis.tender.ui.theme.ServerTints
 
 /** Which servers the tabs show: all, or one. */
@@ -33,6 +38,9 @@ enum class TileLive { Always, OnActivity, Off }
 
 /** Which stream live tiles play. */
 enum class TileStream(val raw: String) { Automatic("automatic"), Main("main"), Sub("sub") }
+
+/** The app's look, as Frigate's Appearance menu: light, dark, or the system's. */
+enum class Appearance(val raw: String) { System("system"), Light("light"), Dark("dark") }
 
 /** The app's state, shared by every screen, as `AppModel` in the iOS app. */
 object AppModel {
@@ -80,9 +88,30 @@ object AppModel {
     fun updateLargeTiles(v: Boolean) { largeTiles = v; Prefs.setBool("liveLargeTiles", v) }
     fun updateTileWholePicture(v: Boolean) { tileWholePicture = v; Prefs.setBool("tileWholePicture", v) }
     fun updatePlaybackCameraStrip(v: Boolean) { playbackCameraStrip = v; Prefs.setBool("playbackCameraStrip", v) }
+
+    /** Tile sizes chosen per camera in a camera group, as Frigate's dashboard keeps its layout per group in the
+     *  browser: "<server id>|<group, empty for all>|<camera>" → [TileSize.raw]. */
+    var tileSizes by mutableStateOf(Prefs.string("tileSizes")?.let {
+        runCatching { FrigateJson.decodeFromString(tileSizesSerializer, it) }.getOrNull()
+    } ?: emptyMap()); private set
+    fun tileSize(server: String, group: String?, camera: String): TileSize? {
+        val stored = tileSizes["$server|${group ?: ""}|$camera"] ?: return null
+        return TileSize.entries.firstOrNull { size -> size.raw == stored }
+    }
+    fun setTileSize(size: TileSize?, server: String, group: String?, camera: String) {
+        val key = "$server|${group ?: ""}|$camera"
+        tileSizes = if (size == null) tileSizes - key else tileSizes + (key to size.raw)
+        Prefs.setString("tileSizes", FrigateJson.encodeToString(tileSizesSerializer, tileSizes))
+    }
+    // A getter: `tileSizes` above reads it while AppModel is still being initialised.
+    private val tileSizesSerializer get() = MapSerializer(String.serializer(), String.serializer())
     fun updateLiveLabels(v: Boolean) { liveLabels = v; Prefs.setBool("liveLabels", v) }
     fun updateLiveGroup(v: String?) { liveGroup = v; Prefs.setString("liveGroup", v) }
     fun updateTileStream(v: TileStream) { tileStream = v; Prefs.setString("tileStream", v.raw) }
+
+    /** Light, dark or the system's look; dark unless chosen otherwise. */
+    var appearance by mutableStateOf(Appearance.entries.firstOrNull { it.raw == Prefs.string("appearance") } ?: Appearance.Dark); private set
+    fun updateAppearance(v: Appearance) { appearance = v; Prefs.setString("appearance", v.raw) }
 
     var tileLive: TileLive
         get() = if (liveGrid) TileLive.Always else if (autoLive) TileLive.OnActivity else TileLive.Off
@@ -177,11 +206,14 @@ object AppModel {
 
     fun delete(server: ServerConfig) {
         server.password = null
+        ProxyHeaders.remove(server.id)
         connections[server.id]?.stopActivityFeed()
         servers.removeAll { it.id == server.id }
         connections.remove(server.id)
         if (scopeSelection == Scope.Server(server.id)) selectScope(Scope.All)
         saveServers()
+        // Its push subscription goes too.
+        nl.wiebenieuwenhuis.tender.push.PushManager.sync()
     }
 
     // MARK: Network

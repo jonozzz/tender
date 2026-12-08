@@ -2,14 +2,16 @@
 
 # Tender for Frigate
 
-Native apps for [Frigate NVR](https://frigate.video) on iPhone, iPad, Mac and Android.
+Native apps for [Frigate NVR](https://frigate.video) on iPhone, iPad, Mac, Android and Android TV.
 Tender is an independent app, compatible with Frigate NVR; it is
 not affiliated with or endorsed by the Frigate project.
+
+Website: [sweebee.github.io/tender](https://sweebee.github.io/tender/)
 
 | App | Folder | Built with | Requires | Get it |
 | --- | --- | --- | --- | --- |
 | iPhone, iPad and Mac | [`ios/`](ios) | SwiftUI, Mac Catalyst, no third-party dependencies | iOS 17, macOS 14, Xcode 26 | [App Store](https://apps.apple.com/app/id6833388470), [TestFlight](https://testflight.apple.com/join/s6KEWhy1) |
-| Android | [`android/`](android) | Kotlin, Jetpack Compose, Material 3 | Android 9 (API 28) | [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender) |
+| Android and Android TV | [`android/`](android) | Kotlin, Jetpack Compose, Material 3 | Android 9 (API 28) | [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender) |
 
 Both apps have the same screens and follow Frigate's web UI for names and flows. A feature or
 fix in one goes into the other too, unless the platform does not allow it.
@@ -62,7 +64,7 @@ same rail and layout.
 
 ### Android
 
-The same screens in Kotlin and Jetpack Compose with Material 3, always dark like the iOS app.
+The same screens in Kotlin and Jetpack Compose with Material 3, dark by default like the iOS app.
 
 <table>
   <tr>
@@ -76,6 +78,30 @@ The same screens in Kotlin and Jetpack Compose with Material 3, always dark like
     <td align="center"><img src="docs/screenshots/android-6-playback.png" width="200"><br><sub>Playback</sub></td>
     <td align="center"><img src="docs/screenshots/android-7-timeline.png" width="200"><br><sub>Timeline</sub></td>
     <td align="center"><img src="docs/screenshots/android-8-settings.png" width="200"><br><sub>Servers</sub></td>
+  </tr>
+</table>
+
+### Android TV
+
+The same app on a TV, built for the remote: tabs at the top, the camera wall as the home screen
+(after 10 seconds the tabs step aside and the cameras fill the screen), menus as panels from the
+right, rows of cards with a large preview in Review and Explore, and a horizontal timeline in
+Playback and Motion: left and right skip 10 seconds, faster while you hold them.
+
+<p align="center"><img src="docs/screenshots/tv-1-live.jpg" width="820"><br><sub>Live: every camera of the group, with the newest alerts below</sub></p>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tv-2-camera.jpg" width="410"><br><sub>Camera: the other cameras to zap to, buttons with words</sub></td>
+    <td align="center"><img src="docs/screenshots/tv-4-playback.jpg" width="410"><br><sub>Playback with the timeline</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tv-3-review.jpg" width="410"><br><sub>Review</sub></td>
+    <td align="center"><img src="docs/screenshots/tv-6-explore.jpg" width="410"><br><sub>Explore</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tv-5-motion.jpg" width="410"><br><sub>Motion</sub></td>
+    <td align="center"><img src="docs/screenshots/tv-7-settings.jpg" width="410"><br><sub>Settings</sub></td>
   </tr>
 </table>
 
@@ -108,7 +134,7 @@ of them.
 | Screen | What it does |
 | --- | --- |
 | Live | Camera grid with refreshing snapshots, live objects and last activity from Frigate's websocket; red outline while an object moves and a dot for motion, automatic live view on activity, recent alerts as looping clips at the top (like Frigate's web UI); one or two columns |
-| Camera groups | Frigate's camera groups with its Lucide icons; one group can span all your servers (same name and icon on each); add, edit and delete, and drag its cameras into your own order; "Now active" shows the cameras where something moves, for as long as Birdseye's inactivity threshold |
+| Camera groups | Frigate's camera groups with its Lucide icons; one group can span all your servers (same name and icon on each); add, edit and delete, and drag its cameras into your own order; per group a size for each tile (small, wide, tall or large, from the tile's menu, kept on the device); "Now active" shows the cameras where something moves, for as long as Birdseye's inactivity threshold |
 | Camera | Live stream through go2rtc (MSE, with WebRTC and MJPEG as fallbacks), audio, two-way talk for cameras with a speaker, snapshot, manual recording, PTZ (ONVIF cameras), full screen, Frigate's switches, today's events, debug view (boxes, zones, masks, motion, regions, object list) |
 | Review | Alerts and detections across servers, as a grid with a timeline on iPad, Mac and tablets; filter by camera, label, zone, unreviewed and date (last 24 hours by default); mark reviewed; GenAI summaries with threat level |
 | Motion | Every camera's preview at one moment with a motion timeline beside them; drag or play fast (4× to 16×), cameras with motion get a border, tap one to open its recording there |
@@ -118,9 +144,11 @@ of them.
 | Exports | Frigate's exports and cases: play, share, save, rename, move between cases, delete |
 | Face Library | Recent recognitions and known faces: train, reclassify, upload, rename, delete |
 | Classification | Frigate's custom classification models: examples, training and the new-model wizard |
+| Notifications | Frigate's own notifications as native push notifications (iPhone, iPad and Android), switched on per server: the camera, what it saw, who and the zones, in your language, with a thumbnail; a newer notification for the same review replaces the earlier one, and tapping one opens it. Frigate's notifications can also be paused and resumed per camera |
 | Chat | Ask Frigate's GenAI chat about your cameras and events, with streamed answers (when a server has a GenAI provider with the chat role, Frigate 0.18+) |
-| Settings | Servers (add, edit, remove, reorder; login, a remote address and a client certificate), Live settings, and per server Frigate's own settings: cameras, record, detect, objects, motion, review, audio, enrichments, profiles, users, zones and masks (with an editor), streams, camera address, add-camera wizard, system status and logs, config editor, Frigate's web interface, restart |
-| Everywhere | Pinch to zoom on live and recorded video, lighter streams on mobile data, landscape with an overlay that hides on tap, English, Dutch and German (follows the device language) |
+| Settings | Servers (add, edit, remove, reorder; login, a remote address, a client certificate and custom headers), Live settings, and per server Frigate's own settings: cameras, record, detect, objects, motion, review, audio, enrichments, profiles, users, zones and masks (with an editor), streams, camera address, add-camera wizard, system status and logs, config editor, Frigate's web interface, restart |
+| Android TV | Runs on Android TV with the remote: Live as a camera wall that fills the screen when you leave the remote alone, panels instead of menus, hold OK for more on a card, horizontal timelines, and the screen stays on while Live plays |
+| Everywhere | Dark by default, or light or as the system (Settings → Appearance), pinch to zoom on live and recorded video, lighter streams on mobile data, landscape with an overlay that hides on tap, English, Dutch, German and Hungarian (follows the device language) |
 
 What Frigate allows only admins (switching cameras and masks, deleting, renaming, settings) is
 hidden from viewers or shown disabled, as in Frigate's web UI.
@@ -132,6 +160,10 @@ one. An optional remote address is used when the primary address is unreachable.
 For a proxy that asks for a client certificate (Cloudflare mTLS, nginx `ssl_verify_client`), a
 server can carry one: a `.p12` in the Keychain (this device only) on iOS and the Mac, a certificate
 from the Android key store on Android. See [docs/client-certificates.md](docs/client-certificates.md).
+
+For a proxy or tunnel that lets a request through only with a header (Pangolin's header
+authentication, Cloudflare Access service tokens), a server can carry custom headers, sent only to
+that server's addresses. See [docs/custom-headers.md](docs/custom-headers.md).
 
 ## Implementation notes
 
@@ -148,6 +180,11 @@ from the Android key store on Android. See [docs/client-certificates.md](docs/cl
   ExoPlayer, websockets) carries a key manager that picks the certificate by host, and the web
   views use `CertificateWebViewClient`. Changing a certificate drops pooled connections and the web
   views' remembered answers.
+- **Custom headers.** `ProxyHeaders` keeps them per server with the password and maps each of the
+  server's hosts to them. On iOS the URL sessions carry them as `httpAdditionalHeaders`, `HLSProxy`
+  and `RemoteImage` add them per request, and playback of such a server goes through `HLSProxy`. On
+  Android an interceptor on the one OkHttp client adds them. Web views get them on the first load
+  only.
 - **Motion activity** is requested per camera: when several cameras are requested at once, Frigate
   merges them into one series.
 - **Live objects** come from Frigate's websocket: `camera_activity` once on connecting, then the
@@ -168,31 +205,31 @@ frigate://playback/<camera>?t=<unix seconds>
 frigate://event/<review id>
 ```
 
-## Not yet implemented
-
-- Push notifications, see below.
-- Birdseye: without a go2rtc restream, Frigate sends it as jsmpeg, which the apps cannot play.
-
-### Why there are no push notifications
+## Push notifications
 
 Frigate sends its notifications with Web Push, the push system of browsers. A native app
-cannot receive Web Push. iOS only delivers notifications through Apple's service (APNs), and
-Android only through Google's (FCM). Both only accept notifications sent with the app
-developer's key. Frigate can't hold that key, so every app with push runs a relay server in
-between (the Home Assistant app does too). Tender deliberately has no server of its own: it
-connects only to your Frigate servers and collects nothing. Polling in the background is not
-reliable either, because both systems run apps in the background only now and then. The apps
-can pause and resume Frigate's own notifications per camera, as Frigate's web UI does.
+cannot receive Web Push: iOS only delivers notifications through Apple's service (APNs), and
+Android only through Google's (FCM), and both only accept notifications sent with the app
+developer's key. So Tender has a small relay in between ([`relay/`](relay)):
 
-What works today:
+- The app registers with the relay and gives Frigate the relay's address as its push address,
+  with a key that only the device has.
+- Frigate encrypts every notification for that key. The relay passes it on to Apple or Google
+  without being able to read it; the device decrypts it and shows it.
+- Only the Frigate server the app registered with can push to it. Turning notifications off for
+  a server removes the registration from the relay.
 
-- **Frigate's web app on your home screen.** Open Frigate in Safari or Chrome and add it to the
-  home screen. Then register the device under Settings → Notifications. Frigate has to be
-  reachable over HTTPS. Notifications open Frigate's web app.
-- **Home Assistant** with the Frigate integration and the Home Assistant app.
+The relay runs as a Cloudflare Worker ([`relay/cloudflare/`](relay/cloudflare)) or as one Node
+process behind a web server ([`relay/server.mjs`](relay/server.mjs)).
 
-If Frigate gains a channel such as [ntfy](https://ntfy.sh), Pushover or Apprise, notifications
-could link to `frigate://event/<id>` and open the event in Tender.
+Frigate 0.18 only sends to a public HTTPS address on port 443, needs an email address in its
+notification settings and reads new registrations when it starts; the app sets the email and
+Frigate's notifications up and offers the restart.
+
+## Not yet implemented
+
+- Push notifications on the Mac.
+- Birdseye: without a go2rtc restream, Frigate sends it as jsmpeg, which the apps cannot play.
 
 ## Releasing (iOS)
 
@@ -214,7 +251,7 @@ The Android app has no store release yet.
 ## Contributing
 
 Contributions are welcome, also when made with an AI coding agent. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs: both apps, Dutch and German strings, the UX
+[CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs: both apps, Dutch, German and Hungarian strings, the UX
 rules, and what was tested.
 
 ## Repository layout
@@ -222,6 +259,7 @@ rules, and what was tested.
 ```
 ios/        iOS, iPadOS and Mac app (Xcode project, sources, release scripts)
 android/    Android app (Gradle project); see android/docs/PORTING.md
+relay/      push relay: Cloudflare Worker (cloudflare/) or Node (server.mjs)
 docs/       UX rules for both apps (UX.md) and screenshots
 design/     the source of the app icon
 scripts/    lucide-icons.py: the camera group icons for both apps

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_servers_online">%1$d of %2$d online</string>
+    <string name="tv_recent_alerts">Recent alerts</string>
+    <string name="tv_details">Details</string>
+    <string name="tv_alert">Alert</string>
+    <string name="tv_detection">Detection</string>
+    <string name="tv_review_hint">OK plays · hold OK for more</string>
+    <string name="tv_filter">Filter</string>
+    <string name="tv_day">Day</string>
+    <string name="tv_playback_hint">◀ ▶ 10 s · hold to go faster</string>
+    <string name="tv_motion_hint">◀ ▶ 1 min · OK plays · ▲ cameras</string>
+    <string name="tv_explore_hint">OK opens · hold OK for more</string>
+    <string name="tv_show_all">Show all</string>
+    <string name="tv_about">About</string>
+</resources>

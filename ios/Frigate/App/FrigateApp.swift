@@ -11,7 +11,9 @@ struct FrigateApp: App {
         TextViewSafety.install()
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
-        tab.backgroundColor = UIColor(red: 16 / 255, green: 18 / 255, blue: 21 / 255, alpha: 0.96)
+        tab.backgroundColor = UIColor {
+            $0.userInterfaceStyle == .light ? UIColor(hex: 0xF8F9FA, alpha: 0.96) : UIColor(hex: 0x101215, alpha: 0.96)
+        }
         tab.shadowColor = UIColor(Theme.cardBorder)
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
@@ -36,7 +38,8 @@ struct FrigateApp: App {
                 // settings row the same as on the iPhone: label on the left, switch on the right.
                 .toggleStyle(RowSwitchStyle())
                 .environment(model)
-                .preferredColorScheme(.dark)
+                // Every new window (a second one on the iPad or Mac) gets the chosen look.
+                .onAppear { model.appearance.apply() }
                 .tint(Theme.accent)
                 // Menus draw their own chips and buttons; on the Mac they would otherwise get a
                 // bezel and extra arrows around them.
@@ -119,11 +122,34 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in Task { await model.handle(url) } }
+        // A tapped notification: its review item, once a server is connected.
+        // Cleared only afterwards: clearing it changes the task's id, which cancels the task and with
+        // it the loading of the review item.
+        .task(id: PushManager.shared.pendingURL) {
+            guard let url = PushManager.shared.pendingURL else { return }
+            // The notification's server (away from home its remote address can take a moment), else any.
+            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "server" }?.value
+            @MainActor func ready() -> Bool {
+                if let name, let conn = model.orderedConnections.first(where: { $0.server.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                    return conn.client != nil
+                }
+                return model.orderedConnections.contains { $0.status == .online }
+            }
+            for _ in 0..<60 where !ready() {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            await model.handle(url)
+            PushManager.shared.pendingURL = nil
+        }
+        .task(id: model.servers) { await PushManager.shared.sync(model) }
         .onChange(of: NetworkStatus.shared.changes) { _, _ in model.networkChanged() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 HLSProxy.shared.wake()
-                Task { await model.refreshAll(reloadConfig: true) }
+                Task {
+                    await model.refreshAll(reloadConfig: true)
+                    await PushManager.shared.sync(model)
+                }
             }
             // The activity feed reopens on the next refresh.
             if phase == .background { model.orderedConnections.forEach { $0.stopActivityFeed() } }

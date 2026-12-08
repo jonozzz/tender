@@ -72,6 +72,9 @@ import java.util.concurrent.ConcurrentHashMap
 /** The app's Live settings (tiles, live video, recent alerts). */
 @Serializable object LiveSettingsRoute
 
+/** Push notifications: Frigate's notifications on this device, per server. */
+@Serializable object PushSettingsRoute
+
 /** A server's Frigate settings (admin): cameras, recording, detection, users, profiles, … */
 @Serializable data class ServerSettingsRoute(val serverId: String)
 

@@ -56,6 +56,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -126,12 +132,21 @@ fun PtzControls(conn: ServerConnection, client: FrigateClient, camera: String, o
     }
 }
 
-/** Sends the command while held, STOP when let go. */
+/** Sends the command while held (a finger, or OK on a remote or keyboard), STOP when let go. */
 @Composable
 private fun Pad(icon: androidx.compose.ui.graphics.vector.ImageVector, command: String, overlay: Boolean, send: (String) -> Unit) {
     Box(
         Modifier.size(if (overlay) 46.dp else 56.dp).clip(CircleShape)
             .background(if (overlay) Color.Black.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .onKeyEvent { e ->
+                if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onKeyEvent false
+                when (e.type) {
+                    KeyEventType.KeyDown -> if (e.nativeKeyEvent.repeatCount == 0) send(command)
+                    KeyEventType.KeyUp -> send("STOP")
+                }
+                true
+            }
+            .focusable()
             .pointerInput(command) {
                 awaitEachGesture {
                     awaitFirstDown()

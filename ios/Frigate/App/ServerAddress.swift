@@ -49,69 +49,100 @@ enum ServerAddress {
     struct Reach {
         var url: URL?
         var noReply = false
+        /// An address that answered with a certificate the system does not trust (Frigate's own
+        /// on port 8971), and that certificate: the connect screen offers to trust it.
+        var untrusted: (url: URL, certificate: ServerTrust.Certificate)?
     }
 
     /// The first of `candidates` that answers like Frigate: with its version, or asking for a
     /// login (port 8971). All are tried at once. A better guess still wins over a faster one, but
     /// once one has answered the others get only `grace` more. No URL when none answered within
     /// `timeout`. A single candidate (a full address) is kept whatever it answers, so the login says
-    /// what is wrong, unless nothing replied at all.
+    /// what is wrong, unless nothing replied at all or nothing is there. An http:// address on a
+    /// port that serves https becomes https://.
     static func firstReachable(_ candidates: [URL], timeout: TimeInterval = 4, grace: TimeInterval = 1,
                                certificate: ClientCertificate.Choice? = nil) async -> Reach {
         guard !candidates.isEmpty else { return Reach() }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
+        // The candidates are one address in several forms (scheme, port): one host, one set of headers.
+        let headers = ProxyHeaders.forHost(candidates[0].host, choice: certificate)
+        if !headers.isEmpty { config.httpAdditionalHeaders = headers }
         let delegate = certificate.map { ClientCertificateDelegate(choice: $0) } ?? .shared
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         if candidates.count == 1 {
-            let only = candidates[0]
-            return await answers(only, session: session) == .noReply ? Reach(url: nil, noReply: true) : Reach(url: only)
+            let result = await answers(candidates[0], session: session)
+            switch result.answer {
+            case .noReply: return Reach(url: nil, noReply: true)
+            case .untrusted(let cert): return Reach(url: nil, untrusted: (result.url, cert))
+            case .nothing: return Reach(url: nil)
+            default: return Reach(url: result.url)
+            }
         }
-        return await withTaskGroup(of: (Int, Answer).self) { group in
+        return await withTaskGroup(of: (Int, Tried).self) { group in
             for (i, url) in candidates.enumerated() {
                 group.addTask { (i, await answers(url, session: session)) }
             }
-            var results = [Answer?](repeating: nil, count: candidates.count)
+            var results = [Tried?](repeating: nil, count: candidates.count)
             var graceStarted = false
-            for await (i, answer) in group {
+            func untrusted() -> (URL, ServerTrust.Certificate)? {
+                for r in results { if let r, case .untrusted(let cert) = r.answer { return (r.url, cert) } }
+                return nil
+            }
+            for await (i, tried) in group {
                 if i < 0 {
                     // Grace is over: the best that answered.
                     group.cancelAll()
-                    return Reach(url: results.firstIndex(of: .frigate).map { candidates[$0] })
+                    return Reach(url: results.first { $0?.answer == .frigate }??.url)
                 }
-                results[i] = answer
-                for (j, r) in results.enumerated() {
+                results[i] = tried
+                for r in results {
                     guard let r else { break }          // a better guess is still out
-                    if r == .frigate { group.cancelAll(); return Reach(url: candidates[j]) }
+                    if r.answer == .frigate { group.cancelAll(); return Reach(url: r.url) }
                 }
-                if answer == .frigate, !graceStarted {
+                if tried.answer == .frigate, !graceStarted {
                     graceStarted = true
-                    group.addTask { try? await Task.sleep(for: .seconds(grace)); return (-1, .other) }
+                    group.addTask { try? await Task.sleep(for: .seconds(grace)); return (-1, Tried(answer: .other, url: candidates[0])) }
                 }
             }
-            return Reach(url: nil, noReply: results.allSatisfy { $0 == .noReply })
+            return Reach(url: nil, noReply: results.allSatisfy { $0?.answer == .noReply }, untrusted: untrusted())
         }
     }
 
-    private enum Answer { case frigate, other, noReply }
+    /// `nothing`: no server at all (refused, or an unknown name), which a login cannot explain better.
+    private enum Answer: Equatable { case frigate, other, noReply, nothing, untrusted(ServerTrust.Certificate) }
 
-    private static func answers(_ base: URL, session: URLSession) async -> Answer {
+    /// An answer, and the address that gave it (https:// where http:// met an https port).
+    private struct Tried { var answer: Answer; var url: URL }
+
+    private static func answers(_ base: URL, session: URLSession) async -> Tried {
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(from: base.appendingPathComponent("api/version")) } catch {
+            if ServerTrust.isUntrusted(error, url: base), let cert = base.host.flatMap(ServerTrust.refusedCertificate) {
+                return Tried(answer: .untrusted(cert), url: base)
+            }
             switch (error as? URLError)?.code {
             case .timedOut, .networkConnectionLost, .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
-                return .noReply
+                return Tried(answer: .noReply, url: base)
+            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                return Tried(answer: .nothing, url: base)
             default:
-                return .other
+                return Tried(answer: .other, url: base)
             }
         }
-        guard let http = response as? HTTPURLResponse else { return .other }
+        guard let http = response as? HTTPURLResponse else { return Tried(answer: .other, url: base) }
+        // http:// to Frigate's https port: the same address over https.
+        if base.scheme == "http", FrigateClient.isHTTPSPort(http, body: data),
+           var c = URLComponents(url: base, resolvingAgainstBaseURL: false) {
+            c.scheme = "https"
+            if let secure = c.url { return await answers(secure, session: session) }
+        }
         // A proxy asking for a client certificate: there is something; the login says what.
-        if http.statusCode == 401 || ClientCertificate.isRefusal(http, body: data) { return .frigate }
-        guard http.statusCode == 200, let text = String(data: data, encoding: .utf8) else { return .other }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).first?.isNumber == true ? .frigate : .other
+        if http.statusCode == 401 || ClientCertificate.isRefusal(http, body: data) { return Tried(answer: .frigate, url: base) }
+        guard http.statusCode == 200, let text = String(data: data, encoding: .utf8) else { return Tried(answer: .other, url: base) }
+        return Tried(answer: text.trimmingCharacters(in: .whitespacesAndNewlines).first?.isNumber == true ? .frigate : .other, url: base)
     }
 
     /// True when the address names the full URL, so there is nothing to guess.

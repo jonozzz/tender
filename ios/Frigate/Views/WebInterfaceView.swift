@@ -49,7 +49,9 @@ private struct WebView: UIViewRepresentable {
         let store = config.websiteDataStore.httpCookieStore
         Task { @MainActor in
             for cookie in cookies { await store.setCookie(cookie) }
-            web.load(URLRequest(url: url))
+            // Extra headers for a proxy in front of the server go with the page itself; a web view
+            // cannot add them to what the page loads afterwards.
+            web.load(ProxyHeaders.applied(URLRequest(url: url)))
         }
         return web
     }

@@ -1,5 +1,13 @@
 package nl.wiebenieuwenhuis.tender.ui.playback
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +52,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -236,6 +246,50 @@ internal suspend fun PointerInputScope.timelineGestures(vertical: Boolean, h: ()
     }
 }
 
+/**
+ * A mouse wheel or touchpad over a timeline. Scrolling along it scrubs, like a drag; scrolling
+ * across it, or with Ctrl held (as Frigate's Ctrl-scroll), zooms, like a pinch. A scroll ends a
+ * moment after its last step.
+ */
+internal suspend fun PointerInputScope.timelineScroll(vertical: Boolean, h: () -> TimelineGestureHandler) {
+    val step = 48.dp.toPx() // a wheel notch, as far as a drag
+    awaitPointerEventScope {
+        while (true) {
+            val first = awaitPointerEvent()
+            if (first.type != PointerEventType.Scroll) continue
+            val d0 = first.changes.firstOrNull()?.scrollDelta ?: continue
+            val along0 = if (vertical) d0.y else d0.x
+            val across0 = if (vertical) d0.x else d0.y
+            if (along0 == 0f && across0 == 0f) continue
+            val zoom = first.keyboardModifiers.isCtrlPressed || abs(across0) > abs(along0)
+            val zoomAcross = abs(across0) >= abs(along0)
+            h().onDown()
+            if (zoom) h().onPinchStart() else h().onDragStart()
+            var total = Offset.Zero
+            var event: androidx.compose.ui.input.pointer.PointerEvent? = first
+            while (event != null) {
+                if (event.type == PointerEventType.Scroll) {
+                    event.changes.firstOrNull()?.let { c ->
+                        val d = c.scrollDelta
+                        // Rolling towards you moves the content up, as dragging it up would.
+                        total -= Offset(d.x, d.y) * step
+                        if (zoom) {
+                            val n = (if (zoomAcross == vertical) total.x else total.y) / step
+                            // Rolling away zooms in, as fingers moving apart.
+                            h().onPinch(1.15f.pow(n))
+                        } else {
+                            h().onDrag(if (vertical) Offset(0f, total.y) else Offset(total.x, 0f))
+                        }
+                        c.consume()
+                    }
+                }
+                event = withTimeoutOrNull(250) { awaitPointerEvent() }
+            }
+            if (zoom) h().onPinchEnd() else h().onDragEnd(if (vertical) Offset(0f, total.y) else Offset(total.x, 0f), Offset.Zero)
+        }
+    }
+}
+
 /** Most motion in buckets starting in `from..<to`; `motion` is sorted by start time. */
 internal fun maxMotionStarting(motion: List<MotionActivity>, from: Double, to: Double): Double {
     var lo = 0
@@ -282,6 +336,7 @@ fun HorizontalTimeline(
     onInteract: () -> Unit = {},
     onScrubCancel: () -> Unit = {},
     onSelect: ((ReviewItem) -> Unit)? = null,
+    tvStep: Double? = null,
 ) {
     val colors = timelineColors(onVideo)
     val painters = rememberLabelPainters(reviews)
@@ -350,13 +405,39 @@ fun HorizontalTimeline(
         onPinchEnd = { pinchBase = null }
     }
 
+    // TV, with `tvStep`: the timeline takes the focus, and left and right move the playhead by
+    // that many seconds (five times as far while held); at either end the focus moves on.
+    var keyTime by remember { mutableStateOf<Double?>(null) }
+    val tv = tvStep != null && nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv
+    val tvScrub = if (!tv) Modifier else Modifier
+        .onKeyEvent { e ->
+            val dir = when (e.key) { Key.DirectionRight -> 1; Key.DirectionLeft -> -1; else -> return@onKeyEvent false }
+            when (e.type) {
+                KeyEventType.KeyDown -> {
+                    val from = keyTime ?: wallTime()
+                    val k = if (e.nativeKeyEvent.repeatCount > 8) 5 else 1
+                    val t = clamp(from + dir * k * (tvStep ?: 60.0))
+                    if (t == from && keyTime == null) return@onKeyEvent false
+                    keyTime = t
+                    onInteract()
+                    onScrub(t)
+                    true
+                }
+                KeyEventType.KeyUp -> { keyTime?.let { onScrubEnd(it, 0.0) }; keyTime = null; true }
+                else -> false
+            }
+        }
+        .focusable()
+
     Canvas(
         modifier
             .fillMaxWidth()
             .height(30.dp + 22.dp + iconRow)
             .clipToBounds()
             .onSizeChanged { width = it.width.toFloat() }
-            .pointerInput(Unit) { timelineGestures(vertical = false) { handler } },
+            .then(tvScrub)
+            .pointerInput(Unit) { timelineGestures(vertical = false) { handler } }
+            .pointerInput(Unit) { timelineScroll(vertical = false) { handler } },
     ) {
         val now = wallTime()
         val spp = scale / density
@@ -547,12 +628,39 @@ fun PlaybackTimeline(
         onPinchEnd = { pinchBase = null }
     }
 
+    // On a TV the remote scrubs: up for later, down for earlier, a row per press and faster
+    // while held; the moment is used when the key is let go. Left and right leave the timeline.
+    var keyTime by remember { mutableStateOf<Double?>(null) }
+    DisposableEffect(Unit) { onDispose { if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) nl.wiebenieuwenhuis.tender.ui.components.Tv.arrowsTaken = false } }
+    val tvScrub = if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) Modifier else Modifier
+        .onFocusChanged { nl.wiebenieuwenhuis.tender.ui.components.Tv.arrowsTaken = it.isFocused }
+        .onKeyEvent { e ->
+            val dir = when (e.key) { Key.DirectionUp -> 1; Key.DirectionDown -> -1; else -> return@onKeyEvent false }
+            when (e.type) {
+                KeyEventType.KeyDown -> {
+                    val from = keyTime ?: wallTime()
+                    val rows = if (e.nativeKeyEvent.repeatCount > 8) 4 else 1
+                    val t = clamp(from + dir * rows * secondsPerRow)
+                    // At either end the arrow moves the focus out instead.
+                    if (t == from && keyTime == null) return@onKeyEvent false
+                    keyTime = t
+                    onScrub(t)
+                    true
+                }
+                KeyEventType.KeyUp -> { keyTime?.let { onScrubEnd(it, 0.0) }; keyTime = null; true }
+                else -> false
+            }
+        }
+        .focusable()
+
     BoxWithConstraints(modifier.clipToBounds()) {
         Canvas(
             Modifier
                 .fillMaxSize()
                 .onSizeChanged { height = it.height.toFloat() }
-                .pointerInput(Unit) { timelineGestures(vertical = true) { handler } },
+                .then(tvScrub)
+                .pointerInput(Unit) { timelineGestures(vertical = true) { handler } }
+                .pointerInput(Unit) { timelineScroll(vertical = true) { handler } },
         ) {
             val now = wallTime()
             val spp = secondsPerRow / (rowHeightDp * density)

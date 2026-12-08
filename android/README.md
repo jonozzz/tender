@@ -2,8 +2,8 @@
 
 Native Android client for [Frigate NVR](https://frigate.video): a port of the iOS app
 in [`../ios`](../ios) to Kotlin, Jetpack Compose and
-Material 3. It is always dark, as the iOS app, with the wallpaper's colours where Android offers them,
-in English and Dutch.
+Material 3. It is dark by default, as the iOS app (light or as the system from Settings → Appearance), with the wallpaper's colours where Android offers them,
+in English, Dutch, German and Hungarian.
 Tender is an independent app; it is not affiliated with or endorsed by the Frigate project.
 
 > Like the iOS app, this port was written by an AI coding agent (Claude Code) and tested in the

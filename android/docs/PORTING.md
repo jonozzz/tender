@@ -32,7 +32,8 @@ app/src/main/java/nl/wiebenieuwenhuis/tender/
   `json()`, `list()`, `post()`, `send()`, `sendRaw()`, `data()` and the `JsonElement` helpers
   (`obj()`, `arr()`, `str()`, `dbl()`, `int()`, `bool()`, `strings()`, `["key"]`).
 - Strings: English in `res/values/strings_<feature>.xml`, Dutch in
-  `res/values-nl/strings_<feature>.xml` and German in `res/values-de/strings_<feature>.xml`, names prefixed with the feature (`review_mark_reviewed`).
+  `res/values-nl/strings_<feature>.xml`, German in `res/values-de/strings_<feature>.xml` and Hungarian in
+  `res/values-hu/strings_<feature>.xml`, names prefixed with the feature (`review_mark_reviewed`).
   The iOS app's Dutch is in `tools/ios-strings-nl.json` (English key → Dutch); look up with
   `tools/nl.sh "text"`. iOS `%@` → `%1$s`, `%lld` → `%1$d`; plurals with `<plurals>`.
   Outside composables use `L(R.string.x)` / `Lq(R.plurals.x, n, n)`.
@@ -50,6 +51,7 @@ app/src/main/java/nl/wiebenieuwenhuis/tender/
   - with more than one server, everything that belongs to a server says which (`ServerBadge`);
   - hide what does not apply (no face library without face recognition, admin-only actions
     only for admins: `ServerConnection.isAdmin`);
-  - text in buttons and chips never wraps (`maxLines = 1`), check Dutch and German.
-- The app is always dark, as the iOS app (`TenderTheme`, dark system bars), with dynamic colours
-  where available. Use `MaterialTheme.colorScheme`; no hard-coded colours except behind video.
+  - text in buttons and chips never wraps (`maxLines = 1`), check Dutch, German and Hungarian.
+- The app is dark by default, as the iOS app, with Light and System under Settings → Appearance
+  (`TenderTheme`, system bars to match), with dynamic colours where available. Video and what is
+  drawn on it stays dark. Use `MaterialTheme.colorScheme`; no hard-coded colours except behind video.

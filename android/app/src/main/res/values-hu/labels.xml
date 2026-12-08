@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_amazon">Amazon</string>
+    <string name="label_an_post">An Post</string>
+    <string name="label_baby_crying">babasírás</string>
+    <string name="label_bark">ugatás</string>
+    <string name="label_bicycle">kerékpár</string>
+    <string name="label_bird">madár</string>
+    <string name="label_boat">hajó</string>
+    <string name="label_bus">busz</string>
+    <string name="label_canada_post">Canada Post</string>
+    <string name="label_car">autó</string>
+    <string name="label_cat">macska</string>
+    <string name="label_deer">őz</string>
+    <string name="label_dhl">DHL</string>
+    <string name="label_dog">kutya</string>
+    <string name="label_dpd">DPD</string>
+    <string name="label_face">arc</string>
+    <string name="label_fedex">FedEx</string>
+    <string name="label_fire_alarm">tűzjelző</string>
+    <string name="label_fox">róka</string>
+    <string name="label_garbage_truck">kukásautó</string>
+    <string name="label_glass_breaking">üvegtörés</string>
+    <string name="label_gls">GLS</string>
+    <string name="label_horse">ló</string>
+    <string name="label_license_plate">rendszámtábla</string>
+    <string name="label_motorcycle">motorkerékpár</string>
+    <string name="label_nzpost">NZ Post</string>
+    <string name="label_on_demand">kézi</string>
+    <string name="label_package">csomag</string>
+    <string name="label_person">személy</string>
+    <string name="label_postnl">PostNL</string>
+    <string name="label_postnord">PostNord</string>
+    <string name="label_purolator">Purolator</string>
+    <string name="label_rabbit">nyúl</string>
+    <string name="label_royal_mail">Royal Mail</string>
+    <string name="label_skunk">bűzös borz</string>
+    <string name="label_speech">beszéd</string>
+    <string name="label_squirrel">mókus</string>
+    <string name="label_truck">teherautó</string>
+    <string name="label_ups">UPS</string>
+    <string name="label_usps">USPS</string>
+    <string name="label_waste_bin">kuka</string>
+    <string name="label_yell">kiabálás</string>
+</resources>

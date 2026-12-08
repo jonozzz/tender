@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of the faces feature. -->
+<resources>
+    <string name="faces_unknown">Ismeretlen</string>
+    <string name="faces_select">Kijelölés</string>
+    <string name="faces_add_face">Arc hozzáadása</string>
+    <plurals name="faces_n_faces">
+        <item quantity="one">1 arc</item>
+        <item quantity="other">%1$d arc</item>
+    </plurals>
+    <string name="faces_off">Az arcfelismerés ki van kapcsolva a szervereiden.</string>
+    <string name="faces_recent">Legutóbbi felismerések</string>
+    <string name="faces_faces">Arcok</string>
+    <string name="faces_all">Összes</string>
+    <string name="faces_add_first">Az arcfelismerés működéséhez legalább egy arcot hozzá kell adnod a könyvtárhoz.</string>
+    <string name="faces_no_faces">Nincsenek elérhető arcok</string>
+    <string name="faces_upload_image">Kép feltöltése</string>
+    <string name="faces_photo_library">Fotótár</string>
+    <string name="faces_files">Fájlok</string>
+    <string name="faces_no_attempts">Nincsenek legutóbbi arcfelismerési kísérletek</string>
+    <string name="faces_no_recent_result">Nincs legutóbbi kép ezzel az eredménnyel.</string>
+    <string name="faces_name">Név</string>
+    <string name="faces_rename_face">Arc átnevezése</string>
+    <string name="faces_delete_name">Törlöd? (%1$s)</string>
+    <string name="faces_delete_name_message">Ez véglegesen törli az összes hozzá tartozó arcot.</string>
+    <plurals name="faces_delete_n_faces_q">
+        <item quantity="one">Törölsz 1 arcot?</item>
+        <item quantity="other">Törölsz %1$d arcot?</item>
+    </plurals>
+    <string name="faces_cannot_undo">Ez a művelet nem vonható vissza.</string>
+    <string name="faces_name_taken">Már van ilyen nevű arc.</string>
+    <string name="faces_not_a_picture">Ez a fájl nem kép.</string>
+    <string name="faces_uploaded">A kép feltöltése sikerült.</string>
+    <string name="faces_trained">Az arc betanítása sikerült.</string>
+    <string name="faces_reclassified">Az arc átsorolása sikerült.</string>
+    <string name="faces_tries_hint">Az objektumhoz tartozó próbálkozások; a bejelöltek lesznek felhasználva.</string>
+    <string name="faces_not_recognized">A Frigate nem ismerte fel ezt az arcot.</string>
+    <string name="faces_frigate_thought">A Frigate szerint: %1$s, %2$s</string>
+    <string name="faces_train_as">Arc betanítása mint:</string>
+    <string name="faces_reclassify_as">Arc átsorolása mint:</string>
+    <string name="faces_new_face">Új arc</string>
+    <string name="faces_reprocess">Arc újrafeldolgozása</string>
+    <plurals name="faces_delete_n_faces">
+        <item quantity="one">1 arc törlése</item>
+        <item quantity="other">%1$d arc törlése</item>
+    </plurals>
+    <string name="faces_delete_face">Arc törlése</string>
+</resources>

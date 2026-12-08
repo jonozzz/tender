@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Horizontal timeline for landscape playback, in the style of NVR apps: the playhead sits in
 /// the middle and the day slides underneath. Bars show motion; events are drawn in their label
-/// color. Drag to scrub, pinch or use the buttons to zoom, tap to jump.
+/// color. Drag to scrub, pinch or use the buttons to zoom, tap to jump. A mouse wheel (scrolling
+/// across the timeline) zooms too.
 struct HorizontalTimeline: View {
     let dayStart: Double
     let dayEnd: Double
@@ -28,6 +29,8 @@ struct HorizontalTimeline: View {
     @State private var throttle = ScrubThrottle()
     /// Where a trackpad scroll has got to.
     @State private var scrollTime: Double?
+    /// The scale when a scroll across the timeline (a mouse wheel) started zooming.
+    @State private var scrollZoomBase: Double?
 
     private let barWidth: CGFloat = 3
     private let barArea: CGFloat = 30
@@ -60,6 +63,13 @@ struct HorizontalTimeline: View {
                         } else {
                             onScrubEnd(released, snap)
                         }
+                    },
+                    onZoom: { d in
+                        guard let d else { scrollZoomBase = nil; return }
+                        onInteract()
+                        let base = scrollZoomBase ?? scale
+                        if scrollZoomBase == nil { scrollZoomBase = base; fling.cancel() }
+                        scale = min(max(base * exp(-Double(d) * 0.01), Self.minScale), Self.maxScale)
                     })
             }
             .gesture(DragGesture(minimumDistance: 2)
@@ -314,11 +324,17 @@ final class TimelineFling {
 
 /// Catches two-finger trackpad scrolling (and a mouse wheel) over a timeline, which SwiftUI's
 /// drag gestures never see. Touches and clicks pass straight through to the views below.
+/// Scrolling along the timeline scrubs. With `onZoom`, scrolling across it, or with ⌘ or ⌃ held
+/// (as Frigate's ⌃-scroll), zooms instead: a mouse wheel on a horizontal timeline changes the scale.
 struct TrackpadScroll: UIViewRepresentable {
+    /// The direction the timeline runs in.
+    var axis: Axis = .horizontal
     var onBegan: () -> Void
     var onChanged: (CGPoint) -> Void
     /// Velocity in points per second at release.
     var onEnded: (CGPoint) -> Void
+    /// While zooming: how far it scrolled since it started, in points (more zooms in); nil at the end.
+    var onZoom: ((CGFloat?) -> Void)? = nil
 
     func makeUIView(context: Context) -> ScrollView {
         let view = ScrollView()
@@ -347,6 +363,10 @@ struct TrackpadScroll: UIViewRepresentable {
         var parent: TrackpadScroll
         init(parent: TrackpadScroll) { self.parent = parent }
 
+        /// What this scroll does, decided by its first movement; nil until it has moved.
+        private enum Mode { case scrub, zoomAcross, zoomAlong }
+        private var mode: Mode?
+
         // Scrolling the timeline wins: the navigation's swipe back (two fingers sideways)
         // and scroll views around it wait for this one to fail. Only other scroll gestures:
         // a mouse drag on the timeline itself (its own drag gesture) must not wait, or it moves
@@ -358,11 +378,33 @@ struct TrackpadScroll: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
 
         @objc func pan(_ g: UIPanGestureRecognizer) {
+            let t = g.translation(in: g.view)
+            let along = parent.axis == .horizontal ? t.x : t.y
+            let across = parent.axis == .horizontal ? t.y : t.x
             switch g.state {
-            case .began: parent.onBegan(); parent.onChanged(g.translation(in: g.view))
-            case .changed: parent.onChanged(g.translation(in: g.view))
-            case .ended: parent.onEnded(g.velocity(in: g.view))
-            case .cancelled, .failed: parent.onEnded(.zero)
+            case .began, .changed:
+                if mode == nil {
+                    guard along != 0 || across != 0 else { return }
+                    let zoomKey = !g.modifierFlags.isDisjoint(with: [.command, .control])
+                    if parent.onZoom != nil && (zoomKey || abs(across) > abs(along)) {
+                        mode = abs(across) >= abs(along) ? .zoomAcross : .zoomAlong
+                    } else {
+                        mode = .scrub
+                        parent.onBegan()
+                    }
+                }
+                switch mode {
+                case .zoomAcross: parent.onZoom?(across)
+                case .zoomAlong: parent.onZoom?(along)
+                default: parent.onChanged(t)
+                }
+            case .ended, .cancelled, .failed:
+                switch mode {
+                case .scrub: parent.onEnded(g.state == .ended ? g.velocity(in: g.view) : .zero)
+                case .zoomAcross, .zoomAlong: parent.onZoom?(nil)
+                case nil: break
+                }
+                mode = nil
             default: break
             }
         }

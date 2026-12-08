@@ -314,6 +314,7 @@ struct FaceLibraryView: View {
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 4)
                         .background(.black.opacity(0.6))
+                        .onPicture()
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -590,6 +591,7 @@ struct FaceSheet: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 4)
                     .background(.black.opacity(0.6))
+                    .onPicture()
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))

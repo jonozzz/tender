@@ -12,6 +12,59 @@ extension Color {
                   blue: Double(hex & 0xFF) / 255,
                   opacity: alpha)
     }
+
+    /// A colour with one value in dark mode and another in light mode (see `Appearance`).
+    init(dark: UInt32, light: UInt32) {
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: light) : UIColor(hex: dark) })
+    }
+}
+
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                  green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255,
+                  alpha: alpha)
+    }
+}
+
+/// The app's look: dark (the default), light, or following the system, as Frigate's
+/// Appearance menu (Light, Dark, System).
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    var title: String {
+        switch self {
+        case .system: return L("System")
+        case .light: return L("Light")
+        case .dark: return L("Dark")
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Sets the look on every window, so sheets, menus and alerts follow it too. On the window
+    /// rather than with `preferredColorScheme`, which does not go back to the system's look.
+    @MainActor func apply() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for window in ws.windows { window.overrideUserInterfaceStyle = interfaceStyle }
+        }
+    }
 }
 
 enum Theme {
@@ -24,25 +77,27 @@ enum Theme {
     static func stacksWide(_ width: CGFloat) -> Bool {
         UIDevice.current.userInterfaceIdiom == .phone && width < sideBySideWidth
     }
-    static let background = Color(hex: 0x0A0B0D)
-    static let card = Color(hex: 0x15171B)
-    static let cardBorder = Color(hex: 0x23272E)
-    static let control = Color(hex: 0x1A1D22)
-    static let controlBorder = Color(hex: 0x2A2E35)
-    static let placeholder = Color(hex: 0x1A1E24)
-    static let segmentSelected = Color(hex: 0x3A3F47)
-    static let text = Color(hex: 0xF2F4F7)
-    static let textSecondary = Color(hex: 0x9AA3AF)
-    static let textTertiary = Color(hex: 0xC9CFD6)
-    static let accent = Color(hex: 0x5B9BFF)
-    static let online = Color(hex: 0x34C759)
+    static let background = Color(dark: 0x0A0B0D, light: 0xF2F3F5)
+    static let card = Color(dark: 0x15171B, light: 0xFFFFFF)
+    static let cardBorder = Color(dark: 0x23272E, light: 0xDFE2E7)
+    static let control = Color(dark: 0x1A1D22, light: 0xECEEF1)
+    static let controlBorder = Color(dark: 0x2A2E35, light: 0xD3D7DD)
+    static let placeholder = Color(dark: 0x1A1E24, light: 0xE3E6EA)
+    static let segmentSelected = Color(dark: 0x3A3F47, light: 0xFFFFFF)
+    static let text = Color(dark: 0xF2F4F7, light: 0x111418)
+    static let textSecondary = Color(dark: 0x9AA3AF, light: 0x5D6672)
+    static let textTertiary = Color(dark: 0xC9CFD6, light: 0x3B424B)
+    static let accent = Color(dark: 0x5B9BFF, light: 0x2F6FE0)
+    static let online = Color(dark: 0x34C759, light: 0x1E9E46)
     static let offline = Color(hex: 0x8E8E93)
-    static let warning = Color(hex: 0xFF9F43)
-    static let destructive = Color(hex: 0xFF6B60)
-    static let recording = Color(hex: 0xFF453A)
-    static let motion = Color(hex: 0xE5B33E)
-    static let onColor = Color(hex: 0x0A0B0D)
+    static let warning = Color(dark: 0xFF9F43, light: 0xD9730D)
+    static let destructive = Color(dark: 0xFF6B60, light: 0xD93A30)
+    static let recording = Color(dark: 0xFF453A, light: 0xE0352B)
+    static let motion = Color(dark: 0xE5B33E, light: 0xB7860F)
+    static let onColor = Color(dark: 0x0A0B0D, light: 0xFFFFFF)
     static let onLabel = Color(hex: 0x1A1206)
+    /// Text on a server's tint, which stays bright in both looks.
+    static let onTint = Color(hex: 0x0A0B0D)
 
     static let serverTints: [Color] = [
         Color(hex: 0x5B9BFF), Color(hex: 0x3DD6B5), Color(hex: 0xFFB547),
@@ -70,6 +125,11 @@ enum Theme {
 
     /// Faint tint used behind timeline rows for an event's span.
     static func labelTint(_ label: String) -> Color { labelColor(label).opacity(0.13) }
+}
+
+extension View {
+    /// Chips, buttons and bars drawn on a picture or video keep the dark look in light mode too.
+    func onPicture() -> some View { environment(\.colorScheme, .dark) }
 }
 
 // MARK: - Shared components
@@ -178,7 +238,7 @@ struct ServerBadge: View {
     var body: some View {
         Text(initial)
             .font(.system(size: size * 0.55, weight: .bold))
-            .foregroundStyle(Theme.onColor)
+            .foregroundStyle(Theme.onTint)
             .frame(width: size, height: size)
             .background(tint, in: RoundedRectangle(cornerRadius: size * 0.28))
     }

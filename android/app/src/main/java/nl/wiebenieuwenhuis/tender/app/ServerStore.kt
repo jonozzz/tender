@@ -22,6 +22,8 @@ data class ServerConfig(
     val tintIndex: Int = 0,
     /** Alias of a client certificate in the Android key store, for a proxy that asks for one. */
     val certAlias: String? = null,
+    /** SHA-256 fingerprints of server certificates the user trusts for this server (Frigate's own on port 8971). */
+    val trustedCertificates: List<String>? = null,
 ) {
     val initial: String get() = (name.trim().firstOrNull() ?: 'F').uppercase()
 

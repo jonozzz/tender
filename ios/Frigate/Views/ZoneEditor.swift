@@ -256,6 +256,7 @@ struct ZoneEditorView: View {
                                 Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(color)
                                     .frame(width: 20, height: 20)
                                     .background(.black.opacity(0.6), in: Circle())
+                                    .onPicture()
                                     .frame(width: 36, height: 36).contentShape(Circle())
                             }
                             .buttonStyle(.plain)

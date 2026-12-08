@@ -8,6 +8,11 @@
     <string name="reorder_servers">Server neu anordnen</string>
     <string name="live_view">Liveansicht</string>
     <string name="live_view_subtitle">Live-Video, automatische Liveansicht, neueste Alarme</string>
+    <string name="appearance">Erscheinung</string>
+    <string name="appearance_subtitle">Hell, dunkel oder wie das System</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Hell</string>
+    <string name="appearance_dark">Dunkel</string>
     <string name="about_line">Tender for Frigate · verbindet sich direkt mit deinen Frigate-NVR-Servern. Kein Teil des Frigate-Projekts.</string>
     <string name="version_line">Version %1$s (%2$d)</string>
     <string name="active_server">Aktiver Server</string>
@@ -74,4 +79,13 @@
     <string name="local_network_needed">Tender braucht Zugriff aufs lokale Netzwerk, um %1$s zu erreichen. Erlaube Tender „Geräte in der Nähe“ in den Einstellungen.</string>
     <string name="scan">Suchen</string>
     <string name="scan_needs_local_network">Die Suche nach Servern braucht Zugriff auf dein lokales Netzwerk.</string>
+    <string name="trust_certificate_title">Diesem Zertifikat vertrauen?</string>
+    <string name="trust">Vertrauen</string>
+    <string name="address_works">Funktioniert</string>
+    <string name="address_no_reply">Hat nicht rechtzeitig geantwortet.</string>
+    <string name="address_no_frigate">Hier hat kein Frigate-Server geantwortet.</string>
+    <string name="error_https_port">Dieser Port verwendet https. Verwende https:// in der Adresse.</string>
+    <string name="error_untrusted_certificate">Dem Zertifikat des Servers wird nicht vertraut. Bearbeite den Server und wähle „Testen und speichern“, um es zu prüfen.</string>
+    <string name="save_anyway">Trotzdem speichern</string>
+    <string name="trust_certificate_message">%1$s verwendet ein Zertifikat, dem dieses Gerät nicht vertraut. Frigate erstellt selbst eins für Port 8971. Vertraue ihm nur, wenn das dein Server ist.\n\nSHA-256: %2$s</string>
 </resources>

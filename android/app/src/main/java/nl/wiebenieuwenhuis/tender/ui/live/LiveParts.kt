@@ -82,6 +82,7 @@ import nl.wiebenieuwenhuis.tender.ui.components.VideoSurface
 import nl.wiebenieuwenhuis.tender.ui.components.load
 import nl.wiebenieuwenhuis.tender.ui.components.rememberVideoPlayer
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
+import nl.wiebenieuwenhuis.tender.ui.components.closeOnEscape
 
 // MARK: - Camera switches
 
@@ -92,10 +93,13 @@ import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 @Composable
 fun CameraSwitchItems(conn: ServerConnection, camera: CameraConfig, close: () -> Unit) {
     val on = conn.isCameraEnabled(camera)
+    // A viewer of a camera without notifications has nothing here: no empty "Frigate" heading.
+    if (!(on && (conn.isAdmin || conn.hasNotifications(camera))) && !(conn.isAdmin && camera.canSwitchOff)) return
     HorizontalDivider()
     Text("Frigate", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (on) {
+    // Switching is for admins, as in Frigate's camera menu; anyone may pause notifications.
+    if (on && conn.isAdmin) {
         SwitchMenuItem(stringResource(R.string.detection), conn.isDetectEnabled(camera), conn.isSwitchPending(camera, "detect")) {
             conn.setDetectEnabled(camera, it)
         }
@@ -119,7 +123,7 @@ fun CameraSwitchItems(conn: ServerConnection, camera: CameraConfig, close: () ->
             }
         }
     }
-    if (camera.canSwitchOff) DropdownMenuItem(
+    if (conn.isAdmin && camera.canSwitchOff) DropdownMenuItem(
         text = { Text(stringResource(if (on) R.string.switch_camera_off else R.string.switch_camera_on)) },
         leadingIcon = { if (conn.isSwitchPending(camera, "enabled")) SmallSpinner() else Icon(Icons.Outlined.PowerSettingsNew, null) },
         onClick = { conn.setCameraEnabled(camera, !on); close() },
@@ -226,7 +230,7 @@ fun ServerProblemsBanner(conn: ServerConnection) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (showing) ModalBottomSheet(onDismissRequest = { showing = false }) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.closeOnEscape { showing = false }.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(conn.server.name, style = MaterialTheme.typography.titleLarge)
             for (p in conn.problems) Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (p.isError) Icons.Filled.Error else Icons.Filled.Warning, null, tint = if (p.isError) MaterialTheme.colorScheme.error else status.warning)
@@ -270,13 +274,32 @@ fun LocalNetworkBanner(servers: List<String>) {
 
 // MARK: - Recent alerts
 
-private data class AlertEntry(val serverId: String, val item: ReviewItem)
+data class AlertEntry(val serverId: String, val item: ReviewItem)
 
 /** Row of recent unreviewed alerts at the top of Live, like Frigate's live dashboard. */
 @Composable
 fun RecentAlertsStrip() {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
+    val entries = rememberRecentAlerts()
+    val actions = remember { nl.wiebenieuwenhuis.tender.ui.review.ReviewActions(scope) }
+    actions.onDeleted = { e -> entries.removeAll { it.item.id == e.item.id } }
+    val shown = entries.filter { AppModel.reviewedIds[it.item.id] != true }
+    if (shown.isEmpty()) return
+    nl.wiebenieuwenhuis.tender.ui.review.ReviewActionsHost(actions, Modifier.fillMaxWidth().height(84.dp)) {
+        LazyRow(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shown, key = { it.serverId + it.item.id }) { e ->
+                ReviewMenuBox(e.serverId, e.item, actions, onClick = {
+                    openAlert(nav, scope, e)
+                }) { AlertPreviewTile(e.serverId, e.item) }
+            }
+        }
+    }
+}
+
+/** The newest unreviewed alerts of the last day across the servers shown, fetched every 30 s. */
+@Composable
+fun rememberRecentAlerts(): androidx.compose.runtime.snapshots.SnapshotStateList<AlertEntry> {
     val entries = remember { mutableStateListOf<AlertEntry>() }
     val conns = AppModel.scopedConnections.filter { it.isOnline }
     val key = conns.joinToString { it.id }
@@ -293,30 +316,22 @@ fun RecentAlertsStrip() {
             delay(30_000)
         }
     }
-    val actions = remember { nl.wiebenieuwenhuis.tender.ui.review.ReviewActions(scope) }
-    actions.onDeleted = { e -> entries.removeAll { it.item.id == e.item.id } }
-    val shown = entries.filter { AppModel.reviewedIds[it.item.id] != true }
-    if (shown.isEmpty()) return
-    nl.wiebenieuwenhuis.tender.ui.review.ReviewActionsHost(actions, Modifier.fillMaxWidth().height(84.dp)) {
-        LazyRow(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown, key = { it.serverId + it.item.id }) { e ->
-                ReviewMenuBox(e.serverId, e.item, actions, onClick = {
-                    // Opens the recordings at the alert and marks it reviewed, as Frigate's dashboard does.
-                    ItemCache.put(e.item)
-                    nav.navigate(PlaybackRoute(e.serverId, e.item.camera, startOfDay(e.item.startTime), e.item.id))
-                    val conn = AppModel.connection(e.serverId) ?: return@ReviewMenuBox
-                    val client = conn.client ?: return@ReviewMenuBox
-                    if (e.item.hasBeenReviewed) return@ReviewMenuBox
-                    scope.launch {
-                        if (runCatching { client.markViewed(listOf(e.item.id)) }.isFailure) return@launch
-                        conn.noteReviewed(listOf(e.item))
-                        delay(600)
-                        AppModel.reviewedIds[e.item.id] = true
-                        conn.refresh()
-                    }
-                }) { AlertPreviewTile(e.serverId, e.item) }
-            }
-        }
+    return entries
+}
+
+/** Opens the recordings at the alert and marks it reviewed, as Frigate's dashboard does. */
+fun openAlert(nav: androidx.navigation.NavController, scope: kotlinx.coroutines.CoroutineScope, e: AlertEntry) {
+    ItemCache.put(e.item)
+    nav.navigate(PlaybackRoute(e.serverId, e.item.camera, startOfDay(e.item.startTime), e.item.id))
+    val conn = AppModel.connection(e.serverId) ?: return
+    val client = conn.client ?: return
+    if (e.item.hasBeenReviewed) return
+    scope.launch {
+        if (runCatching { client.markViewed(listOf(e.item.id)) }.isFailure) return@launch
+        conn.noteReviewed(listOf(e.item))
+        delay(600)
+        AppModel.reviewedIds[e.item.id] = true
+        conn.refresh()
     }
 }
 

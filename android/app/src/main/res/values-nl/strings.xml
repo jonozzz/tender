@@ -17,6 +17,15 @@
     <string name="error_proxy_refused">De proxy voor Frigate weigerde de verbinding. Vraagt die om een clientcertificaat, voeg er dan een toe.</string>
     <string name="client_certificate">Clientcertificaat</string>
     <string name="client_certificate_subtitle">Voor een proxy die erom vraagt</string>
+    <string name="headers">Headers</string>
+    <string name="headers_subtitle">Voor een proxy of tunnel die erom vraagt</string>
+    <string name="headers_sent">Meegestuurd met elk verzoek aan deze server</string>
+    <string name="header_name">Naam van de header</string>
+    <string name="header_value">Waarde</string>
+    <string name="remove_header">Header verwijderen</string>
+    <string name="headers_need_name">Elke header heeft een naam nodig.</string>
+    <string name="headers_invalid_name">“%1$s” kan niet als naam van een header worden gebruikt.</string>
+    <string name="headers_invalid_value">De waarde van een header mag geen regeleinde bevatten.</string>
     <string name="remove_client_certificate">Clientcertificaat verwijderen?</string>
     <string name="remove_client_certificate_message">Het wordt verwijderd als je opslaat. Het certificaat blijft op dit apparaat geïnstalleerd.</string>
     <string name="no_recordings_in_span">Geen opnames in deze tijdspanne</string>

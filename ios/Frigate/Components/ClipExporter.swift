@@ -170,6 +170,7 @@ struct ExportToast: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 20))
+        .onPicture()
         .padding(.top, 8)
         .transition(.move(edge: .top).combined(with: .opacity))
     }

@@ -196,6 +196,7 @@ struct ClassificationView: View {
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.black.opacity(0.55))
+                    .onPicture()
                 }
                 .overlay(alignment: .topTrailing) {
                     if removing.contains(m.id) {
@@ -641,6 +642,7 @@ struct ClassificationModelView: View {
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 4)
                         .background(.black.opacity(0.6))
+                        .onPicture()
                     }
                 }
                 .overlay(alignment: .topTrailing) {

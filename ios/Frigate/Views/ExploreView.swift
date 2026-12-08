@@ -719,6 +719,7 @@ struct ObjectTile: View {
                                 .font(.system(size: 10, weight: .bold).monospacedDigit())
                                 .padding(.horizontal, 5).padding(.vertical, 2)
                                 .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+                                .onPicture()
                         }
                     }
                     .padding(6)
@@ -734,6 +735,7 @@ struct ObjectTile: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+                    .onPicture()
                     .padding(6)
                     .accessibilityLabel(match.byDescription ? L("Matched description at \(match.percent)%") : L("Matched thumbnail at \(match.percent)%"))
                 }
@@ -754,6 +756,7 @@ struct ObjectTile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6).padding(.vertical, 4)
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                    .onPicture()
                 } else {
                 HStack(spacing: 4) {
                     if showLabel {
@@ -774,6 +777,7 @@ struct ObjectTile: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7).padding(.vertical, 5)
                 .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                .onPicture()
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))

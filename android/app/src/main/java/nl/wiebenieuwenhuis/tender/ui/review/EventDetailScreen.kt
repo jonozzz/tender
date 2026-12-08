@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -131,6 +133,12 @@ import nl.wiebenieuwenhuis.tender.api.toDate
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.AppChrome
+import nl.wiebenieuwenhuis.tender.ui.components.Tv
+import nl.wiebenieuwenhuis.tender.ui.components.onTvFocusMoved
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import nl.wiebenieuwenhuis.tender.ui.EventRoute
 import nl.wiebenieuwenhuis.tender.ui.ItemCache
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
@@ -152,6 +160,10 @@ import nl.wiebenieuwenhuis.tender.ui.explore.Panorama
 import nl.wiebenieuwenhuis.tender.ui.playback.PlayerTexture
 import nl.wiebenieuwenhuis.tender.ui.playback.VideoOverlayControls
 import nl.wiebenieuwenhuis.tender.ui.playback.ZoomableContent
+import nl.wiebenieuwenhuis.tender.ui.playback.FollowPlaybackSound
+import nl.wiebenieuwenhuis.tender.ui.playback.PlaybackSound
+import nl.wiebenieuwenhuis.tender.ui.playback.playbackKeys
+import nl.wiebenieuwenhuis.tender.ui.playback.rememberKeyFocus
 import java.util.Calendar
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.floor
@@ -214,8 +226,10 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
     val nav = LocalNav.current
     val client = conn.client
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val actions = remember { ReviewActions(scope) }
     val player = rememberVideoPlayer()
+    FollowPlaybackSound(player)
     val ps = remember { PlayerState() }
     val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val tallEnough = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
@@ -272,7 +286,13 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
     // Where the player's time 0 is, fixed when the video loads.
     val origin = videoStart ?: clipStart
     val canPlay = !(noRecording || ps.error != null || ps.buffering || ps.duration == 0.0)
-    val immersive = landscape || fullscreen
+    /** A TV: the video fills the screen, as in playback; the remote works its controls. */
+    val tv = Tv.isTv
+    val immersive = landscape || fullscreen || tv
+    nl.wiebenieuwenhuis.tender.ui.TvVideoScreen()
+    /** TV: the remote is to move into the controls (counts up for each time). */
+    var focusControls by remember { mutableIntStateOf(0) }
+    val controlsFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     // MARK: Player state
     DisposableEffect(player) {
@@ -499,11 +519,16 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.Filled.Replay10, stringResource(R.string.review_back_10), 48) { seek(ps.position - 10); keepOverlay() }
             RoundButton(if (ps.wantsToPlay) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                stringResource(if (ps.wantsToPlay) R.string.review_pause else R.string.review_play), 60) {
+                stringResource(if (ps.wantsToPlay) R.string.review_pause else R.string.review_play), 60,
+                Modifier.focusRequester(controlsFocus)) {
                 togglePlay()
                 keepOverlay()
             }
             RoundButton(Icons.Filled.Forward10, stringResource(R.string.review_forward_10), 48) { seek(ps.position + 10); keepOverlay() }
+            RoundButton(if (PlaybackSound.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                stringResource(if (PlaybackSound.muted) R.string.playback_unmute else R.string.playback_mute), 48) {
+                PlaybackSound.toggle(); keepOverlay()
+            }
         }
     }
 
@@ -816,15 +841,31 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
 
     // MARK: Layout
 
-    ReviewActionsHost(actions, Modifier.fillMaxSize()) {
+    // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses.
+    val keyFocus = rememberKeyFocus()
+    if (tv) {
+        LaunchedEffect(focusControls) {
+            if (focusControls == 0) return@LaunchedEffect
+            withFrameNanos { }
+            // Without a recording there is no play button: the first control there is.
+            if (runCatching { controlsFocus.requestFocus() }.isFailure) focusManager.moveFocus(FocusDirection.Enter)
+        }
+        // Hidden controls give the focus back to the video, where the arrows seek again.
+        LaunchedEffect(overlayVisible) { if (!overlayVisible) runCatching { keyFocus.requestFocus() } }
+    }
+    ReviewActionsHost(actions, Modifier.fillMaxSize().playbackKeys(keyFocus,
+        onSeek = { if (ps.duration > 0 && !noRecording) { seek(ps.position + it); keepOverlay() } },
+        onTogglePlay = { if (ps.duration > 0 && !noRecording) { togglePlay(); keepOverlay() } },
+        onShowControls = { overlayVisible = true; keepOverlay(); focusControls++ })) {
         if (immersive) {
             // Full-screen video. A tap shows or hides the controls; they hide by themselves after 4 seconds of playback.
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
+            nl.wiebenieuwenhuis.tender.ui.theme.DarkTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
                 Picture(Modifier.fillMaxSize())
                 if (!ps.appeared && !noRecording && posterUrl != null) RemoteImage(posterUrl, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 PlayerStatus(showPlay = !overlayVisible)
                 AnimatedVisibility(overlayVisible, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
-                    Box(Modifier.fillMaxSize()) {
+                    // Moving between the controls with the remote keeps them up.
+                    Box(Modifier.fillMaxSize().onTvFocusMoved { keepOverlay() }) {
                         Row(
                             Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.75f))
                                 .safeDrawingPadding().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -832,7 +873,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                         ) {
                             if (fullscreen) IconButton(onClick = { fullscreen = false }) {
                                 Icon(Icons.Filled.FullscreenExit, stringResource(R.string.review_exit_full_screen), tint = Color.White)
-                            } else IconButton(onClick = { nav.popBackStack() }) {
+                            } else if (!Tv.isTv) IconButton(onClick = { nav.popBackStack() }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Color.White)
                             }
                             Column(Modifier.weight(1f, fill = false)) {
@@ -844,7 +885,8 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                             Spacer(Modifier.weight(1f))
                             if (ps.appeared) TimeLabel(fontSize = 13)
                             ReviewedPill(isReviewed, reviewing) { markReviewed(); keepOverlay() }
-                            IconButton(onClick = { share(); keepOverlay() }) {
+                            // A TV has nothing to share to.
+                            if (!tv) IconButton(onClick = { share(); keepOverlay() }) {
                                 if (downloading) Spinner(Color.White) else Icon(Icons.Outlined.Share, stringResource(R.string.review_share_clip), tint = Color.White)
                             }
                             if (isAdmin) IconButton(onClick = { confirmDelete = true; keepOverlay() }, enabled = !deleting) {
@@ -857,7 +899,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                             .navigationBarsPadding().padding(bottom = 10.dp))
                     }
                 }
-            }
+            } }
         } else {
             // No title: the camera's name is the large heading under the video.
             ScreenScaffold(

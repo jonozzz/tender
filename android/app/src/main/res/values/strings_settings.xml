@@ -105,6 +105,9 @@
     <string name="settings_not_set">Not set</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_intro">Frigate\'s own push notifications, to browsers and devices registered in its web interface.</string>
+    <string name="settings_email">Email</string>
+    <string name="settings_email_placeholder">e.g. example@email.com</string>
+    <string name="settings_email_footer">A valid email is required and will be used to notify you if there are any issues with the push service.</string>
     <string name="settings_object_detection">Object detection</string>
     <string name="settings_object_masks">Object masks</string>
     <string name="settings_objects">Objects</string>

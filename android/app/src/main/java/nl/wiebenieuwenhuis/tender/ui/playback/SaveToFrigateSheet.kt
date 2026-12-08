@@ -80,6 +80,7 @@ import nl.wiebenieuwenhuis.tender.ui.components.SectionLabel
 import nl.wiebenieuwenhuis.tender.ui.components.SmallSpinner
 import java.util.Calendar
 import java.util.TimeZone
+import nl.wiebenieuwenhuis.tender.ui.components.closeOnEscape
 
 /**
  * A clip to keep as an export in Frigate, waiting for its name and case. `cameras`: the server's
@@ -200,7 +201,7 @@ fun SaveToFrigateSheet(request: SaveToFrigateRequest, exporter: ClipExporter, on
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().imePadding()) {
+        Column(Modifier.fillMaxWidth().imePadding().closeOnEscape(onDismiss)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), maxLines = 1) }
                 Text(

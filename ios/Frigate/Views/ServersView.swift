@@ -46,7 +46,7 @@ struct ServersView: View {
                             Image(systemName: "server.rack").font(.system(size: 19))
                                 .foregroundStyle(Theme.textTertiary)
                                 .frame(width: 40, height: 40)
-                                .background(Color(hex: 0x1F2329), in: RoundedRectangle(cornerRadius: 10))
+                                .background(Theme.control, in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("All servers").font(.system(size: 16, weight: .semibold))
                                 Text(allSummary).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
@@ -102,6 +102,59 @@ struct ServersView: View {
                     }
                     .buttonStyle(.plain)
 
+                    HStack(spacing: 12) {
+                        Image(systemName: "circle.lefthalf.filled")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 32, height: 32)
+                            .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
+                        Text("Appearance").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                        Spacer()
+                        Menu {
+                            ForEach(Appearance.allCases, id: \.self) { choice in
+                                Button { model.appearance = choice } label: {
+                                    if choice == model.appearance { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(model.appearance.title).font(.system(size: 15, weight: .medium))
+                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(Theme.accent)
+                            .fixedSize()
+                            .frame(minHeight: 32)
+                            .contentShape(Rectangle())
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .card()
+
+                    #if !targetEnvironment(macCatalyst)
+                    NavigationLink {
+                        PushSettingsView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bell.badge")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 32, height: 32)
+                                .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Push notifications").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                                Text("Frigate's notifications on this device").font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textTertiary)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .card()
+                    }
+                    .buttonStyle(.plain)
+                    #endif
+
                     Text("Tender for Frigate · connects directly to your Frigate NVR servers. Not affiliated with the Frigate project.")
                         .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity)
@@ -127,7 +180,7 @@ struct ServersView: View {
             Text(L("Version \(version) (\(build))"))
             if let commit {
                 Text("·")
-                Link(commit, destination: URL(string: "https://github.com/sweebee/tender-for-frigate/commit/\(commit)")!)
+                Link(commit, destination: URL(string: "https://github.com/sweebee/tender/commit/\(commit)")!)
                     .font(.system(size: 12).monospaced())
             }
         }
@@ -153,7 +206,7 @@ struct ServersView: View {
                 HStack(spacing: 12) {
                     Text(conn.server.initial)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Theme.onColor)
+                        .foregroundStyle(Theme.onTint)
                         .frame(width: 40, height: 40)
                         .background(conn.server.tint, in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {

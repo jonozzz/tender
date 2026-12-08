@@ -13,6 +13,15 @@ import nl.wiebenieuwenhuis.tender.api.CameraConfig
  *  wider than 2:1 takes two columns, standing (narrower than 1:1) two rows, the rest one 16:9 cell. */
 data class TileSpan(val columns: Int = 1, val rows: Int = 1)
 
+/** A size chosen for one camera's tile in Live, like resizing a camera on Frigate's dashboard; without one a
+ *  tile takes the camera's shape (whole picture) or one cell. `raw` matches the iOS app. */
+enum class TileSize(val raw: String, val span: TileSpan, val title: Int) {
+    Small("small", TileSpan(), nl.wiebenieuwenhuis.tender.R.string.tile_size_small),
+    Wide("wide", TileSpan(columns = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_wide),
+    Tall("tall", TileSpan(rows = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_tall),
+    Large("large", TileSpan(columns = 2, rows = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_large),
+}
+
 val CameraConfig.tileSpan: TileSpan
     get() = when {
         aspectRatio > 2f -> TileSpan(columns = 2)

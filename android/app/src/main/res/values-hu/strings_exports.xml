@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exports_export">Exportálás</string>
+    <string name="exports_case">Ügy</string>
+    <string name="exports_cases">Ügyek</string>
+    <string name="exports_not_in_case">Nincs ügyhöz rendelve</string>
+    <string name="exports_none">Nincsenek exportálások</string>
+    <string name="exports_none_message">Itt jelennek meg a Frigate-ben exportált, illetve a lejátszásból a Frigate-be mentett klipek.</string>
+    <string name="exports_none_in_case">Ebben az ügyben nincsenek exportálások</string>
+    <string name="exports_none_in_case_message">Egy exportálást hosszan megnyomva áthelyezheted ebbe az ügybe.</string>
+    <string name="exports_exporting">Exportálás…</string>
+    <string name="exports_rename_export">Exportálás átnevezése</string>
+    <string name="exports_name">Név</string>
+    <string name="exports_delete_title">Törlöd ezt az exportálást?</string>
+    <string name="exports_delete_message">A videó törlődik a Frigate-szerverről.</string>
+    <string name="exports_new_case">Új ügy</string>
+    <string name="exports_new_case_ellipsis">Új ügy…</string>
+    <string name="exports_new_case_on">Új ügy ezen:</string>
+    <string name="exports_case_name">Ügy neve</string>
+    <string name="exports_goes_into_it">Bekerül: %1$s.</string>
+    <string name="exports_the_export">Az exportálás</string>
+    <string name="exports_create">Létrehozás</string>
+    <string name="exports_rename_case">Ügy átnevezése</string>
+    <string name="exports_delete_case">Ügy törlése</string>
+    <string name="exports_delete_case_title">Törlöd ezt az ügyet?</string>
+    <string name="exports_delete_case_only">Csak az ügy törlése</string>
+    <string name="exports_delete_case_and_exports">Ügy és exportálások törlése</string>
+    <string name="exports_case_empty">Az ügy üres.</string>
+    <plurals name="exports_case_keeps">
+        <item quantity="one">Az exportálása ügyön kívül elérhető marad, hacsak azt is nem törlöd.</item>
+        <item quantity="other">A(z) %1$d exportálása ügyön kívül elérhető marad, hacsak azokat is nem törlöd.</item>
+    </plurals>
+    <plurals name="exports_n_exports">
+        <item quantity="one">%1$d exportálás</item>
+        <item quantity="other">%1$d exportálás</item>
+    </plurals>
+    <string name="exports_more_options">További lehetőségek</string>
+    <string name="exports_move_to_case">Áthelyezés ügybe</string>
+    <string name="exports_remove_from_case">Eltávolítás az ügyből</string>
+    <string name="exports_something_wrong">Hiba történt</string>
+    <string name="exports_share">Megosztás</string>
+    <string name="exports_delete_export">Exportálás törlése</string>
+    <string name="exports_preparing">Klip előkészítése…</string>
+    <string name="exports_downloading">Letöltés…</string>
+    <string name="exports_saved">Mentve a Filmek mappába</string>
+    <string name="exports_save_to_device">Mentés az eszközre</string>
+    <string name="exports_play">Lejátszás</string>
+    <string name="exports_pause">Szünet</string>
+    <string name="exports_not_found">Ez az exportálás már nincs a szerveren.</string>
+    <string name="exports_could_not_load">Nem sikerült betölteni az exportálást</string>
+</resources>

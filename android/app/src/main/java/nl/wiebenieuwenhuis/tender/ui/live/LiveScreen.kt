@@ -1,5 +1,11 @@
 package nl.wiebenieuwenhuis.tender.ui.live
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
@@ -32,6 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -40,7 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +83,8 @@ import nl.wiebenieuwenhuis.tender.ui.components.Chip
 import nl.wiebenieuwenhuis.tender.ui.components.ConfirmDialog
 import nl.wiebenieuwenhuis.tender.ui.components.DestructiveMenuItem
 import nl.wiebenieuwenhuis.tender.ui.components.EmptyState
+import nl.wiebenieuwenhuis.tender.ui.tv.TvGroup
+import nl.wiebenieuwenhuis.tender.ui.tv.TvLiveScreen
 import nl.wiebenieuwenhuis.tender.ui.components.LoadingBox
 import nl.wiebenieuwenhuis.tender.ui.components.LucideIcon
 import nl.wiebenieuwenhuis.tender.ui.components.MessageDialog
@@ -136,6 +146,9 @@ fun LiveScreen() {
     var wideColumns by remember { mutableIntStateOf(Prefs.prefs.getInt("liveWideColumns", 3).takeIf { it in ColumnChoices } ?: 3) }
     val large = AppModel.largeTiles
     val columns = if (wide) wideColumns else if (large) 1 else 2
+    // Tile sizes apply in a camera group or all cameras with more than one column; "Now active" changes too
+    // often to arrange.
+    val canSizeTiles = group != NOW_ACTIVE && columns > 1
 
     val conns = AppModel.scopedConnections
     val movingNow: Set<String> = conns.flatMap { c -> c.activity.filter { it.value.tracking.isNotEmpty() }.keys.map { "${c.id}|$it" } }.toSet()
@@ -155,12 +168,27 @@ fun LiveScreen() {
         if (group == NOW_ACTIVE) conn.cameras.filter { isActive(conn, it.name) } else groupCameras(conn, group)
     val groupNames = conns.flatMap { c -> c.config?.orderedGroups?.map { it.first } ?: emptyList() }.distinct()
     // Servers where this user may change camera groups (admins, as in Frigate).
-    val groupAdmins = conns.filter { it.isOnline && it.config != null && it.isAdmin }
+    // Not on a TV: the group editor picks and drags cameras by touch.
+    val groupAdmins = if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) emptyList()
+        else conns.filter { it.isOnline && it.config != null && it.isAdmin }
     // The group shown was removed (here or in Frigate): show all cameras again. Only once every server has its
     // config, so one still connecting doesn't drop it.
     val allLoaded = conns.isNotEmpty() && conns.all { it.config != null }
     LaunchedEffect(groupNames, allLoaded) {
         if (allLoaded && group != null && group != NOW_ACTIVE && group !in groupNames) setGroup(null)
+    }
+
+    // TV: the camera wall is the home screen.
+    if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
+        val groups = listOf(TvGroup(null, stringResource(R.string.all)), TvGroup(NOW_ACTIVE, stringResource(R.string.now_active), nowActive = true)) +
+            groupNames.map { TvGroup(it, Format.prettyName(it), groupIcon(conns, it)) }
+        val nowActive = group == NOW_ACTIVE
+        TvLiveScreen(groups, group, ::setGroup,
+            cams = conns.filter { it.config != null }.flatMap { c -> cameras(c).map { c to it } },
+            loading = conns.any { it.config == null && it.status !is ConnectionStatus.Offline },
+            emptyTitle = stringResource(if (nowActive) R.string.nothing_moving else R.string.no_cameras),
+            emptyMessage = if (nowActive) stringResource(R.string.nothing_moving_info) else if (group != null) stringResource(R.string.group_has_no_cameras) else null)
+        return
     }
 
     Scaffold(topBar = {
@@ -184,7 +212,7 @@ fun LiveScreen() {
             },
         )
     }) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = {
+        RefreshBox(refreshing, onRefresh = {
             scope.launch { refreshing = true; AppModel.refreshAll(reloadConfig = true); refreshing = false }
         }, Modifier.padding(pad).fillMaxSize()) {
             LazyVerticalGrid(
@@ -252,19 +280,28 @@ fun LiveScreen() {
                                 else EmptyState(Icons.Outlined.VideocamOff, stringResource(R.string.no_cameras),
                                     if (group == null) null else stringResource(R.string.group_has_no_cameras_on, conn.server.name))
                             }
-                            if (AppModel.tileWholePicture && columns > 1) {
+                            // A size chosen in the tile menu, else the camera's shape with whole picture on, else one cell.
+                            val sizeGroup = group.takeIf { canSizeTiles }
+                            val spans = cams.map { cam ->
+                                (if (canSizeTiles) AppModel.tileSize(conn.id, sizeGroup, cam.name)?.span else null)
+                                    ?: if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
+                            }
+                            if (columns > 1 && (AppModel.tileWholePicture || spans.any { it != TileSpan() })) {
                                 // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
-                                val cells = placeTiles(cams.map { it.tileSpan }, columns)
+                                val cells = placeTiles(spans, columns)
                                 for (band in tileBands(cells)) {
                                     val top = cells[band.first()].row
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "b-${conn.id}|${cams[band.first()].name}") {
                                         TileBand(columns, 10.dp, 12.dp, band.map { cells[it].copy(row = cells[it].row - top) }) {
-                                            for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true)
+                                            for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true,
+                                                sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null)
                                         }
                                     }
                                 }
                             } else {
-                                items(cams, key = { "${conn.id}|${it.name}" }) { cam -> TileWithMenu(conn, cam, wholePicture = large && !wide) }
+                                items(cams, key = { "${conn.id}|${it.name}" }) { cam ->
+                                    TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null)
+                                }
                             }
                         }
                     }
@@ -327,22 +364,41 @@ private fun GroupChip(name: String, selected: Boolean, busy: Boolean, icon: Stri
     }
 }
 
-/** A tile that opens the camera; a long press offers live, playback and Frigate's switches. */
+/** A tile that opens the camera; a long press offers live, playback, the tile's size and Frigate's switches.
+ *  `sizeGroup`: the camera group its size is kept for ("" for all cameras), null where sizes do not apply. */
 @Composable
-private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture: Boolean, fill: Boolean = false) {
+private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture: Boolean, fill: Boolean = false, sizeGroup: String? = null) {
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
+    // The menu shows the sizes instead of its items, as a submenu.
+    var sizing by remember { mutableStateOf(false) }
     Box {
         CameraTile(conn, cam, Modifier.combinedClickable(
             onClick = { nav.navigate(CameraRoute(conn.id, cam.name)) },
-            onLongClick = { menu = true },
-        ), wholePicture = wholePicture, fill = fill)
+            onLongClick = { sizing = false; menu = true },
+        ), wholePicture = wholePicture, fill = fill, crop = !AppModel.tileWholePicture)
         DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.open_live)) }, onClick = { menu = false; nav.navigate(CameraRoute(conn.id, cam.name)) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.playback)) }, onClick = {
-                menu = false; nav.navigate(PlaybackRoute(conn.id, cam.name, startOfToday()))
-            })
-            CameraSwitchItems(conn, cam) { menu = false }
+            if (sizing && sizeGroup != null) {
+                val group = sizeGroup.ifEmpty { null }
+                val current = AppModel.tileSize(conn.id, group, cam.name)
+                Text(stringResource(R.string.tile_size), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                (listOf<TileSize?>(null) + TileSize.entries).forEach { size ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(size?.title ?: R.string.automatic)) },
+                        leadingIcon = { RadioButton(selected = size == current, onClick = null) },
+                        onClick = { menu = false; AppModel.setTileSize(size, conn.id, group, cam.name) })
+                }
+            } else {
+                DropdownMenuItem(text = { Text(stringResource(R.string.open_live)) }, onClick = { menu = false; nav.navigate(CameraRoute(conn.id, cam.name)) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.playback)) }, onClick = {
+                    menu = false; nav.navigate(PlaybackRoute(conn.id, cam.name, startOfToday()))
+                })
+                if (sizeGroup != null) DropdownMenuItem(text = { Text(stringResource(R.string.tile_size)) },
+                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                    onClick = { sizing = true })
+                CameraSwitchItems(conn, cam) { menu = false }
+            }
         }
     }
 }

@@ -78,6 +78,8 @@ import nl.wiebenieuwenhuis.tender.ui.explore.zoomable
 import nl.wiebenieuwenhuis.tender.ui.playback.PlaybackOverlayControls
 import nl.wiebenieuwenhuis.tender.ui.playback.PlayerTexture
 import nl.wiebenieuwenhuis.tender.ui.playback.VideoSpinner
+import nl.wiebenieuwenhuis.tender.ui.playback.playbackKeys
+import nl.wiebenieuwenhuis.tender.ui.playback.rememberKeyFocus
 import nl.wiebenieuwenhuis.tender.ui.playback.rememberRecordingPlayer
 
 /** One export: watch it, share or save the file, rename or delete it. */
@@ -208,10 +210,17 @@ private fun ExportPlayer(entry: ExportEntry) {
     }
 
     // No title: the info under the video already names the export.
+    // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses.
+    val keyFocus = rememberKeyFocus()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     ScreenScaffold(
         "",
+        modifier = Modifier.playbackKeys(keyFocus, onSeek = { player.skip(it) }, onTogglePlay = { player.toggle() },
+            // TV: up and down move from the video into the buttons.
+            onShowControls = { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }),
         actions = {
-            IconButton(onClick = { shareFile() }, enabled = client != null) {
+            // A TV has nothing to share to.
+            if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) IconButton(onClick = { shareFile() }, enabled = client != null) {
                 if (job == FileJob.Share) SmallSpinner() else Icon(Icons.Outlined.Share, stringResource(R.string.exports_share))
             }
         },

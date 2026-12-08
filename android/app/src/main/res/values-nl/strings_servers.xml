@@ -8,6 +8,11 @@
     <string name="reorder_servers">Volgorde van servers</string>
     <string name="live_view">Liveweergave</string>
     <string name="live_view_subtitle">Live video, automatische liveweergave, recente meldingen</string>
+    <string name="appearance">Weergave</string>
+    <string name="appearance_subtitle">Licht, donker of als het systeem</string>
+    <string name="appearance_system">Systeem</string>
+    <string name="appearance_light">Licht</string>
+    <string name="appearance_dark">Donker</string>
     <string name="about_line">Tender for Frigate · verbindt rechtstreeks met je eigen Frigate NVR-servers. Geen onderdeel van het Frigate-project.</string>
     <string name="version_line">Versie %1$s (%2$d)</string>
     <string name="active_server">Actieve server</string>
@@ -74,4 +79,13 @@
     <string name="local_network_needed">Tender heeft toegang tot het lokale netwerk nodig om %1$s te bereiken. Sta Apparaten in de buurt toe voor Tender in Instellingen.</string>
     <string name="scan">Zoeken</string>
     <string name="scan_needs_local_network">Zoeken naar servers heeft toegang tot je lokale netwerk nodig.</string>
+    <string name="trust_certificate_title">Dit certificaat vertrouwen?</string>
+    <string name="trust">Vertrouwen</string>
+    <string name="address_works">Werkt</string>
+    <string name="address_no_reply">Gaf niet op tijd antwoord.</string>
+    <string name="address_no_frigate">Hier antwoordde geen Frigate-server.</string>
+    <string name="error_https_port">Deze poort gebruikt https. Gebruik https:// in het adres.</string>
+    <string name="error_untrusted_certificate">Het certificaat van de server wordt niet vertrouwd. Bewerk de server en kies Test en bewaar om het te controleren.</string>
+    <string name="save_anyway">Toch bewaren</string>
+    <string name="trust_certificate_message">%1$s gebruikt een certificaat dat dit apparaat niet vertrouwt. Frigate maakt er zelf een voor poort 8971. Vertrouw het alleen als dit je eigen server is.\n\nSHA-256: %2$s</string>
 </resources>

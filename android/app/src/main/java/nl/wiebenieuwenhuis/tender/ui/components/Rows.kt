@@ -68,12 +68,14 @@ fun <T> ChoiceRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     busy: Boolean = false,
+    icon: ImageVector? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = !busy) { open = true }.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

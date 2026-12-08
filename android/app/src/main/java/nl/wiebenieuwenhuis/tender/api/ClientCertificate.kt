@@ -3,7 +3,9 @@ package nl.wiebenieuwenhuis.tender.api
 import android.os.Handler
 import android.os.Looper
 import android.security.KeyChain
+import android.net.http.SslError
 import android.webkit.ClientCertRequest
+import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import nl.wiebenieuwenhuis.tender.TenderApplication
@@ -50,33 +52,46 @@ object ClientCertificate {
 
     /** Call when the servers change. */
     fun update(servers: List<ServerConfig>) {
+        ProxyHeaders.update(servers)
         val map = HashMap<String, String>()
         for (s in servers) {
             val alias = s.certAlias ?: continue
             for (raw in listOfNotNull(s.url, s.remoteUrl)) host(raw)?.let { map[it] = alias }
         }
-        if (map == HashMap(byHost)) { started = true; return }
+        val trustChanged = ServerTrust.update(servers)
+        if (map == HashMap(byHost) && !trustChanged) { started = true; return }
         byHost.clear(); byHost.putAll(map)
         if (started) forgetAnswers() else started = true
     }
 
     /**
      * The connect screen's certificate (or none) for the addresses it tests, before anything is
-     * saved. Only the test's own client uses it; the rest of the app keeps the saved choice.
+     * saved, and the server certificates it trusts for them. Only the test's own client uses it;
+     * the rest of the app keeps the saved choice.
      */
-    data class Choice(val alias: String?, val hosts: Set<String>)
+    data class Choice(val alias: String?, val hosts: Set<String>, val trusted: Set<String> = emptySet(),
+                      /** The extra headers chosen on the connect screen ([ProxyHeaders]). */
+                      val headers: Map<String, String> = emptyMap())
 
     /**
      * A client for the connect screen's test: `alias` (also none: then no certificate, not the saved
-     * server's) for these addresses. Its own TLS context and connection pool, so it neither reuses
+     * server's) and the server certificates in `trusted` for these addresses. Its own TLS context and connection pool, so it neither reuses
      * nor leaves behind connections made with another choice. Close it with [closeTestClient].
      */
-    fun testClient(alias: String?, urls: List<HttpUrl>): OkHttpClient {
-        val choice = Choice(alias, urls.map { it.host.lowercase() }.toSet())
-        val context = newContext(HostKeyManager(choice))
+    fun testClient(alias: String?, urls: List<HttpUrl>, trusted: Set<String> = emptySet(),
+                   headers: Map<String, String> = emptyMap()): OkHttpClient {
+        val choice = Choice(alias, urls.map { it.host.lowercase() }.toSet(), trusted, headers)
+        val trust = ServerTrust.TrustManager(trustManager, choice)
+        val context = newContext(HostKeyManager(choice), trust)
         return Http.client.newBuilder()
             .connectionPool(ConnectionPool())
-            .sslSocketFactory(newSocketFactory { context }, trustManager)
+            .sslSocketFactory(newSocketFactory { context }, trust)
+            .hostnameVerifier(ServerTrust.hostnameVerifier(choice))
+            .apply {
+                // The headers chosen here, not the saved server's.
+                interceptors().removeAll { it is ProxyHeaders.HeaderInterceptor }
+                addInterceptor(ProxyHeaders.HeaderInterceptor(choice))
+            }
             .build()
     }
 
@@ -178,6 +193,9 @@ object ClientCertificate {
         override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
     }
 
+    /** The system's trust and the server certificates the user trusts, for the app's own connections. */
+    val serverTrustManager: X509TrustManager by lazy { ServerTrust.TrustManager(trustManager, null) }
+
     /** The system's trust (and the app's network security config), unchanged. */
     val trustManager: X509TrustManager by lazy {
         val f = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -188,8 +206,8 @@ object ClientCertificate {
     /** The current TLS context; replaced (with its remembered sessions) after a certificate change. */
     @Volatile private var context: SSLContext? = null
 
-    private fun newContext(keyManager: X509ExtendedKeyManager): SSLContext =
-        SSLContext.getInstance("TLS").apply { init(arrayOf(keyManager), arrayOf(trustManager), null) }
+    private fun newContext(keyManager: X509ExtendedKeyManager, trust: X509TrustManager = serverTrustManager): SSLContext =
+        SSLContext.getInstance("TLS").apply { init(arrayOf(keyManager), arrayOf(trust), null) }
 
     private fun currentContext(): SSLContext = context ?: synchronized(this) {
         context ?: newContext(HostKeyManager()).also { context = it }
@@ -202,7 +220,7 @@ object ClientCertificate {
      */
     private val socketHosts: MutableMap<Socket, String> = Collections.synchronizedMap(WeakHashMap())
 
-    private fun hostOf(socket: Socket): String? =
+    fun hostOf(socket: Socket): String? =
         socketHosts[socket] ?: (socket as? SSLSocket)?.handshakeSession?.peerHost
 
     /** For OkHttp: every new socket comes from the current TLS context. A new one per [Http.renewTls]. */
@@ -235,7 +253,14 @@ object ClientCertificate {
     }
 }
 
-/** A web view client that presents the server's client certificate when asked. */
+/**
+ * A web view client that presents the server's client certificate when asked, and goes on past
+ * a server certificate the user trusts for that host.
+ */
 open class CertificateWebViewClient : WebViewClient() {
     override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) = ClientCertificate.answer(request)
+
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        if (ServerTrust.accepts(error)) handler.proceed() else super.onReceivedSslError(view, handler, error)
+    }
 }

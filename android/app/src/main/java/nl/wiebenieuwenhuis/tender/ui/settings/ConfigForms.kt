@@ -41,6 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +72,7 @@ import nl.wiebenieuwenhuis.tender.api.bool
 import nl.wiebenieuwenhuis.tender.api.dbl
 import nl.wiebenieuwenhuis.tender.api.get
 import nl.wiebenieuwenhuis.tender.api.obj
+import nl.wiebenieuwenhuis.tender.api.str
 import nl.wiebenieuwenhuis.tender.api.strings
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
@@ -92,6 +97,7 @@ sealed class ConfigValue {
     data class B(val value: Boolean) : ConfigValue()
     data class N(val value: Double) : ConfigValue()
     data class Labels(val value: List<String>) : ConfigValue()
+    data class Text(val value: String) : ConfigValue()
 
     /** As JSON for Frigate: whole numbers as integers. */
     val json: Any
@@ -99,6 +105,7 @@ sealed class ConfigValue {
             is B -> value
             is N -> if (value == Math.rint(value)) value.toLong() else value
             is Labels -> value
+            is Text -> value
         }
 }
 
@@ -108,6 +115,8 @@ sealed class FieldKind {
     data class Number(val unit: String, val step: Double, val min: Double, val max: Double) : FieldKind()
     /** A list picked from options (labels, zones). */
     data class Labels(val options: List<String>, val display: (String) -> String) : FieldKind()
+    /** An email address, on one line. */
+    data class Email(val placeholder: String) : FieldKind()
 }
 
 /** A setting in a form, at a dotted path under the section ("retain.default"). */
@@ -273,10 +282,13 @@ object ServerSections {
             )))
         }
         "notifications" -> FormSpec(L(R.string.settings_notifications), L(R.string.settings_notifications_intro)) { _ ->
+            // The email is global only, as in Frigate's web interface; Frigate sends nothing without it.
+            val email = if (camera == null) listOf(ConfigField("email", L(R.string.settings_email),
+                FieldKind.Email(L(R.string.settings_email_placeholder)), footer = L(R.string.settings_email_footer))) else emptyList()
             listOf(ConfigGroup(fields = listOf(
                 ConfigField("enabled", L(R.string.settings_notifications), FieldKind.Toggle),
                 ConfigField("cooldown", L(R.string.settings_cooldown), FieldKind.Number("s", 10.0, 0.0, 3600.0)),
-            )))
+            ) + email))
         }
         // Enrichments: one switch each; semantic search and face recognition load a model at start.
         "semantic_search", "face_recognition", "lpr" -> {
@@ -300,6 +312,7 @@ private fun valueOf(raw: JsonElement?, field: ConfigField): ConfigValue = when (
     FieldKind.Toggle -> ConfigValue.B(raw.bool() ?: field.defaultBool ?: false)
     is FieldKind.Number -> ConfigValue.N(raw.dbl() ?: field.defaultNumber ?: 0.0)
     is FieldKind.Labels -> ConfigValue.Labels((raw.strings() ?: emptyList()).sorted())
+    is FieldKind.Email -> ConfigValue.Text(raw.str() ?: "")
 }
 
 /** A section of the config as a form, for all cameras or one. */
@@ -455,6 +468,14 @@ private fun FieldRow(field: ConfigField, value: ConfigValue?, changed: Boolean, 
                 }
             }
         }
+        is FieldKind.Email -> OutlinedTextField(
+            (value as? ConfigValue.Text)?.value ?: "", { set(ConfigValue.Text(it.trim())) },
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            enabled = enabled, singleLine = true,
+            label = { Text(field.title, color = if (changed) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
+            placeholder = { Text(kind.placeholder) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+        )
     }
 }
 
@@ -599,8 +620,11 @@ fun CameraPlaceCard(serverId: String, camera: String) {
     val place = cams.indexOfFirst { it.name == camera }.takeIf { it >= 0 }?.plus(1)
     SectionLabel(stringResource(R.string.settings_order), Modifier.padding(top = 10.dp))
     SectionCard {
+        // On a TV it only shows the place: the order is changed by dragging.
         SettingsRow(Icons.Outlined.SwapVert, stringResource(R.string.settings_place),
-            place?.let { stringResource(R.string.settings_place_of, it, cams.size) } ?: "") { nav.navigate(CameraOrderRoute(serverId)) }
+            place?.let { stringResource(R.string.settings_place_of, it, cams.size) } ?: "",
+            chevron = !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv,
+            onClick = if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) null else ({ nav.navigate(CameraOrderRoute(serverId)) }))
     }
     Footnote(stringResource(R.string.settings_order_footer))
 }

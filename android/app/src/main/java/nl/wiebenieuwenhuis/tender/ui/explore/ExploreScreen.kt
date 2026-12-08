@@ -1,5 +1,10 @@
 package nl.wiebenieuwenhuis.tender.ui.explore
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,7 +71,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -173,6 +178,10 @@ private fun ExploreContent(similar: ExploreEntry?, showsBack: Boolean) {
     val loadKey = vm.loadKey()
     LaunchedEffect(loadKey) { vm.load(loadKey) }
     LaunchedEffect(connectionIds) { vm.loadOptions() }
+    if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
+        nl.wiebenieuwenhuis.tender.ui.tv.TvExploreScreen(vm)
+        return
+    }
 
     ScreenScaffold(
         stringResource(R.string.tab_explore), showsBack = showsBack,
@@ -192,7 +201,7 @@ private fun ExploreContent(similar: ExploreEntry?, showsBack: Boolean) {
         Column(Modifier.fillMaxSize().padding(pad)) {
             // Search and filters stay put; only the results scroll.
             ExploreHeader(vm)
-            PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
+            RefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 ExploreResults(vm)
             }
         }
@@ -547,23 +556,32 @@ private fun LabelRows(vm: ExploreViewModel, open: (ExploreEntry) -> Unit) {
         val side: Dp = if (maxWidth >= 600.dp) maxOf(128.dp, (maxWidth - 32.dp - 72.dp) / 10) else 128.dp
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(vm.rows, key = { it.label }) { row ->
+                val rowState = rememberLazyListState()
+                val firstTile = remember { FocusRequester() }
                 Column(Modifier.padding(top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { vm.filter = vm.filter.copy(labels = setOf(row.label)) }
+                        Modifier.fillMaxWidth()
+                            // With the remote or a keyboard, down goes to the row's first tile, not
+                            // to the tile under the middle of this full-width header.
+                            .focusProperties {
+                                down = if (row.entries.isNotEmpty() && rowState.firstVisibleItemIndex == 0) firstTile else FocusRequester.Default
+                            }
+                            .clickable { vm.filter = vm.filter.copy(labels = setOf(row.label)) }
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(Format.labelName(row.label), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         row.count?.let {
                             Text(pluralStringResource(R.plurals.explore_n_tracked_objects, it, it), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                        }
-                        Spacer(Modifier.weight(1f))
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                        } ?: Spacer(Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(row.entries, key = { it.key }) { entry ->
-                            ObjectTile(entry, showLabel = false, modifier = Modifier.size(side).clickable { open(entry) })
+                    LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(row.entries, key = { _, it -> it.key }) { i, entry ->
+                            ObjectTile(entry, showLabel = false, modifier = Modifier.size(side)
+                                .then(if (i == 0) Modifier.focusRequester(firstTile) else Modifier).clickable { open(entry) })
                         }
                     }
                 }

@@ -1,5 +1,8 @@
 package nl.wiebenieuwenhuis.tender.ui.servers
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
@@ -36,7 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import nl.wiebenieuwenhuis.tender.ui.components.RowDivider
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,14 +63,17 @@ import nl.wiebenieuwenhuis.tender.BuildConfig
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.ServerAddress
 import nl.wiebenieuwenhuis.tender.app.AppModel
+import nl.wiebenieuwenhuis.tender.app.Appearance
 import nl.wiebenieuwenhuis.tender.app.ConnectionStatus
 import nl.wiebenieuwenhuis.tender.app.Scope
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.ConnectRoute
 import nl.wiebenieuwenhuis.tender.ui.LiveSettingsRoute
+import nl.wiebenieuwenhuis.tender.ui.PushSettingsRoute
 import nl.wiebenieuwenhuis.tender.ui.LiveTab
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.ServerSettingsRoute
+import nl.wiebenieuwenhuis.tender.ui.components.ChoiceRow
 import nl.wiebenieuwenhuis.tender.ui.components.LinkRow
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionCard
@@ -79,6 +88,7 @@ import nl.wiebenieuwenhuis.tender.ui.theme.serverTint
 /** Settings: which servers the tabs show, your servers, and the app's Live settings. */
 @Composable
 fun ServersScreen(showsBack: Boolean = true) {
+    if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) { nl.wiebenieuwenhuis.tender.ui.tv.TvSettingsScreen(); return }
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -89,7 +99,7 @@ fun ServersScreen(showsBack: Boolean = true) {
             IconButton(onClick = { nav.navigate(ConnectRoute()) }) { Icon(Icons.Filled.Add, stringResource(R.string.add_server)) }
         },
     ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = {
+        RefreshBox(refreshing, onRefresh = {
             scope.launch { refreshing = true; AppModel.refreshAll(reloadConfig = true); refreshing = false }
         }, Modifier.padding(pad).fillMaxSize()) {
             Column(
@@ -123,6 +133,16 @@ fun ServersScreen(showsBack: Boolean = true) {
                     SectionCard {
                         LinkRow(stringResource(R.string.live_view), { nav.navigate(LiveSettingsRoute) },
                             subtitle = stringResource(R.string.live_view_subtitle), icon = Icons.Outlined.GridView)
+                        RowDivider()
+                        LinkRow(stringResource(R.string.push_notifications), { nav.navigate(PushSettingsRoute) },
+                            subtitle = stringResource(R.string.push_subtitle), icon = Icons.Outlined.NotificationsActive)
+                        RowDivider()
+                        ChoiceRow(
+                            stringResource(R.string.appearance), Appearance.entries, AppModel.appearance,
+                            label = { stringResource(when (it) { Appearance.System -> R.string.appearance_system; Appearance.Light -> R.string.appearance_light; Appearance.Dark -> R.string.appearance_dark }) },
+                            onSelect = { AppModel.updateAppearance(it) },
+                            subtitle = stringResource(R.string.appearance_subtitle), icon = Icons.Outlined.Contrast,
+                        )
                     }
                     Text(stringResource(R.string.about_line), Modifier.fillMaxWidth().padding(top = 20.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -137,9 +157,9 @@ fun ServersScreen(showsBack: Boolean = true) {
 }
 
 @Composable
-private fun ScopeCard(active: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+private fun ScopeCard(active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Card(
-        onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = if (active) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
     ) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
@@ -150,7 +170,10 @@ private fun ServerRow(conn: ServerConnection) {
     val nav = LocalNav.current
     val active = AppModel.scopeSelection == Scope.Server(conn.id)
     val status = Palette.status
-    ScopeCard(active, onClick = { AppModel.selectScope(Scope.Server(conn.id)); selectTab(nav, LiveTab) }) {
+    // The settings button sits inside the card, where the remote's arrows do not look: right goes there.
+    val settings = remember { FocusRequester() }
+    ScopeCard(active, onClick = { AppModel.selectScope(Scope.Server(conn.id)); selectTab(nav, LiveTab) },
+        Modifier.focusProperties { right = settings }) {
         val tint = serverTint(conn.server.tintIndex)
         Box(Modifier.size(40.dp).background(tint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
             Text(conn.server.initial, color = Color(0xFF0A0B0D), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -175,7 +198,7 @@ private fun ServerRow(conn: ServerConnection) {
         // The server's settings: its connection (address, sign-in) and, for admins, Frigate's own settings.
         FilledTonalIconButton(onClick = {
             nav.navigate(ServerSettingsRoute(conn.id))
-        }) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings_of, conn.server.name)) }
+        }, modifier = Modifier.focusRequester(settings)) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings_of, conn.server.name)) }
     }
 }
 

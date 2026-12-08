@@ -104,6 +104,9 @@
     <string name="settings_not_set">Nicht festgelegt</string>
     <string name="settings_notifications">Benachrichtigungen</string>
     <string name="settings_notifications_intro">Die eigenen Push-Benachrichtigungen von Frigate, an Browser und Geräte, die in seiner Weboberfläche registriert sind.</string>
+    <string name="settings_email">E-Mail</string>
+    <string name="settings_email_placeholder">z. B. example@email.com</string>
+    <string name="settings_email_footer">Eine gültige E-Mail-Adresse ist erforderlich und wird verwendet, um dich zu benachrichtigen, falls es Probleme mit dem Push-Dienst gibt.</string>
     <string name="settings_object_detection">Objekterkennung</string>
     <string name="settings_object_masks">Objektmasken</string>
     <string name="settings_objects">Objekte</string>

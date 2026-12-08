@@ -74,7 +74,7 @@ screen breaks one, it is a bug.
 - Prefer an icon over a word where the icon is clear (sorting, objects in a picture). Object
   icons sit at the top left of a picture, everywhere.
 - Text in bars, buttons and chips never wraps: short labels, `lineLimit(1)`, `fixedSize()`.
-  Check it at iPhone width in Dutch and German, which are longer than English.
+  Check it at iPhone width in Dutch, German and Hungarian, which are longer than English.
 - Spacing is the same everywhere: the same space above a title, between sections and around
   cards. Videos and pictures have rounded corners, like cards.
 - Lists that scroll sideways run to the edge of the screen, not to the edge of the padding.
@@ -89,11 +89,21 @@ screen breaks one, it is a bug.
   give every page the same maximum readable width (`readableWidth`).
 - Mac: controls are large enough to click. Video controls appear when the pointer moves over
   the video (on touch: when you tap it). Full screen fills the screen, not only the
-  window. Timelines scroll with two fingers on the trackpad.
-- Keyboard (Mac, iPad and Android with a keyboard): Esc leaves full screen, or else goes back.
+  window. Timelines scroll with two fingers on the trackpad or with a mouse wheel; scrolling
+  across a timeline, or with ⌘ or Ctrl held (Frigate's Ctrl-scroll), changes its scale. A mouse
+  wheel over a video zooms it around the pointer, as in Frigate; on a trackpad you pinch to zoom
+  and swipe with two fingers to pan.
+- Keyboard (Mac, iPad and Android with a keyboard): Esc goes back on every screen, as Back
+  does: it closes a sheet, menu or dialog, leaves full screen or a panel, or else goes to the
+  screen before. On a first screen it does nothing (on Android it does not leave the app).
   On a camera's live view the left and right arrows open the previous and next camera in Live's
   order (the group shown there), in place of the current one, so Back still returns to Live.
-  Keys only act on the screen in front, not on one under a pushed screen or a sheet.
+  In playback (recordings, an event, an export) the keys follow Frigate's player: left and right
+  go back and forward 10 seconds, down and up 1 second, Space plays and pauses, M turns the sound
+  off and on. There the arrows
+  never switch cameras. On iOS these keys are listed in the View menu (Mac menu bar, the iPad's
+  Command-hold list). Keys only act on the screen in front, not on one under a pushed screen or
+  a sheet, and never while text is being typed in a field.
 - What should stay put stays put: when a list under a video scrolls, the video does not move.
 - A menu or panel the user opened does not hide by itself.
 - Nothing flickers: no menus that redraw while a video plays, no header that flashes when you
@@ -109,12 +119,18 @@ screen breaks one, it is a bug.
   stream in live view, the quality in playback. Picture in picture sits at the bottom right, clear
   of the playback controls. A choice that is a different thing gets its own icon (layers for the
   stream, HQ for the quality, as in Frigate).
+- Recordings play without sound until the sound button next to the speed turns it on, as in
+  Frigate's player. The choice holds for every recording after it (playback, events, exports);
+  live view keeps its own.
+- Video and everything drawn on it (chips, buttons, overlays, full-screen players) stays dark in
+  the light look too: `.onPicture()` on iOS. Every other colour comes from the theme, with a light
+  and a dark value; the app starts dark.
 
 ## Text
 
-- Every string is written in English in the code and translated into Dutch and German
-  (`Localizable.xcstrings`; `res/values-nl` and `res/values-de`). Use Frigate's words for
-  Frigate's features; German uses "du".
+- Every string is written in English in the code and translated into Dutch, German and Hungarian
+  (`Localizable.xcstrings`; `res/values-nl`, `res/values-de` and `res/values-hu`). Use Frigate's
+  words for Frigate's features; German uses "du", Hungarian the informal "te".
 
 ## Before building something new
 

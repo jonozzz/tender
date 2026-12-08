@@ -105,6 +105,9 @@
     <string name="settings_not_set">Niet ingesteld</string>
     <string name="settings_notifications">Meldingen</string>
     <string name="settings_notifications_intro">Frigate\'s eigen pushmeldingen, naar browsers en apparaten die in de webinterface zijn aangemeld.</string>
+    <string name="settings_email">E-mail</string>
+    <string name="settings_email_placeholder">bijv. voorbeeld@email.com</string>
+    <string name="settings_email_footer">Een geldig e-mailadres is verplicht en wordt gebruikt om je te waarschuwen als er problemen zijn met de pushmeldingsdienst.</string>
     <string name="settings_object_detection">Objectdetectie</string>
     <string name="settings_object_masks">Objectmaskers</string>
     <string name="settings_objects">Objecten</string>

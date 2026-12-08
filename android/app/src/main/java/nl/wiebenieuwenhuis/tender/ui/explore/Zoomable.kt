@@ -23,6 +23,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -40,7 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.app.Prefs
+import kotlin.math.pow
 
 /**
  * One step of a pinch, as in a photo viewer: zooms by `zoom` around the fingers' `centroid` (in the
@@ -187,10 +191,38 @@ fun PanoramaPosition(left: Float, span: Float, modifier: Modifier = Modifier) {
  * fingers always; one finger only while `zoomed()`. An event in which a finger goes down or lifts
  * is skipped: the centroid leaps there (to the finger that stays), and following it would throw
  * the picture aside when one finger is lifted while zooming and panning at once.
- * `onEnd`: once the fingers have lifted after a pinch or pan.
+ * A mouse wheel zooms too, on the spot under the pointer, as in Frigate's web UI.
+ * `onEnd`: once the fingers have lifted after a pinch or pan, and after each wheel step.
  */
 suspend fun PointerInputScope.detectPinch(zoomed: () -> Boolean, onEnd: () -> Unit = {},
-                                          onStep: (centroid: Offset, pan: Offset, zoom: Float) -> Unit) {
+                                          onStep: (centroid: Offset, pan: Offset, zoom: Float) -> Unit) = coroutineScope {
+    launch { detectWheelZoom(zoomed, onEnd, onStep) }
+    detectFingers(zoomed, onEnd, onStep)
+}
+
+/**
+ * A mouse wheel: rolling it away zooms in on the spot under the pointer, towards you zooms out.
+ * Scrolling out on a picture that is not zoomed is left to the screen around it, so a page with
+ * a video in it still scrolls.
+ */
+private suspend fun PointerInputScope.detectWheelZoom(zoomed: () -> Boolean, onEnd: () -> Unit,
+                                                      onStep: (centroid: Offset, pan: Offset, zoom: Float) -> Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type != PointerEventType.Scroll) continue
+            val change = event.changes.firstOrNull() ?: continue
+            val dy = change.scrollDelta.y
+            if (dy == 0f || (dy > 0f && !zoomed())) continue
+            onStep(change.position, Offset.Zero, 1.15f.pow(-dy))
+            change.consume()
+            onEnd()
+        }
+    }
+}
+
+private suspend fun PointerInputScope.detectFingers(zoomed: () -> Boolean, onEnd: () -> Unit,
+                                                    onStep: (centroid: Offset, pan: Offset, zoom: Float) -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         // One finger on a zoomed picture pans only once it has moved past the touch slop: until
@@ -218,7 +250,7 @@ suspend fun PointerInputScope.detectPinch(zoomed: () -> Boolean, onEnd: () -> Un
 }
 
 /**
- * Pinch to zoom a picture, drag to move it while zoomed, double-tap to zoom in or back out.
+ * Pinch (or a mouse wheel) to zoom a picture, drag to move it while zoomed, double-tap to zoom in or back out.
  * A single finger on an unzoomed picture is left alone, so the screen around it still scrolls.
  * `onTap`: a single tap (a video's controls).
  */

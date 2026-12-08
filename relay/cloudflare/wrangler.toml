@@ -1,0 +1,34 @@
+# Tender push relay on Cloudflare Workers. See README.md.
+name = "tender-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# The relay's own log lines in the dashboard (Workers, tender-relay, Logs) and with
+# `npx wrangler tail`. No invocation logs: they would keep each request's headers, and a push
+# carries the email address of the Frigate server's VAPID claims (see PRIVACY.md).
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
+[[d1_databases]]
+binding = "DB"
+# No database_id: `wrangler deploy` finds the database by this name, or makes it.
+database_name = "tender-relay"
+
+[vars]
+APNS_TEAM_ID = "EBTM3728EJ"
+APNS_TOPIC = "nl.wiebenieuwenhuis.frigate"
+# auto: HTTP/2 over a TLS socket, fetch() when the socket cannot connect. Or socket, or fetch.
+APNS_TRANSPORT = "auto"
+# "true" while subscriptions are copied over from another relay: an unknown subscription then
+# gets 503 instead of 410, so Frigate does not drop it.
+MIGRATING = "false"
+# The relay's public address, for the endpoint it hands out (default: the request's own).
+# PUBLIC_URL = "https://push.example.com"
+
+# Secrets (npx wrangler secret put …), not here:
+#   APNS_KEY             the contents of the .p8 key
+#   APNS_KEY_ID          its Key ID
+#   FCM_SERVICE_ACCOUNT  the contents of the Firebase service account key (JSON)

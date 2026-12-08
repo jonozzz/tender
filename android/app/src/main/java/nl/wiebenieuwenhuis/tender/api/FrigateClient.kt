@@ -34,6 +34,10 @@ sealed class FrigateException(message: String) : IOException(message) {
     class Unauthorized : FrigateException(L(R.string.error_unauthorized))
     class NotFrigate : FrigateException(L(R.string.error_not_frigate))
     class ProxyRefused : FrigateException(L(R.string.error_proxy_refused))
+    /** Plain http to Frigate's https port (8971 with TLS on). */
+    class HttpsPort : FrigateException(L(R.string.error_https_port))
+    /** A server certificate the system does not trust, and the user did not trust either. */
+    class UntrustedCertificate : FrigateException(L(R.string.error_untrusted_certificate))
 }
 
 private val JSON_TYPE = "application/json".toMediaType()
@@ -104,10 +108,17 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     suspend fun perform(req: Request, timeoutSeconds: Long? = null): ByteArray {
         val client = timeoutSeconds?.let { Http.withTimeout(it, http) } ?: http
-        client.newCall(req).await().use { res ->
+        val response = try {
+            client.newCall(req).await()
+        } catch (e: IOException) {
+            if (ServerTrust.isUntrusted(e, req.url)) throw FrigateException.UntrustedCertificate()
+            throw e
+        }
+        response.use { res ->
             val bytes = withContext(Dispatchers.IO) { res.body.bytes() }
             if (ClientCertificate.isRefusal(res, bytes)) throw FrigateException.ProxyRefused()
             if (res.code == 401 || res.code == 403) throw FrigateException.Unauthorized()
+            if (isHttpsPort(res.code, bytes)) throw FrigateException.HttpsPort()
             if (!res.isSuccessful) {
                 val obj = runCatching { FrigateJson.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
                 throw FrigateException.Http(res.code, obj["detail"].str() ?: obj["message"].str())
@@ -133,7 +144,9 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
         try {
             post("api/login", mapOf("user" to user, "password" to password))
         } catch (e: FrigateException.Http) {
-            if (e.code == 400 || e.code == 401) throw FrigateException.Unauthorized()
+            // Frigate before 0.15 refused a login with 400 "Login failed"; other 400s are something
+            // else (a proxy, a bad request) and keep their own message.
+            if (e.code == 400 && e.detail == "Login failed") throw FrigateException.Unauthorized()
             throw e
         }
     }
@@ -507,6 +520,10 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     companion object {
         fun of(url: String): FrigateClient? = runCatching { FrigateClient(url.toHttpUrl()) }.getOrNull()
+
+        /** nginx's answer to plain http on an https port: Frigate's 8971 with TLS on. */
+        fun isHttpsPort(code: Int, body: ByteArray): Boolean =
+            code == 400 && body.take(4096).toByteArray().decodeToString().contains("plain HTTP request was sent to HTTPS port")
     }
 }
 

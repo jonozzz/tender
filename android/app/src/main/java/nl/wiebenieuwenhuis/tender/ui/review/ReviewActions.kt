@@ -320,7 +320,8 @@ fun deleteMessage(item: ReviewItem): String =
 fun ReviewItemMenuItems(entry: ReviewEntry, actions: ReviewActions, onDismiss: () -> Unit) {
     val req = actions.request(entry) ?: return
     val isAdmin = AppModel.connection(entry.serverId)?.isAdmin == true
-    DropdownMenuItem(
+    // A TV has no gallery and nothing to share to.
+    if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) DropdownMenuItem(
         text = { Text(stringResource(R.string.review_save_to_device)) },
         leadingIcon = { Icon(Icons.Outlined.SaveAlt, null) },
         onClick = { onDismiss(); actions.saveToDevice(req) },
@@ -332,7 +333,8 @@ fun ReviewItemMenuItems(entry: ReviewEntry, actions: ReviewActions, onDismiss: (
         onClick = { onDismiss(); actions.saveToFrigate(req) },
         enabled = !actions.isWorking,
     )
-    DropdownMenuItem(
+    // A TV has no gallery and nothing to share to.
+    if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) DropdownMenuItem(
         text = { Text(stringResource(R.string.review_share)) },
         leadingIcon = { Icon(Icons.Outlined.Share, null) },
         onClick = { onDismiss(); actions.share(req) },

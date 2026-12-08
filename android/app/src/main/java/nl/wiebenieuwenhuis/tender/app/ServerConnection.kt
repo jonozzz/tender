@@ -147,8 +147,26 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
     val supportsClassification: Boolean get() = isOnline && Format.versionAtLeast(version, 0, 17)
     private val servesProfiles: Boolean get() = Format.versionAtLeast(version, 0, 18)
 
+    /** A camera's key in a camera filter that spans servers, "server/camera": two servers can each
+     *  have a camera of the same name. */
+    fun cameraKey(name: String): String = "$id/$name"
+
+    /** Whether a [cameraKey] names one of this server's cameras. */
+    fun ownsCameraKey(key: String): Boolean = key.startsWith("$id/")
+
+    /** This server's cameras in a filter of [cameraKey]s; all of them when the filter is empty. */
+    fun camerasIn(filter: Set<String>): List<CameraConfig> =
+        cameras.filter { filter.isEmpty() || cameraKey(it.name) in filter }
+
+    /** Zones configured on this server's cameras (all, or only `only` when it names cameras). */
     fun zones(only: Set<String> = emptySet()): List<String> =
-        cameras.filter { only.isEmpty() || it.name in only }.flatMap { it.zones }.distinct().sortedBy { Format.prettyName(it).lowercase() }
+        zonesOf(cameras.filter { only.isEmpty() || it.name in only })
+
+    /** Zones configured on this server's cameras in a filter of [cameraKey]s (all when it is empty). */
+    fun zonesIn(filter: Set<String>): List<String> = zonesOf(camerasIn(filter))
+
+    private fun zonesOf(cams: List<CameraConfig>): List<String> =
+        cams.flatMap { it.zones }.distinct().sortedBy { Format.prettyName(it).lowercase() }
 
     var lastSeen: Date?
         get() = Prefs.long("lastSeen.${server.id}")?.let { Date(it) }
@@ -197,6 +215,8 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
 
     /** Sends `<camera>/<topic>/set` ON or OFF over Frigate's websocket. */
     private fun sendSwitch(cam: CameraConfig, topic: String, on: Boolean): Boolean {
+        // Frigate ignores a viewer's switch; showing it as switched would play a camera that is off.
+        if (!isAdmin) return false
         if (!command("${cam.name}/$topic/set", if (on) "ON" else "OFF")) return false
         val key = "${cam.name}/$topic"
         pendingSwitches[key] = true

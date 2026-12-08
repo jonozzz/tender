@@ -32,7 +32,8 @@ object FileShare {
     }
 
     /** Saving into the gallery without a storage permission needs Android 10 or later. */
-    val canSaveVideo: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    /** Not on a TV, which has no gallery to save to. */
+    val canSaveVideo: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv
 
     /** Copies a video into the gallery (Movies/Tender). */
     suspend fun saveVideo(context: Context, file: File, displayName: String) = withContext(Dispatchers.IO) {

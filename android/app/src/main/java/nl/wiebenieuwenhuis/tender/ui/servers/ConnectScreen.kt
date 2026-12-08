@@ -1,5 +1,7 @@
 package nl.wiebenieuwenhuis.tender.ui.servers
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,11 +23,15 @@ import androidx.activity.compose.LocalActivity
 import android.security.KeyChain
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -60,9 +67,13 @@ import nl.wiebenieuwenhuis.tender.api.ClientCertificate
 import nl.wiebenieuwenhuis.tender.api.Format
 import nl.wiebenieuwenhuis.tender.api.FrigateClient
 import nl.wiebenieuwenhuis.tender.api.FrigateException
+import nl.wiebenieuwenhuis.tender.api.FrigateJson
 import nl.wiebenieuwenhuis.tender.api.Http
 import nl.wiebenieuwenhuis.tender.api.L
+import nl.wiebenieuwenhuis.tender.api.ProxyHeader
+import nl.wiebenieuwenhuis.tender.api.ProxyHeaders
 import nl.wiebenieuwenhuis.tender.api.ServerAddress
+import nl.wiebenieuwenhuis.tender.api.ServerTrust
 import nl.wiebenieuwenhuis.tender.api.await
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.LocalNetwork
@@ -101,10 +112,26 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
     var remoteUrl by rememberSaveable { mutableStateOf(existing?.remoteUrl ?: "") }
     var certAlias by rememberSaveable { mutableStateOf(existing?.certAlias) }
     var certName by remember { mutableStateOf<String?>(null) }
+    /** Extra headers for a proxy in front of Frigate ([ProxyHeaders]), as changed here; saved with the server. */
+    var headers by rememberSaveable(stateSaver = proxyHeadersSaver) {
+        mutableStateOf(existing?.let { ProxyHeaders.stored(it.id) } ?: emptyList())
+    }
     LaunchedEffect(certAlias) { certName = certAlias?.let { a -> withContext(Dispatchers.IO) { ClientCertificate.name(a) } } }
     val activity = LocalActivity.current
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Fingerprints of the server certificates trusted here (ServerTrust); saved with the server.
+    var trusted by rememberSaveable { mutableStateOf(existing?.trustedCertificates ?: emptyList()) }
+    // A certificate the system does not trust, waiting for the user to trust it or not.
+    var askTrust by remember { mutableStateOf<ServerTrust.Certificate?>(null) }
+    // The last test's outcome per address, when there are two: null when it worked, else why not.
+    var localResult by remember { mutableStateOf<AddressResult?>(null) }
+    var remoteResult by remember { mutableStateOf<AddressResult?>(null) }
+    // One address worked and the other did not: the next press saves anyway.
+    var saveAnyway by remember { mutableStateOf(false) }
+    LaunchedEffect(url, remoteUrl, username, password, useRemote, headers) {
+        localResult = null; remoteResult = null; saveAnyway = false
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRemoveCertificate by remember { mutableStateOf(false) }
     val scanner = remember { NetworkScanner() }
@@ -131,9 +158,10 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
         val wantsRemote = useRemote && remoteUrl.isNotBlank()
         val remoteGuesses = if (wantsRemote) ServerAddress.candidates(remoteUrl) else emptyList()
         if (wantsRemote && remoteGuesses.isEmpty()) { error = FrigateException.InvalidUrl().message; return@launch }
+        headersProblem(headers, context)?.let { error = it; return@launch }
         testing = true
-        // The test uses the certificate chosen here (or none), before anything is saved.
-        val testHttp = ClientCertificate.testClient(certAlias, guesses + remoteGuesses)
+        // The test uses the certificates chosen here (or none), before anything is saved.
+        val testHttp = ClientCertificate.testClient(certAlias, guesses + remoteGuesses, trusted.toSet(), ProxyHeaders.map(headers))
         try {
             // Android 17: a server at home (or a name that resolves to one) needs local network access.
             val local = !LocalNetwork.granted &&
@@ -152,11 +180,18 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
             if (localReach.url == null && remoteReach.url == null && nothingReplied() && isOnline(context)) {
                 val again = reach(12_000); localReach = again.first; remoteReach = again.second
             }
+            // An address that answered with a certificate this device does not trust (Frigate's own
+            // on port 8971): ask, and test again once it is trusted.
+            for (reach in listOf(localReach, remoteReach)) {
+                val cert = reach.untrusted?.second ?: continue
+                if (reach.url == null && cert.fingerprint !in trusted) { askTrust = cert; return@launch }
+            }
             val found = localReach.url
             val remoteFound = remoteReach.url
             val base = found ?: guesses.first()
             val remoteBase = remoteFound ?: remoteGuesses.firstOrNull()
             if (found == null && remoteFound == null) {
+                localResult = null; remoteResult = null
                 if (!isOnline(context)) { error = L(R.string.no_network); return@launch }
                 if (nothingReplied()) { error = L(R.string.server_no_reply); return@launch }
                 val typed = ServerAddress.parse(url)
@@ -172,18 +207,44 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                 username = username.ifEmpty { null },
                 remoteUrl = remoteBase?.toString()?.trimEnd('/'),
                 certAlias = certAlias,
+                trustedCertificates = trusted.takeIf { it.isNotEmpty() }?.sorted(),
             )
-            var lastError: Throwable? = null
-            var reached = false
-            for (u in listOfNotNull(found, remoteFound)) {
-                try {
-                    ServerConnection.authenticate(FrigateClient(u, testHttp), server, password)
-                    reached = true; break
-                } catch (e: Exception) { lastError = e }
+            // Each address that answered logs in on its own, so a remote address that does not
+            // work is found now and not when away from home.
+            suspend fun login(at: HttpUrl?): String? {
+                at ?: return null
+                return try {
+                    ServerConnection.authenticate(FrigateClient(at, testHttp), server, password); null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.message ?: L(R.string.could_not_reach)
+                }
             }
-            if (!reached) { error = lastError?.message ?: L(R.string.could_not_reach); return@launch }
+            val (localError, remoteError) = coroutineScope {
+                val a = async { login(found) }
+                val b = async { login(remoteFound) }
+                a.await() to b.await()
+            }
+            val localWorks = found != null && localError == null
+            val remoteWorks = remoteFound != null && remoteError == null
+            if (!localWorks && !remoteWorks) {
+                localResult = null; remoteResult = null
+                error = localError ?: remoteError ?: L(R.string.could_not_reach)
+                return@launch
+            }
+            if (wantsRemote) {
+                fun why(reach: ServerAddress.Reach, e: String?) =
+                    e ?: L(if (reach.noReply) R.string.address_no_reply else R.string.address_no_frigate)
+                localResult = if (localWorks) AddressResult(null) else AddressResult(why(localReach, localError))
+                remoteResult = if (remoteWorks) AddressResult(null) else AddressResult(why(remoteReach, remoteError))
+                // One works and the other does not: say which, and save only when pressed again.
+                if (!(localWorks && remoteWorks) && !saveAnyway) { saveAnyway = true; return@launch }
+            }
             url = baseStr
             remoteBase?.let { remoteUrl = it.toString().trimEnd('/') }
+            // Before saving the server, which picks up its headers.
+            ProxyHeaders.save(server.id, headers)
             AppModel.save(server, password.ifEmpty { null })
             if (!onboarding) nav.popBackStack()
         } finally {
@@ -217,6 +278,7 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                 OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.server_url)) }, placeholder = { Text("192.168.1.20") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next))
+                localResult?.let { ResultLine(it) }
                 OutlinedTextField(username, { username = it }, label = { Text(stringResource(R.string.username)) }, placeholder = { Text(stringResource(R.string.optional)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next))
@@ -225,9 +287,12 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                     SwitchRow(stringResource(R.string.remote_address), useRemote, { useRemote = it }, subtitle = stringResource(R.string.remote_address_subtitle))
                 }
                 AnimatedVisibility(useRemote) {
-                    OutlinedTextField(remoteUrl, { remoteUrl = it }, label = { Text(stringResource(R.string.remote_url)) }, placeholder = { Text("nvr.example.com") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        OutlinedTextField(remoteUrl, { remoteUrl = it }, label = { Text(stringResource(R.string.remote_url)) }, placeholder = { Text("nvr.example.com") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                        remoteResult?.let { ResultLine(it) }
+                    }
                 }
                 SectionCard {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,6 +305,7 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                         else TextButton(onClick = { confirmRemoveCertificate = true }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                     }
                 }
+                HeadersCard(headers) { headers = it }
                 // Another certificate: the message about the last test no longer applies.
                 LaunchedEffect(certAlias) { error = null }
                 error?.let {
@@ -250,7 +316,11 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                     }
                 }
                 ProgressButton(
-                    if (testing) stringResource(R.string.testing) else stringResource(R.string.test_and_save), testing, { testAndSave() },
+                    when {
+                        testing -> stringResource(R.string.testing)
+                        saveAnyway -> stringResource(R.string.save_anyway)
+                        else -> stringResource(R.string.test_and_save)
+                    }, testing, { testAndSave() },
                     Modifier.fillMaxWidth().height(52.dp), enabled = canSave,
                 )
                 Text(stringResource(R.string.credentials_stored), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
@@ -260,6 +330,19 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                 }
             }
         }
+    }
+    askTrust?.let { cert ->
+        ConfirmDialog(
+            title = stringResource(R.string.trust_certificate_title),
+            message = stringResource(R.string.trust_certificate_message, cert.name, cert.displayFingerprint),
+            confirmText = stringResource(R.string.trust),
+            onConfirm = {
+                trusted = trusted + cert.fingerprint
+                testAndSave()
+            },
+            onDismiss = { askTrust = null },
+            destructive = false,
+        )
     }
     if (confirmRemoveCertificate) ConfirmDialog(
         title = stringResource(R.string.remove_client_certificate),
@@ -279,6 +362,79 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
         },
         onDismiss = { confirmDelete = false },
     )
+}
+
+/** How one address did in the last test: `message` null when it worked. */
+private data class AddressResult(val message: String?)
+
+/** Whether an address worked in the last test, under its field. Only with a remote address too. */
+private val proxyHeadersSaver = androidx.compose.runtime.saveable.Saver<List<ProxyHeader>, String>(
+    save = { FrigateJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(ProxyHeader.serializer()), it) },
+    restore = { runCatching { FrigateJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(ProxyHeader.serializer()), it) }.getOrNull() },
+)
+
+/** What is wrong with the headers, if anything. */
+private fun headersProblem(headers: List<ProxyHeader>, context: android.content.Context): String? {
+    for (h in headers) {
+        val name = h.name.trim()
+        if (name.isEmpty()) {
+            if (h.value.isNotBlank()) return context.getString(R.string.headers_need_name)
+            continue
+        }
+        if (!ProxyHeaders.isValidName(name)) return context.getString(R.string.headers_invalid_name, name)
+        if (!ProxyHeaders.isValidValue(h.value)) return context.getString(R.string.headers_invalid_value)
+    }
+    return null
+}
+
+/**
+ * Extra headers for a proxy or tunnel in front of Frigate that lets requests through only with
+ * them (Pangolin's header authentication, Cloudflare Access service tokens).
+ */
+@Composable
+private fun HeadersCard(headers: List<ProxyHeader>, onChange: (List<ProxyHeader>) -> Unit) {
+    // A header just added: its name field gets the focus.
+    var focusId by remember { mutableStateOf<String?>(null) }
+    SectionCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.headers), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(if (headers.isEmpty()) R.string.headers_subtitle else R.string.headers_sent),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { val added = ProxyHeader(); focusId = added.id; onChange(headers + added) }) { Text(stringResource(R.string.add)) }
+            }
+            for (header in headers) {
+                val nameFocus = remember(header.id) { FocusRequester() }
+                if (header.id == focusId) LaunchedEffect(header.id) { nameFocus.requestFocus(); focusId = null }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(header.name, { v -> onChange(headers.map { if (it.id == header.id) it.copy(name = v) else it }) },
+                            label = { Text(stringResource(R.string.header_name)) }, placeholder = { Text("Authorization") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                        PasswordField(header.value, { v -> onChange(headers.map { if (it.id == header.id) it.copy(value = v) else it }) },
+                            stringResource(R.string.header_value))
+                    }
+                    IconButton(onClick = { onChange(headers.filter { it.id != header.id }) }) {
+                        Icon(Icons.Filled.RemoveCircle, contentDescription = stringResource(R.string.remove_header), tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultLine(result: AddressResult) {
+    val works = result.message == null
+    val color = if (works) Palette.status.online else MaterialTheme.colorScheme.error
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 0.dp)) {
+        Icon(if (works) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, tint = color, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(result.message ?: stringResource(R.string.address_works), color = color, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -322,7 +478,7 @@ private fun Discovered(scanner: NetworkScanner, url: String, onPick: (String) ->
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(s.url.host, style = MaterialTheme.typography.titleSmall)
-                        Text("${ServerAddress.display(s.url.toString())} · ${Format.shortVersion(s.version)}",
+                        Text(ServerAddress.display(s.url.toString()) + (if (s.version.isEmpty()) "" else " · ${Format.shortVersion(s.version)}"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (selected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
@@ -344,7 +500,8 @@ class NetworkScanner {
         if (scanning) return
         scanning = true
         try {
-            val ports = listOf(8971, 5000)
+            // Port 8971 serves https by default, with a certificate Frigate makes itself.
+            val ports = listOf("http://%s:8971", "https://%s:8971", "http://%s:5000")
             val hosts = mutableListOf("frigate.local", "frigate")
             for (prefix in localPrefixes()) for (i in 1..254) hosts.add("$prefix.$i")
             val client = Http.withTimeout(2)
@@ -353,7 +510,7 @@ class NetworkScanner {
             coroutineScope {
                 for (h in hosts) for (p in ports) launch(Dispatchers.IO) {
                     gate.withPermit {
-                        val url = runCatching { "http://$h:$p".toHttpUrl() }.getOrNull() ?: return@withPermit
+                        val url = runCatching { p.format(h).toHttpUrl() }.getOrNull() ?: return@withPermit
                         val v = withTimeoutOrNull(2000) { probe(client, url) } ?: return@withPermit
                         withContext(Dispatchers.Main) { add(Found(url, v)) }
                     }
@@ -372,13 +529,21 @@ class NetworkScanner {
         else { found.add(f); found.sortBy { it.url.toString() } }
     }
 
-    private suspend fun probe(client: okhttp3.OkHttpClient, url: HttpUrl): String? = runCatching {
+    /**
+     * The server's version; "" for Frigate's https port with its own certificate, which this
+     * device does not trust yet (connecting asks to trust it), so its version cannot be read.
+     */
+    private suspend fun probe(client: okhttp3.OkHttpClient, url: HttpUrl): String? = try {
         client.newCall(Request.Builder().url(url.newBuilder().addPathSegments("api/version").build()).build()).await().use { res ->
             if (res.code != 200) return@use null
             val t = res.body.string().trim()
             if (t.firstOrNull()?.isDigit() == true && t.length < 40 && t.contains('.')) t else null
         }
-    }.getOrNull()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (url.isHttps && url.port == 8971 && ServerTrust.isUntrusted(e, url)) "" else null
+    }
 
     /** First three octets of each private IPv4 interface address. */
     private fun localPrefixes(): List<String> = runCatching {

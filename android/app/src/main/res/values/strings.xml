@@ -19,6 +19,15 @@
     <string name="error_proxy_refused">The proxy in front of Frigate refused the connection. If it asks for a client certificate, add one.</string>
     <string name="client_certificate">Client certificate</string>
     <string name="client_certificate_subtitle">For a proxy that asks for one</string>
+    <string name="headers">Headers</string>
+    <string name="headers_subtitle">For a proxy or tunnel that asks for them</string>
+    <string name="headers_sent">Sent with every request to this server</string>
+    <string name="header_name">Header name</string>
+    <string name="header_value">Value</string>
+    <string name="remove_header">Remove header</string>
+    <string name="headers_need_name">Every header needs a name.</string>
+    <string name="headers_invalid_name">“%1$s” can\'t be used as a header name.</string>
+    <string name="headers_invalid_value">A header value can\'t contain a line break.</string>
     <string name="remove_client_certificate">Remove the client certificate?</string>
     <string name="remove_client_certificate_message">It is removed when you save. The certificate stays installed on this device.</string>
     <string name="no_recordings_in_span">No recordings in this span</string>

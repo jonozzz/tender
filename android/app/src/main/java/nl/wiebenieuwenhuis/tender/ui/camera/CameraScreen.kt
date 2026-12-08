@@ -23,7 +23,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,6 +115,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.withFrameNanos
+import nl.wiebenieuwenhuis.tender.ui.components.onTvFocusMoved
+import nl.wiebenieuwenhuis.tender.ui.components.Tv
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.layout.ContentScale
@@ -161,6 +167,14 @@ import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.PlaybackRoute
 import nl.wiebenieuwenhuis.tender.ui.components.EmptyState
 import nl.wiebenieuwenhuis.tender.ui.components.LabelIcon
+import nl.wiebenieuwenhuis.tender.ui.tv.TvCameraOverlay
+import androidx.compose.material.icons.filled.MoreHoriz
+import nl.wiebenieuwenhuis.tender.ui.tv.TvCameraSwitchRows
+import nl.wiebenieuwenhuis.tender.ui.tv.TvCheck
+import nl.wiebenieuwenhuis.tender.ui.tv.TvChrome
+import nl.wiebenieuwenhuis.tender.ui.tv.TvPanelHeader
+import nl.wiebenieuwenhuis.tender.ui.tv.TvPanelRow
+import nl.wiebenieuwenhuis.tender.ui.tv.TvPill
 import nl.wiebenieuwenhuis.tender.ui.components.MessageDialog
 import nl.wiebenieuwenhuis.tender.ui.components.MonoDigits
 import nl.wiebenieuwenhuis.tender.ui.components.OverlayChip
@@ -213,7 +227,7 @@ fun CameraScreen(route: CameraRoute) {
         // On mobile data start with the lighter sub stream when the camera has one.
         val first = if (AppModel.isExpensiveNetwork && usable.size > 1) usable.last() else usable.firstOrNull()
         // No restream to play: straight to snapshots instead of waiting for MSE and WebRTC to time out.
-        val mode = if (streams.isEmpty() && conn.go2rtcStreams != null) LiveMode.Mjpeg else LiveMode.Auto
+        val mode = if (streams.isEmpty() && conn.go2rtcStreams != null) LiveMode.Mjpeg else LiveMode.saved(route.serverId, route.camera)
         LivePlayerState(saved ?: first?.name ?: camera.name, mode, muted = !LivePlayerState.soundOn).apply {
             // Opened from its overview tile: the tile's stream shows at once, until the stream
             // picked here has a frame of its own.
@@ -223,6 +237,8 @@ fun CameraScreen(route: CameraRoute) {
     // A stream the user picked in the menu is kept, even one this device turns out not to decode.
     var pickedStream by remember { mutableStateOf(false) }
     fun pickStream(s: String) { player.stream = s; Prefs.setString(streamKey, s); pickedStream = true }
+    // The playback type, remembered per camera (also for its tile in Live).
+    fun pickMode(m: LiveMode) { player.preferred = m; LiveMode.save(m, route.serverId, route.camera) }
     // The stream started but this device cannot decode it at its size: switch to a lighter one
     // rather than wait for MSE and WebRTC to fail and end up on snapshots.
     LaunchedEffect(player.mseInfo) {
@@ -245,12 +261,14 @@ fun CameraScreen(route: CameraRoute) {
 
     val wide = isWideLayout()
     val phoneLandscape = isPhoneLandscape()
+    /** A TV: the video fills the screen, as on a phone held sideways; the remote works the controls. */
+    val tv = Tv.isTv
     var filling by remember { mutableStateOf(route.fill) }   // tablet: video fills the window
     // Swapped for the next camera with the arrow keys while filling the window: that one fills
     // it too, so leaving does not bring the bars back.
     var handingOverFill by remember { mutableStateOf(false) }
     var turnedForFullscreen by remember { mutableStateOf(false) } // phone turned by the button
-    val landscapeLayout = phoneLandscape || (wide && filling)
+    val landscapeLayout = phoneLandscape || (wide && filling) || tv
 
     var canTalk by remember { mutableStateOf(false) }
     var showPtz by remember { mutableStateOf(false) }
@@ -282,7 +300,7 @@ fun CameraScreen(route: CameraRoute) {
     }
 
     LaunchedEffect(player.stream) {
-        canTalk = client.supportsTwoWayAudio(player.stream.ifEmpty { camera.name })
+        canTalk = (!tv || Tv.hasMicrophone) && client.supportsTwoWayAudio(player.stream.ifEmpty { camera.name })
         if (!canTalk) player.talking = false
     }
     LaunchedEffect(client, reviewsToken) {
@@ -426,25 +444,42 @@ fun CameraScreen(route: CameraRoute) {
         keepOverlay()
     }
     BackHandler(enabled = filling || turnedForFullscreen) { setFullscreen(false) }
-    // Opened filling the window (the previous camera filled it): keep the rail out of the way.
-    LaunchedEffect(Unit) { if (filling) AppChrome.immersive = true }
+    // Opened filling the window (the previous camera filled it), or on a TV: keep the rail out of the way.
+    LaunchedEffect(Unit) { if (filling || tv) AppChrome.immersive = true }
+    nl.wiebenieuwenhuis.tender.ui.TvVideoScreen()
 
     /**
-     * Keyboard: Esc leaves full screen, or else goes back to where the camera was opened from;
-     * the left and right arrows open the previous and next camera in Live's order (around the end
+     * Keyboard (Esc is Back, see MainActivity): the left and right arrows open the previous and next camera in Live's order (around the end
      * to the other end), in place of this one, so Back still returns to where it was opened from.
      */
+    fun switchTo(name: String) {
+        handingOverFill = filling || tv
+        nav.navigate(CameraRoute(route.serverId, name, fill = filling)) {
+            popUpTo<CameraRoute> { inclusive = true }
+        }
+    }
     fun switchCamera(step: Int) {
         val order = nl.wiebenieuwenhuis.tender.ui.live.liveCameraOrder(conn, route.camera)
         val i = order.indexOf(route.camera)
         if (order.size < 2 || i < 0) return
-        handingOverFill = filling
-        nav.navigate(CameraRoute(route.serverId, order[(i + step + order.size) % order.size], fill = filling)) {
-            popUpTo<CameraRoute> { inclusive = true }
-        }
+        switchTo(order[(i + step + order.size) % order.size])
     }
     val keyFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    // TV: the screen itself has focus while the controls are hidden; OK or up and down bring
+    // them up with the focus on Playback, and once they hide the focus comes back here.
+    var rootFocused by remember { mutableStateOf(false) }
+    val controlsFocus = remember { FocusRequester() }
+    var focusControls by remember { mutableIntStateOf(0) }
+    LaunchedEffect(focusControls) {
+        if (focusControls == 0) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { controlsFocus.requestFocus() }
+    }
+    LaunchedEffect(overlayVisible) { if (tv && !overlayVisible) runCatching { keyFocus.requestFocus() } }
+    DisposableEffect(Unit) { onDispose { Tv.arrowsTaken = false } }
+    // TV: the controls stay up while a panel (stream, more) is open, and a while after.
+    LaunchedEffect(nl.wiebenieuwenhuis.tender.ui.tv.TvChrome.panel) { if (tv) { menuOpen = nl.wiebenieuwenhuis.tender.ui.tv.TvChrome.panel != null; keepOverlay() } }
 
     val aspect = if (player.videoWidth > 0) (player.videoWidth / player.videoHeight).toFloat() else camera.aspectRatio
     val subtitle = buildList {
@@ -502,7 +537,7 @@ fun CameraScreen(route: CameraRoute) {
             DropdownMenu(menuOpen, { menuOpen = false; keepOverlay() }) {
                 listOf(LiveMode.Auto to stringResource(R.string.automatic), LiveMode.Mse to "MSE", LiveMode.WebRtc to "WebRTC", LiveMode.Mjpeg to "MJPEG").forEach { (m, t) ->
                     DropdownMenuItem(text = { Text(t) }, leadingIcon = { if (player.preferred == m) Icon(Icons.Filled.Check, null) },
-                        onClick = { menuOpen = false; player.preferred = m; keepOverlay() })
+                        onClick = { menuOpen = false; pickMode(m); keepOverlay() })
                 }
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text(stringResource(R.string.reload_stream)) }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
@@ -532,28 +567,87 @@ fun CameraScreen(route: CameraRoute) {
     nl.wiebenieuwenhuis.tender.ui.review.ReviewActionsHost(reviewActions, Modifier.fillMaxSize()
         .onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (e.key) {
-                Key.Escape -> { if (filling || turnedForFullscreen) setFullscreen(false) else nav.popBackStack(); true }
+            if (tv) {
+                when (e.key) {
+                    // The channel keys always zap; the arrows only while the controls have no focus.
+                    Key.ChannelUp -> { switchCamera(1); true }
+                    Key.ChannelDown -> { switchCamera(-1); true }
+                    Key.DirectionRight -> if (rootFocused) { switchCamera(1); true } else { keepOverlay(); false }
+                    Key.DirectionLeft -> if (rootFocused) { switchCamera(-1); true } else { keepOverlay(); false }
+                    Key.DirectionUp, Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
+                        if (rootFocused) { keepOverlay(); focusControls++; true } else { keepOverlay(); false }
+                    else -> false
+                }
+            } else when (e.key) {
                 Key.DirectionRight -> { switchCamera(1); true }
                 Key.DirectionLeft -> { switchCamera(-1); true }
                 else -> false
             }
         }
+        .onFocusChanged { rootFocused = it.isFocused; if (tv) Tv.arrowsTaken = it.isFocused }
         .focusRequester(keyFocus).focusable()) {
     if (landscapeLayout) {
         // Full screen: video, and an overlay that hides on tap or after 4 s.
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        nl.wiebenieuwenhuis.tender.ui.theme.DarkTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
             playerContent(Modifier.fillMaxSize(), false, false) { overlayVisible = !overlayVisible; if (overlayVisible) keepOverlay() }
-            if (showPtz) Box(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 64.dp)) {
+            // Fades in and out as the controls above do, instead of popping up.
+            androidx.compose.animation.AnimatedVisibility(showPtz, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 64.dp),
+                enter = fadeIn(), exit = fadeOut()) {
                 PtzControls(conn, client, camera.name, overlay = true)
             }
             androidx.compose.animation.AnimatedVisibility(overlayVisible, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize()) {
+                // Moving between the controls with the remote keeps them up.
+                Box(Modifier.fillMaxSize().onTvFocusMoved { keepOverlay() }) {
+                    if (tv) {
+                        TvCameraOverlay(conn, camera, subtitle, if (AppModel.liveLabels) objects else emptyList(),
+                            nl.wiebenieuwenhuis.tender.ui.live.liveCameraOrder(conn, route.camera), ::switchTo,
+                            status = {
+                                StatusChips(conn, camera, manualEventId != null, manualStarted)
+                                if (AppModel.liveLabels) Clock(recordingNow == true && !conn.isRecordSwitchedOff(camera))
+                            }) {
+                            TvPill(stringResource(R.string.playback), Modifier.focusRequester(controlsFocus), icon = Icons.Outlined.History, large = true) {
+                                nav.navigate(PlaybackRoute(route.serverId, route.camera, startOfToday()))
+                            }
+                            if (cameraOn && audioEnabled) TvPill(stringResource(R.string.audio),
+                                icon = if (player.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                selected = !player.muted, large = true) { toggleSound(); keepOverlay() }
+                            if (cameraOn) TvPill(stringResource(R.string.record), icon = if (manualEventId == null) Icons.Outlined.FiberManualRecord else Icons.Filled.Stop,
+                                selected = manualEventId != null, busy = recordBusy, large = true) { toggleRecording(); keepOverlay() }
+                            if (cameraOn && canTalk) TvPill(stringResource(R.string.talk), icon = if (player.talking) Icons.Filled.Mic else Icons.Filled.MicNone,
+                                selected = player.talking, large = true) { toggleTalk(); keepOverlay() }
+                            if (cameraOn && camera.hasOnvif) TvPill(stringResource(R.string.ptz), icon = Icons.Outlined.OpenWith, selected = showPtz, large = true) {
+                                showPtz = !showPtz; keepOverlay()
+                            }
+                            if (streams.size > 1) {
+                                val streamTitle = stringResource(R.string.stream)
+                                val streamFocus = remember { FocusRequester() }
+                                TvPill(streams.firstOrNull { it.name == player.stream }?.title ?: player.stream, Modifier.focusRequester(streamFocus), icon = Icons.Outlined.Layers, large = true) {
+                                    TvChrome.open(streamTitle, camera.displayName, streamFocus) { close ->
+                                        for (st in streams) TvPanelRow(st.title, leading = { tint -> TvCheck(st.name == player.stream, tint) }) { close(); pickStream(st.name) }
+                                    }
+                                }
+                            }
+                            val moreTitle = stringResource(R.string.more)
+                            val autoTitle = stringResource(R.string.automatic)
+                            val moreFocus = remember { FocusRequester() }
+                            TvPill(moreTitle, Modifier.focusRequester(moreFocus), icon = Icons.Filled.MoreHoriz, large = true) {
+                                TvChrome.open(camera.displayName, moreTitle, moreFocus) { close ->
+                                    TvPanelHeader(stringResource(R.string.live))
+                                    listOf(LiveMode.Auto to autoTitle, LiveMode.Mse to "MSE", LiveMode.WebRtc to "WebRTC", LiveMode.Mjpeg to "MJPEG").forEach { (m, t) ->
+                                        TvPanelRow(t, leading = { tint -> TvCheck(player.preferred == m, tint) }) { close(); pickMode(m) }
+                                    }
+                                    TvPanelRow(stringResource(R.string.reload_stream), icon = Icons.Outlined.Refresh) { close(); player.reloadToken++ }
+                                    TvCameraSwitchRows(conn, camera, close)
+                                }
+                            }
+                        }
+                    } else {
                     Row(
                         Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        IconButton(onClick = { if (turnedForFullscreen || filling) setFullscreen(false) else nav.popBackStack() }) {
+                        // Not on a TV: the remote has a Back button.
+                        if (tv) Spacer(Modifier.width(8.dp)) else IconButton(onClick = { if (turnedForFullscreen || filling) setFullscreen(false) else nav.popBackStack() }) {
                             Icon(if (turnedForFullscreen || filling) Icons.Filled.FullscreenExit else Icons.AutoMirrored.Filled.ArrowBack,
                                 stringResource(if (turnedForFullscreen || filling) R.string.exit_fullscreen else R.string.back), tint = Color.White)
                         }
@@ -573,7 +667,8 @@ fun CameraScreen(route: CameraRoute) {
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OverlayButton(if (player.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             stringResource(R.string.audio), enabled = cameraOn && audioEnabled) { toggleSound(); keepOverlay() }
-                        OverlayButton(Icons.Filled.PhotoCamera, stringResource(R.string.snapshot), busy = snapshotBusy, enabled = cameraOn) { snapshot(); keepOverlay() }
+                        // Not on a TV: it has nowhere to send a picture to.
+                        if (!tv) OverlayButton(Icons.Filled.PhotoCamera, stringResource(R.string.snapshot), busy = snapshotBusy, enabled = cameraOn) { snapshot(); keepOverlay() }
                         OverlayButton(if (manualEventId == null) Icons.Outlined.FiberManualRecord else Icons.Filled.Stop, stringResource(R.string.record),
                             busy = recordBusy, ring = if (manualEventId != null) Palette.status.recording else null, enabled = cameraOn) { toggleRecording(); keepOverlay() }
                         if (canTalk) OverlayButton(if (player.talking) Icons.Filled.Mic else Icons.Filled.MicNone, stringResource(R.string.talk),
@@ -587,13 +682,15 @@ fun CameraScreen(route: CameraRoute) {
                         if (AppModel.liveLabels) objects.forEach { LabelIcon(it, size = 22.dp) }
                         Spacer(Modifier.weight(1f))
                         OutlinedButton(onClick = { nav.navigate(PlaybackRoute(route.serverId, route.camera, startOfToday())) },
+                            modifier = Modifier.focusRequester(controlsFocus),
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(containerColor = Color.Black.copy(alpha = 0.55f))) {
                             Icon(Icons.Outlined.History, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.playback))
                         }
                     }
+                    }
                 }
             }
-        }
+        } }
     } else if (wide) {
         // Tablet: the video as large as fits, controls over it, today's events in a row under it.
         ScreenScaffold(camera.displayName, subtitle = subtitle, actions = { MoreMenu() }) { pad ->
@@ -618,7 +715,8 @@ fun CameraScreen(route: CameraRoute) {
                                 OverlayButton(Icons.Filled.Fullscreen, stringResource(R.string.fullscreen), size = 56) { setFullscreen(true) }
                             }
                         }
-                        if (showPtz) Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(showPtz, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 96.dp),
+                            enter = fadeIn(), exit = fadeOut()) {
                             PtzControls(conn, client, camera.name, overlay = true)
                         }
                     }
@@ -646,7 +744,10 @@ fun CameraScreen(route: CameraRoute) {
                     ControlButton(Icons.Filled.Fullscreen, stringResource(R.string.fullscreen), enabled = cameraOn) { setFullscreen(true) }
                 }
                 // PTZ under the controls: the video stays in view and usable while steering.
-                androidx.compose.animation.AnimatedVisibility(showPtz) { Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { PtzControls(conn, client, camera.name, overlay = false) } }
+                // Only its height animates: the default (expandIn) also grows the width, so it would
+                // slide in from the left.
+                androidx.compose.animation.AnimatedVisibility(showPtz, enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
+                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)) { Box(Modifier.fillMaxWidth().padding(top = 8.dp)) { PtzControls(conn, client, camera.name, overlay = false) } }
                 TodayHeader(route, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { }
                 when {
                     loadingReviews && reviews.isEmpty() -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -795,8 +896,10 @@ private fun VideoBox(
 private fun StatusChips(conn: ServerConnection, camera: CameraConfig, manualRecording: Boolean, manualStarted: Double) {
     // A running manual recording always shows: it is the way to see it is on.
     if (!AppModel.liveLabels) { if (manualRecording) ManualRecordingBadge(manualStarted); return }
+    // Only an admin may switch recording on again, as in Frigate.
     if (conn.isCameraEnabled(camera) && conn.isRecordSwitchedOff(camera))
-        WarningChip(stringResource(R.string.recording_off), stringResource(R.string.switch_recording_on)) { conn.setRecordEnabled(camera, true) }
+        WarningChip(stringResource(R.string.recording_off), stringResource(R.string.switch_recording_on),
+            if (conn.isAdmin) ({ conn.setRecordEnabled(camera, true) }) else null)
     if (manualRecording) ManualRecordingBadge(manualStarted)
 }
 
@@ -861,7 +964,7 @@ private fun OffCover(conn: ServerConnection, camera: CameraConfig, switching: Bo
         Text(stringResource(if (switching) R.string.switching_camera_on else R.string.camera_is_off), color = Color.White, fontWeight = FontWeight.SemiBold)
         Text(stringResource(if (switching) R.string.switching_camera_on_info else R.string.camera_is_off_info), color = Color(0xFF9AA3AF),
             fontSize = 13.sp, textAlign = TextAlign.Center)
-        if (!switching && camera.canSwitchOff) {
+        if (!switching && conn.isAdmin && camera.canSwitchOff) {
             val pending = conn.isSwitchPending(camera, "enabled")
             Button(onClick = { conn.setCameraEnabled(camera, true) }, enabled = !pending) {
                 if (pending) SmallSpinner() else Text(stringResource(R.string.switch_on))

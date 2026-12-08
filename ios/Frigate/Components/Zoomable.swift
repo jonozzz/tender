@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Pinch to zoom (1x–6x) on the spot between the fingers, drag to pan while zoomed, double-tap
-/// to zoom in on the tapped spot or reset. On iOS 18 and later the picture follows the fingers
+/// to zoom in on the tapped spot or reset. A mouse wheel zooms on the spot under the pointer, as
+/// in Frigate's web UI. On iOS 18 and later the picture follows the fingers
 /// while pinching, as in Photos: moving both fingers pans while zooming, and lifting one lets
 /// the other pan on.
 /// The content stays clipped to its frame, so overlays outside it are not affected.
@@ -57,6 +58,7 @@ struct Zoomable: ViewModifier {
                     offset = clamp(CGSize(width: offset.width + delta.width, height: offset.height + delta.height), size: geo.size)
                     lastOffset = offset
                 }
+                .wheelZoom { state, delta, location in wheel(state, delta: delta, location: location, size: geo.size) }
                 .onAppear { applyFill(geo.size) }
                 .onChange(of: geo.size) { _, size in applyFill(size, keepZoom: true) }
                 .onChange(of: contentAspect) { _, _ in applyFill(geo.size, keepZoom: true) }
@@ -170,6 +172,26 @@ struct Zoomable: ViewModifier {
         }
     }
 
+    /// A mouse wheel: rolling it away zooms in on the spot under the pointer, towards you zooms out.
+    private func wheel(_ state: UIGestureRecognizer.State, delta: CGFloat, location: CGPoint, size: CGSize) {
+        guard state == .changed else {
+            if state == .ended || state == .cancelled {
+                if scale <= 1.02 { withAnimation(.easeOut(duration: 0.15)) { reset() } }
+                followFill(size)
+            }
+            return
+        }
+        let point = CGPoint(x: location.x - size.width / 2, y: location.y - size.height / 2)
+        let newScale = min(max(scale * exp(delta * 0.01), 1), upperScale(size))
+        guard newScale != scale else { return }
+        // The content under the pointer stays under it.
+        let content = CGPoint(x: (point.x - offset.width) / scale, y: (point.y - offset.height) / scale)
+        scale = newScale
+        lastScale = newScale
+        offset = clamp(CGSize(width: point.x - content.x * newScale, height: point.y - content.y * newScale), size: size)
+        lastOffset = offset
+    }
+
     /// The offset that keeps the content under `anchor` (from the frame's centre) in place when
     /// the scale goes from `lastScale` to `newScale`.
     private func zoomed(around anchor: CGPoint, to newScale: CGFloat) -> CGSize {
@@ -265,6 +287,33 @@ private extension View {
     @ViewBuilder
     func scrollPan(enabled: Bool, _ onPan: @escaping (CGSize) -> Void) -> some View {
         if #available(iOS 18.0, *) { gesture(ScrollPanRecognizer(enabled: enabled, onPan: onPan)) } else { self }
+    }
+}
+
+private extension View {
+    /// A mouse wheel (iOS 18 and later): the vertical change since the last event and where the
+    /// pointer is. A trackpad's two fingers do not start it: they pinch and pan.
+    @ViewBuilder
+    func wheelZoom(_ action: @escaping (UIGestureRecognizer.State, CGFloat, CGPoint) -> Void) -> some View {
+        if #available(iOS 18.0, *) { gesture(WheelRecognizer(action: action)) } else { self }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct WheelRecognizer: UIGestureRecognizerRepresentable {
+    let action: (UIGestureRecognizer.State, CGFloat, CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let g = UIPanGestureRecognizer()
+        g.allowedScrollTypesMask = .discrete
+        g.allowedTouchTypes = []
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let t = recognizer.translation(in: recognizer.view)
+        recognizer.setTranslation(.zero, in: recognizer.view)
+        action(recognizer.state, t.y, context.converter.localLocation)
     }
 }
 

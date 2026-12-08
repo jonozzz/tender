@@ -170,7 +170,8 @@ fun CameraSettingsScreen(route: CameraSettingsRoute) {
                 SectionLabel(stringResource(R.string.settings_configuration), Modifier.padding(top = 10.dp))
                 SectionCard {
                     // Frigate 0.17+ gives admins the real stream addresses (api/config/raw_paths).
-                    if (isAdmin && Format.versionAtLeast(conn.version, 0, 17)) {
+                    // Not on a TV: stream addresses are typed.
+                    if (isAdmin && Format.versionAtLeast(conn.version, 0, 17) && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
                         // Draws its divider after itself when it shows.
                         CameraAddressRow(route.serverId, camera)
                         SettingsRow(Icons.Outlined.SettingsInputAntenna, stringResource(R.string.settings_streams)) {

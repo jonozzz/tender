@@ -71,6 +71,7 @@ import nl.wiebenieuwenhuis.tender.ui.components.ServerBadge
 import nl.wiebenieuwenhuis.tender.ui.components.SmallSpinner
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import kotlin.math.roundToInt
+import nl.wiebenieuwenhuis.tender.ui.components.closeOnEscape
 
 // Pieces shared by the Face Library and the Classification screens, which work the same way:
 // recent images to put in a class (or person), and the images of each class.
@@ -318,16 +319,18 @@ fun LibrarySheet(
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || it != androidx.compose.material3.SheetValue.Hidden })
     ModalBottomSheet(onDismissRequest = { if (dismissible) onDismiss() }, sheetState = state) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onDismiss) { Text(closeText, maxLines = 1) }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.CenterEnd) { confirm?.invoke() }
+        Column(Modifier.closeOnEscape { if (dismissible) onDismiss() }) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) { Text(closeText, maxLines = 1) }
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.CenterEnd) { confirm?.invoke() }
+            }
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { content() }
         }
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) { content() }
     }
 }
 

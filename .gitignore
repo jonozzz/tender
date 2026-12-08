@@ -2,3 +2,7 @@ build/
 .DS_Store
 xcuserdata/
 __pycache__/
+relay/data/
+relay/relay.env
+relay/keys/
+android/app/google-services.json

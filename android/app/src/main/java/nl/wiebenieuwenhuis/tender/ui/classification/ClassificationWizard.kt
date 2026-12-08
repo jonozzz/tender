@@ -101,6 +101,7 @@ import nl.wiebenieuwenhuis.tender.ui.components.SectionLabel
 import nl.wiebenieuwenhuis.tender.ui.components.SmallSpinner
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import kotlin.math.roundToInt
+import nl.wiebenieuwenhuis.tender.ui.components.closeOnEscape
 
 /** A square area on a camera picture: its centre (0…1) and its side as a share of the picture's short side. */
 data class CropArea(val x: Double = 0.5, val y: Double = 0.5, val size: Double = 0.3) {
@@ -466,7 +467,7 @@ private fun WizardFrame(closesAtOnce: Boolean, onCloseRequest: () -> Unit, conte
         }
         val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirm)
         ModalBottomSheet(onDismissRequest = { request() }, sheetState = state) {
-            Column(Modifier.fillMaxWidth().fillMaxHeight()) { content() }
+            Column(Modifier.fillMaxWidth().fillMaxHeight().closeOnEscape { request() }) { content() }
         }
     }
 }

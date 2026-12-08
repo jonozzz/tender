@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_servers_online">%1$d/%2$d elérhető</string>
+    <string name="tv_recent_alerts">Legutóbbi riasztások</string>
+    <string name="tv_details">Részletek</string>
+    <string name="tv_alert">Riasztás</string>
+    <string name="tv_detection">Észlelés</string>
+    <string name="tv_review_hint">OK: lejátszás · OK nyomva tartva: továbbiak</string>
+    <string name="tv_filter">Szűrő</string>
+    <string name="tv_day">Nap</string>
+    <string name="tv_playback_hint">◀ ▶ 10 mp · nyomva tartva gyorsabban</string>
+    <string name="tv_motion_hint">◀ ▶ 1 perc · OK: lejátszás · ▲ kamerák</string>
+    <string name="tv_explore_hint">OK: megnyitás · OK nyomva tartva: továbbiak</string>
+    <string name="tv_show_all">Összes megjelenítése</string>
+    <string name="tv_about">Névjegy</string>
+</resources>

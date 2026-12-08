@@ -110,6 +110,7 @@ struct AlertPreviewTile: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(entry.item.inProgress ? Theme.recording : .black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                .onPicture()
                 .padding(5)
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))

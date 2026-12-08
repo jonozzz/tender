@@ -30,7 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,7 +166,7 @@ fun SettingsPage(
     } else {
         var refreshing by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        PullToRefreshBox(
+        RefreshBox(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { refreshing = true; try { onRefresh() } finally { refreshing = false } } },
             modifier = Modifier.fillMaxSize().padding(inner),

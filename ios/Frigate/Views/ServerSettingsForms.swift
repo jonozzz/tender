@@ -10,6 +10,7 @@ enum ConfigValue: Equatable {
     case bool(Bool)
     case number(Double)
     case list([String])
+    case text(String)
 
     /// As JSON for Frigate: whole numbers as integers.
     var json: Any {
@@ -17,6 +18,7 @@ enum ConfigValue: Equatable {
         case .bool(let b): return b
         case .number(let n): return n.rounded() == n ? Int(n) as Any : n as Any
         case .list(let l): return l
+        case .text(let t): return t
         }
     }
 }
@@ -29,6 +31,8 @@ struct ConfigField: Identifiable {
         case number(unit: String, step: Double, min: Double, max: Double)
         /// A list picked from options (labels, zones).
         case labels(options: [String], display: (String) -> String)
+        /// An email address, on one line.
+        case email(placeholder: String)
     }
     let path: String
     let title: String
@@ -208,6 +212,19 @@ struct ConfigFormView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 10)
+        case .email(let placeholder):
+            HStack {
+                Text(field.title).font(.system(size: 15)).foregroundStyle(isChanged ? Theme.accent : Theme.text)
+                Spacer(minLength: 8)
+                TextField(placeholder, text: Binding(get: { if case .text(let t) = values[field.path] { return t }; return "" },
+                                                     set: { values[field.path] = .text($0.trimmingCharacters(in: .whitespaces)) }))
+                    .multilineTextAlignment(.trailing)
+                    .textContentType(.emailAddress).keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(.system(size: 15))
+                    .disabled(!isAdmin)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
         }
     }
 
@@ -240,6 +257,7 @@ struct ConfigFormView: View {
         case .toggle: return .bool((raw as? Bool) ?? field.defaultBool ?? false)
         case .number: return .number((raw as? NSNumber)?.doubleValue ?? field.defaultNumber ?? 0)
         case .labels: return .list(((raw as? [String]) ?? []).sorted())
+        case .email: return .text((raw as? String) ?? "")
         }
     }
 
@@ -548,9 +566,12 @@ enum ServerSections {
     static func notifications(serverID: UUID, camera: String?) -> ConfigFormView {
         ConfigFormView(serverID: serverID, section: "notifications", camera: camera, title: L("Notifications"),
                        intro: L("Frigate's own push notifications, to browsers and devices registered in its web interface.")) { _ in
-            [ConfigGroup(fields: [
+            // The email is global only, as in Frigate's web interface; Frigate sends nothing without it.
+            let email = camera == nil ? [ConfigField(path: "email", title: L("Email"), kind: .email(placeholder: L("e.g. example@email.com")),
+                                                     footer: L("A valid email is required and will be used to notify you if there are any issues with the push service."))] : []
+            return [ConfigGroup(fields: [
                 ConfigField(path: "enabled", title: L("Notifications"), kind: .toggle),
-                ConfigField(path: "cooldown", title: L("Wait between notifications"), kind: .number(unit: "s", step: 10, min: 0, max: 3600))])]
+                ConfigField(path: "cooldown", title: L("Wait between notifications"), kind: .number(unit: "s", step: 10, min: 0, max: 3600))] + email)]
         }
     }
 

@@ -85,10 +85,18 @@ struct EventDetailView: View {
     var body: some View {
         Group {
             // Full screen wins over the tabletop layout, as in playback.
-            if fullscreen || (isLandscape && !tabletop) { landscapeBody.transition(.opacity) } else if tabletop { tabletopBody } else { portraitBody.transition(.opacity) }
+            if fullscreen || (isLandscape && !tabletop) { landscapeBody.onPicture().transition(.opacity) } else if tabletop { tabletopBody } else { portraitBody.transition(.opacity) }
         }
         .onTabletop($tabletop)
         .statusBarHidden(tabletop)
+        // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses; Esc leaves
+        // full screen or goes back.
+        .screenKeys(refresh: noRecording) {
+            ScreenKeys.Actions(back: { if fullscreen { setFullscreen(false) } else { dismiss() } },
+                               seek: noRecording ? nil : { player.skip($0) },
+                               togglePlay: { player.toggle() }, isPlaying: { player.wantsToPlay },
+                               toggleMute: noRecording ? nil : { player.muted.toggle() }, isMuted: { player.muted })
+        }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .sheet(item: $share) { ShareSheet(items: $0.items) }
@@ -277,6 +285,7 @@ struct EventDetailView: View {
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(.black.opacity(0.55), in: Capsule())
+                        .onPicture()
                 }
                 Button { Task { await markReviewed() }; keepOverlay() } label: {
                     HStack(spacing: 5) {
@@ -314,6 +323,7 @@ struct EventDetailView: View {
             // Mac full screen: below the window buttons, which sit in the top-left corner.
             .padding(.top, fullscreen && ProcessInfo.processInfo.isMacCatalystApp ? 26 : 0)
             .background(Color.black.opacity(0.75).ignoresSafeArea(edges: [.top, .horizontal]))
+            .onPicture()
             .pointerOver($pointerOnControls)
 
             HStack(spacing: 18) {
@@ -329,6 +339,7 @@ struct EventDetailView: View {
             scrubber
                 .padding(.bottom, 10)
                 .background(Color.black.opacity(0.7).ignoresSafeArea(edges: [.bottom, .horizontal]))
+                .onPicture()
                 .pointerOver($pointerOnControls)
                 .simultaneousGesture(TapGesture().onEnded { keepOverlay() })
                 .onChange(of: player.isScrubbing) { _, _ in keepOverlay() }
@@ -391,6 +402,7 @@ struct EventDetailView: View {
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .padding(.horizontal, 8).frame(height: VideoChip.height)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                    .onPicture()
                     .padding(10)
                     .allowsHitTesting(false)
             }
@@ -738,6 +750,7 @@ struct EventDetailView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7).frame(height: VideoChip.height)
                             .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                            .onPicture()
                             .padding(6)
                             .contentShape(Rectangle())
                         }

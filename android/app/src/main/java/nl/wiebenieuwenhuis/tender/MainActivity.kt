@@ -3,12 +3,18 @@ package nl.wiebenieuwenhuis.tender
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -19,7 +25,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.api.Format
 import nl.wiebenieuwenhuis.tender.app.AppModel
+import nl.wiebenieuwenhuis.tender.app.Appearance
 import nl.wiebenieuwenhuis.tender.app.LocalNetwork
+import nl.wiebenieuwenhuis.tender.push.PushManager
 import nl.wiebenieuwenhuis.tender.ui.AppRoot
 import nl.wiebenieuwenhuis.tender.ui.theme.TenderTheme
 
@@ -29,13 +37,45 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Dark bars with light icons, whatever the system's theme.
+        // Light icons until the theme below knows the appearance.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         current = this
         pendingUri = intent?.data
-        setContent { TenderTheme { AppRoot(this) } }
+        // TV: the keyboard only when a text field asks for it, not by itself when the window gets
+        // focus back (Android shows it then on large screens, also over the Live grid).
+        if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        setContent {
+            // A TV stays dark: it is watched across a room, often in the dark.
+            val dark = nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv || when (AppModel.appearance) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            TenderTheme(dark) {
+                SystemBars(dark)
+                AppRoot(this)
+            }
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(foreground)
         LocalNetwork.update(this)
+    }
+
+    /**
+     * The status and navigation bars follow the appearance: dark icons on a light app, light icons
+     * on a dark one and over full-screen video. The window behind the screens takes the background,
+     * so screens that fade into each other do not show black between them.
+     */
+    @Composable
+    private fun SystemBars(dark: Boolean) {
+        val lightBars = !dark && !nl.wiebenieuwenhuis.tender.ui.AppChrome.immersive
+        LaunchedEffect(lightBars) {
+            val t = android.graphics.Color.TRANSPARENT
+            val style = if (lightBars) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t)
+            enableEdgeToEdge(style, style)
+        }
+        val background = MaterialTheme.colorScheme.background
+        LaunchedEffect(background) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background.toArgb())) }
     }
 
     private var permissionResult: CompletableDeferred<Boolean>? = null
@@ -67,6 +107,21 @@ class MainActivity : ComponentActivity() {
             return false
         }
         return result.await()
+    }
+
+    /**
+     * Esc goes back on every screen, as Back does: it leaves full screen, closes a panel, or goes
+     * to the screen before. Not every keyboard layout turns Esc into Back by itself. On a first
+     * screen, with nothing to go back to, it does nothing rather than leave the app. A keyboard
+     * app that is composing a word sees the key first and keeps it.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers()) {
+            val back = onBackPressedDispatcher
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && back.hasEnabledCallbacks()) back.onBackPressed()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,7 +156,12 @@ class MainActivity : ComponentActivity() {
             // Back from the app's settings, where local network access may have been switched on.
             current?.let { LocalNetwork.update(it) }
             if (!started) { started = true; return }
-            AppModel.scope.launch { AppModel.refreshAll(reloadConfig = true) }
+            // Back in front: try MSE again where it did not play, as Frigate's dashboard does.
+            nl.wiebenieuwenhuis.tender.ui.live.MseFallback.reset()
+            AppModel.scope.launch {
+                AppModel.refreshAll(reloadConfig = true)
+                PushManager.sync()
+            }
         }
         override fun onStop(owner: LifecycleOwner) { AppModel.stopFeeds() }
     }

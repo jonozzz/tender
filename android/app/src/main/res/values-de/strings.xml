@@ -18,6 +18,15 @@
     <string name="error_proxy_refused">Der Proxy vor Frigate hat die Verbindung abgelehnt. Verlangt er ein Clientzertifikat, füge eins hinzu.</string>
     <string name="client_certificate">Clientzertifikat</string>
     <string name="client_certificate_subtitle">Für einen Proxy, der eins verlangt</string>
+    <string name="headers">Header</string>
+    <string name="headers_subtitle">Für einen Proxy oder Tunnel, der sie verlangt</string>
+    <string name="headers_sent">Werden bei jeder Anfrage an diesen Server mitgeschickt</string>
+    <string name="header_name">Name des Headers</string>
+    <string name="header_value">Wert</string>
+    <string name="remove_header">Header entfernen</string>
+    <string name="headers_need_name">Jeder Header braucht einen Namen.</string>
+    <string name="headers_invalid_name">„%1$s“ kann nicht als Name eines Headers verwendet werden.</string>
+    <string name="headers_invalid_value">Der Wert eines Headers darf keinen Zeilenumbruch enthalten.</string>
     <string name="remove_client_certificate">Clientzertifikat entfernen?</string>
     <string name="remove_client_certificate_message">Es wird beim Speichern entfernt. Das Zertifikat bleibt auf diesem Gerät installiert.</string>
     <string name="no_recordings_in_span">Keine Aufnahmen in diesem Zeitraum</string>

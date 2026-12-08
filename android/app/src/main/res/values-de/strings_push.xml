@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push notifications through the Tender relay -->
+    <string name="push_notifications">Push-Benachrichtigungen</string>
+    <string name="push_subtitle">Benachrichtigungen von Frigate auf diesem Gerät</string>
+    <string name="push_intro">Frigate schickt seine Benachrichtigungen über das Relay an Google, verschlüsselt für dieses Gerät.</string>
+    <string name="push_unavailable">Push-Benachrichtigungen sind in dieser Version der App nicht verfügbar.</string>
+    <string name="push_servers">Server</string>
+    <string name="push_server_offline">Der Server ist offline.</string>
+    <string name="push_denied">Mitteilungen sind für Tender in den Systemeinstellungen ausgeschaltet.</string>
+    <string name="push_no_token">Google hat diesem Gerät keine Push-Adresse gegeben. Push-Benachrichtigungen brauchen die Google Play-Dienste.</string>
+    <string name="push_frigate_off">Schalte zuerst Benachrichtigungen in den Einstellungen von Frigate ein.</string>
+    <string name="push_no_email">Frigate sendet Benachrichtigungen nur mit einer E-Mail-Adresse in den Benachrichtigungseinstellungen.</string>
+    <string name="push_relay_error">Das Relay antwortete mit %1$d%2$s.</string>
+    <string name="push_restart_note">Frigate sendet nach einem Neustart Benachrichtigungen an dieses Gerät.</string>
+    <string name="push_send_test">Testbenachrichtigung senden</string>
+    <string name="push_notification_email">E-Mail für Benachrichtigungen</string>
+    <string name="push_email_required">Frigate braucht eine E-Mail-Adresse, bevor es Benachrichtigungen schickt, schickt aber nie eine Mail dorthin. Du kannst diese Adresse also stehen lassen. Tender speichert sie nur in den Einstellungen von Frigate.</string>
+    <string name="push_also_turn_on">Tender schaltet auch die Benachrichtigungen in Frigate ein, für alle Kameras.</string>
+    <string name="push_turn_on_question">Benachrichtigungen in Frigate einschalten?</string>
+    <string name="push_turn_on_message">Benachrichtigungen sind in Frigate aus. Tender schaltet sie für alle Kameras ein; pro Kamera schaltest du sie in den Einstellungen des Servers aus.</string>
+    <string name="push_turn_on">Einschalten</string>
+    <string name="push_invalid_email">Gib eine gültige E-Mail-Adresse ein.</string>
+    <string name="push_fallback">Neue Benachrichtigung von Frigate</string>
+    <string name="push_channel">Benachrichtigungen von Frigate</string>
+    <string name="push_pause_30_minutes">30 Minuten pausieren</string>
+    <string name="push_pause_1_hour">1 Stunde pausieren</string>
+    <string name="push_paused_until">Benachrichtigungen pausiert bis %1$s</string>
+    <string name="push_pause_failed">Benachrichtigungen konnten nicht pausiert werden: %1$s</string>
+    <string name="push_reviewed_failed">Konnte nicht als geprüft markiert werden: %1$s</string>
+    <string name="push_pause_no_server">Der Server ist nicht mehr in Tender.</string>
+    <string name="push_pause_no_answer">Frigate hat die Pause nicht bestätigt.</string>
+</resources>

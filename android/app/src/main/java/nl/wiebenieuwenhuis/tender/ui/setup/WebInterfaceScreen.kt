@@ -101,7 +101,9 @@ fun WebInterfaceScreen(route: WebInterfaceRoute) {
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress / 100f }
                         }
-                        loadUrl(url)
+                        // Extra headers for a proxy in front of the server go with the page itself; a web view
+                        // cannot add them to what the page loads afterwards.
+                        loadUrl(url, nl.wiebenieuwenhuis.tender.api.ProxyHeaders.forHost(android.net.Uri.parse(url).host))
                         web = this
                     }
                 },

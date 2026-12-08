@@ -4,19 +4,38 @@ import Security
 /// A client certificate (a .p12 file) for a server behind a proxy that asks for one (mutual TLS,
 /// such as Cloudflare's mTLS or nginx with `ssl_verify_client`). One per server, in the Keychain
 /// next to the password. It is offered to the hosts of that server (its address and its remote
-/// address) only when they ask for a certificate; other servers never see it.
+/// address) only when they ask for a certificate; other servers never see it. With push
+/// notifications on, the server's subscription holds a copy for the notification extension
+/// (`PushShared.Subscription`), which `PushManager.sync` keeps up to date and removes.
 enum ClientCertificate {
     enum ImportError: LocalizedError {
-        case wrongPassword, invalid, inKeychain, notSaved(OSStatus)
+        case wrongPassword, invalid, unreadable, inKeychain, notSaved(OSStatus)
 
         var errorDescription: String? {
             switch self {
             case .wrongPassword: return L("Wrong password for this certificate.")
             case .invalid: return L("This file does not hold a certificate with its private key.")
+            case .unreadable: return L("The file could not be read. If it is in iCloud Drive or another cloud folder, check that it can be downloaded.")
             case .inKeychain: return L("This certificate is already in the Mac's keychain. Remove it in Keychain Access, then add it again.")
             case .notSaved(let status): return L("The certificate could not be saved in the Keychain (error \(String(status))).")
             }
         }
+    }
+
+    /// Reads a .p12 file picked in Files. One in iCloud Drive or another cloud provider may not be
+    /// on the device yet; a coordinated read has the provider download it first.
+    static func readPicked(_ url: URL) async throws -> Data {
+        try await Task.detached {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var coordinatorError: NSError?
+            var result: Result<Data, Error> = .failure(ImportError.unreadable)
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinatorError) { local in
+                result = Result { try Data(contentsOf: local) }
+            }
+            guard coordinatorError == nil, let data = try? result.get() else { throw ImportError.unreadable }
+            return data
+        }.value
     }
 
     /// The identity in a .p12 file. `certificate` is the certificate it holds, when known from an
@@ -171,6 +190,12 @@ enum ClientCertificate {
         if old != new { removeCopy(old, keeping: id) }
     }
 
+    /// The server's .p12 and its password, for the notification extension, which runs apart from
+    /// the app and cannot read the app's Keychain items (`PushShared.Subscription`).
+    static func p12(for id: UUID) -> (data: Data, password: String)? {
+        load(id).map { ($0.p12, $0.password) }
+    }
+
     static func remove(for id: UUID) {
         let old = load(id)?.certificate
         Keychain.delete(account: account(id))
@@ -206,9 +231,15 @@ enum ClientCertificate {
     struct Choice: @unchecked Sendable {
         let identity: SecIdentity?
         let hosts: Set<String>
+        /// Fingerprints of the server certificates trusted on the connect screen (`ServerTrust`).
+        let trusted: Set<String>
+        /// The extra headers chosen on the connect screen (`ProxyHeaders`).
+        let headers: [String: String]
 
-        init(_ identity: SecIdentity?, for urls: [URL]) {
+        init(_ identity: SecIdentity?, trusted: Set<String> = [], headers: [String: String] = [:], for urls: [URL]) {
             self.identity = identity
+            self.trusted = trusted
+            self.headers = headers
             hosts = Set(urls.compactMap { $0.host?.lowercased() })
         }
     }
@@ -216,15 +247,17 @@ enum ClientCertificate {
     /// Call when the servers change.
     static func update(servers: [ServerConfig]) {
         self.servers.withLock { $0 = servers.map(\.id) }
+        ProxyHeaders.update(servers: servers)
         var map: [String: SecIdentity] = [:]
         for server in servers {
             guard let identity = stored(for: server.id) else { continue }
             for host in hosts(of: server.url, server.remoteURL) { map[host] = identity }
         }
-        let changed = byHost.withLock { old in
+        var changed = byHost.withLock { old in
             defer { old = map }
             return old.count != map.count || map.contains { host, identity in old[host] !== identity }
         }
+        if ServerTrust.update(servers: servers) { changed = true }
         // A server's connections are new with its FrigateClient; the recordings proxy keeps its own.
         if changed { HLSProxy.shared.renewSessions() }
     }
@@ -239,13 +272,15 @@ enum ClientCertificate {
         return byHost.withLock { $0[host] }
     }
 
-    /// True when requests to `url` carry a certificate.
+    /// True when requests to `url` carry a certificate or extra headers (`ProxyHeaders`), or meet a
+    /// server certificate trusted in the app (`ServerTrust`).
     static func applies(to url: URL) -> Bool {
-        url.host.map { identity(forHost: $0) != nil } ?? false
+        (url.host.map { identity(forHost: $0) != nil } ?? false) || ServerTrust.applies(to: url) || ProxyHeaders.applies(to: url)
     }
 
-    /// The address to give AVFoundation, which cannot present a certificate itself: through
-    /// `HLSProxy` when the server wants one, else `url` as it is.
+    /// The address to give AVFoundation, which cannot present a certificate, accept one trusted in
+    /// the app, nor add headers to every request: through `HLSProxy` when the server needs that,
+    /// else `url` as it is.
     static func playable(_ url: URL) -> URL {
         applies(to: url) ? HLSProxy.shared.url(for: url) : url
     }
@@ -268,9 +303,14 @@ enum ClientCertificate {
 
     /// The answer to an authentication challenge: the certificate when the host asks for one
     /// that we have, the system's handling for everything else.
+    /// A server certificate the system does not trust is accepted when the user trusted it (`ServerTrust`).
     static func answer(_ challenge: URLAuthenticationChallenge, choice: Choice? = nil) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate else { return (.performDefaultHandling, nil) }
         let host = challenge.protectionSpace.host
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
+            let testing = choice.flatMap { $0.hosts.contains(host.lowercased()) ? $0.trusted : nil }
+            return ServerTrust.answer(challenge, trusted: testing)
+        }
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate else { return (.performDefaultHandling, nil) }
         asking.withLock { _ = $0.insert(host.lowercased()) }
         guard let identity = identity(forHost: host, choice: choice) else { return (.performDefaultHandling, nil) }
         return (.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .forSession))

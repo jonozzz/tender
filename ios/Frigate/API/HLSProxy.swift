@@ -216,6 +216,8 @@ final class HLSProxy: @unchecked Sendable {
             let kv = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             if kv.count == 2, kv[0].caseInsensitiveCompare("Range") == .orderedSame { req.setValue(kv[1], forHTTPHeaderField: "Range") }
         }
+        // Extra headers for a proxy in front of the server (`ProxyHeaders`).
+        ProxyHeaders.apply(to: &req)
         // Whole MP4 files (Frigate's exports) can be hundreds of MB: stream them through.
         if upstream.path.hasSuffix(".mp4") && !upstream.path.contains("/init") {
             MP4Stream(conn: conn, request: req, session: streamSession, queue: queue).start()

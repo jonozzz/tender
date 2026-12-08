@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_new">Új csevegés</string>
+    <string name="chat_unavailable">A csevegés nem érhető el</string>
+    <string name="chat_unavailable_message">Állíts be a Frigate-ben egy chat szerepkörű GenAI-szolgáltatót, hogy kérdezhess a kameráidról.</string>
+    <string name="chat_ask">Kérdezz</string>
+    <string name="chat_asking">Kérdezett szerver: %1$s (ezen van csevegés).</string>
+    <string name="chat_intro_title">Kérdezz a kameráidról</string>
+    <string name="chat_intro_message">A Frigate MI-asszisztense az eseményeid, kameráid és felvételeid alapján válaszol.</string>
+    <string name="chat_suggest_events">Legutóbbi események megjelenítése</string>
+    <string name="chat_suggest_status">Kameraállapot megjelenítése</string>
+    <string name="chat_suggest_away">Mi történt, amíg nem voltam itt?</string>
+    <string name="chat_thinking">Gondolkodik…</string>
+    <string name="chat_placeholder">Tegyél fel egy kérdést…</string>
+    <string name="chat_stop">Leállítás</string>
+    <string name="chat_send">Küldés</string>
+    <string name="chat_used">Használt eszköz: %1$s</string>
+    <string name="chat_something_wrong">Hiba történt</string>
+    <string name="chat_approve_title">Jóváhagyod? (%1$s)</string>
+    <string name="chat_approve_message">Ez a művelet módosít valamit a Frigate-ben. Jóváhagyás előtt nézd át a részleteket.</string>
+    <string name="chat_approve">Jóváhagyás</string>
+    <string name="chat_reject">Elutasítás</string>
+    <string name="chat_approved">Jóváhagyva</string>
+    <string name="chat_rejected">Elutasítva</string>
+    <string name="chat_pending_placeholder">A folytatáshoz hagyd jóvá vagy utasítsd el a függő műveletet</string>
+</resources>

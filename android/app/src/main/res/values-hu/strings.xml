@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared strings. Each feature keeps its own in strings_<feature>.xml. -->
+<resources>
+    <string name="app_name">Tender</string>
+    <string name="more_than_hour">&gt; 1 ó</string>
+    <string name="today">Ma</string>
+    <string name="yesterday">Tegnap</string>
+    <string name="just_now">Az imént</string>
+    <string name="minutes_ago">%1$d perce</string>
+    <string name="hours_ago">%1$d órája</string>
+    <plurals name="days_ago">
+        <item quantity="one">%1$d napja</item>
+        <item quantity="other">%1$d napja</item>
+    </plurals>
+    <string name="error_invalid_url">A szervercím nem érvényes URL.</string>
+    <string name="error_http">A szerver válasza: %1$d%2$s.</string>
+    <string name="error_unauthorized">Sikertelen bejelentkezés. Ellenőrizd a felhasználónevet és a jelszót.</string>
+    <string name="error_not_frigate">Ez a cím nem úgy válaszolt, mint egy Frigate-szerver.</string>
+    <string name="error_proxy_refused">A Frigate előtti proxy elutasította a kapcsolatot. Ha kliens-tanúsítványt kér, adj meg egyet.</string>
+    <string name="client_certificate">Kliens-tanúsítvány</string>
+    <string name="client_certificate_subtitle">Olyan proxyhoz, amely ezt kéri</string>
+    <string name="headers">Fejlécek</string>
+    <string name="headers_subtitle">Olyan proxyhoz vagy alagúthoz, amely ezt kéri</string>
+    <string name="headers_sent">A szervernek küldött minden kéréssel együtt elküldve</string>
+    <string name="header_name">Fejléc neve</string>
+    <string name="header_value">Érték</string>
+    <string name="remove_header">Fejléc eltávolítása</string>
+    <string name="headers_need_name">Minden fejlécnek kell név.</string>
+    <string name="headers_invalid_name">„%1$s” nem használható fejlécnévként.</string>
+    <string name="headers_invalid_value">A fejléc értéke nem tartalmazhat sortörést.</string>
+    <string name="remove_client_certificate">Eltávolítod a kliens-tanúsítványt?</string>
+    <string name="remove_client_certificate_message">Mentéskor törlődik. A tanúsítvány telepítve marad ezen az eszközön.</string>
+    <string name="no_recordings_in_span">Ebben az időszakban nincs felvétel</string>
+    <string name="problem_disk_small">A lemez túl kicsi ahhoz, hogy a beállított ideig megőrizze a felvételeket</string>
+    <string name="problem_detector_very_slow">A(z) %1$s detektor nagyon lassú (%2$d ms)</string>
+    <string name="problem_detector_slow">A(z) %1$s detektor lassú (%2$d ms)</string>
+    <string name="problem_camera_offline">%1$s: offline</string>
+    <string name="problem_camera_skips">%1$s: az észlelések %2$d%%-a kimarad</string>
+    <string name="connecting">Kapcsolódás…</string>
+    <string name="offline_last_seen">Offline · utoljára: %1$s</string>
+    <string name="offline">Offline</string>
+    <plurals name="n_cameras">
+        <item quantity="one">%1$d kamera</item>
+        <item quantity="other">%1$d kamera</item>
+    </plurals>
+    <string name="remote">Távoli</string>
+    <string name="local">Helyi</string>
+    <string name="not_reachable">Nem érhető el</string>
+    <string name="all_servers">Összes szerver</string>
+    <string name="server">Szerver</string>
+    <string name="back">Vissza</string>
+    <string name="try_again">Újra</string>
+    <string name="cancel">Mégse</string>
+    <string name="ok">OK</string>
+    <string name="done">Kész</string>
+    <string name="save">Mentés</string>
+    <string name="delete">Törlés</string>
+    <string name="remove">Eltávolítás</string>
+    <string name="edit">Szerkesztés</string>
+    <string name="rename">Átnevezés</string>
+    <string name="close">Bezárás</string>
+    <string name="add">Hozzáadás</string>
+    <string name="not_saved">Nincs mentve</string>
+    <string name="show_password">Jelszó megjelenítése</string>
+    <string name="hide_password">Jelszó elrejtése</string>
+    <string name="tab_live">Élő</string>
+    <string name="tab_review">Áttekintés</string>
+    <string name="tab_explore">Felfedezés</string>
+    <string name="tab_more">Továbbiak</string>
+    <string name="exports">Exportálások</string>
+    <string name="classification">Osztályozás</string>
+    <string name="face_library">Arckönyvtár</string>
+    <string name="chat">Csevegés</string>
+    <string name="settings">Beállítások</string>
+    <string name="exports_subtitle">A Frigate-ben megőrzött klipek</string>
+    <string name="classification_subtitle">Tanítsd meg a Frigate-nek, mit lát</string>
+    <string name="face_library_subtitle">A Frigate által látott emberek felismerése</string>
+    <string name="chat_subtitle">Kérdezd a Frigate-et a kameráidról</string>
+    <string name="settings_subtitle">Szerverek és élő nézet</string>
+    <plurals name="n_clips">
+        <item quantity="one">1 klip</item>
+        <item quantity="other">%1$d klip</item>
+    </plurals>
+</resources>

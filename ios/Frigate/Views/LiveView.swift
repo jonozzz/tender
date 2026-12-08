@@ -284,10 +284,45 @@ struct LiveView: View {
 
     private func tileLink(_ conn: ServerConnection, _ cam: CameraConfig, fill: Bool) -> some View {
         NavigationLink(value: CameraRoute(serverID: conn.server.id, camera: cam.name)) {
-            CameraTile(conn: conn, camera: cam, wholePicture: largeTiles && sizeClass != .regular, fill: fill)
+            CameraTile(conn: conn, camera: cam, wholePicture: largeTiles && sizeClass != .regular, fill: fill,
+                       crop: !model.tileWholePicture)
         }
         .buttonStyle(.plain)
         .contextMenu { tileMenu(conn, cam) }
+    }
+
+    /// Tile sizes apply in a camera group or all cameras with more than one column; "Now
+    /// active" changes too often to arrange.
+    private var canSizeTiles: Bool { group != Self.nowActive && columns.count > 1 }
+
+    /// The size a camera's tile takes: the one chosen in its menu, else the camera's shape with
+    /// whole picture on, else one cell.
+    private func tileSpan(_ conn: ServerConnection, _ cam: CameraConfig) -> TileSpan {
+        if canSizeTiles, let size = model.tileSize(server: conn.server.id, group: group, camera: cam.name) { return size.span }
+        return model.tileWholePicture ? cam.tileSpan : TileSpan()
+    }
+
+    /// Like resizing a camera on Frigate's dashboard: per camera group, kept on this device.
+    @ViewBuilder
+    private func tileSizeMenu(_ conn: ServerConnection, _ cam: CameraConfig) -> some View {
+        if canSizeTiles {
+            let current = model.tileSize(server: conn.server.id, group: group, camera: cam.name)
+            Menu {
+                Picker("Tile size", selection: Binding(get: { current }, set: { size in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        model.setTileSize(size, server: conn.server.id, group: group, camera: cam.name)
+                    }
+                })) {
+                    Label("Automatic", systemImage: "wand.and.stars").tag(TileSize?.none)
+                    ForEach(TileSize.allCases, id: \.self) { size in
+                        Label(size.title, systemImage: size.icon).tag(TileSize?.some(size))
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Tile size", systemImage: "square.resize")
+            }
+        }
     }
 
     /// Long press on a tile (right click on the Mac).
@@ -301,6 +336,7 @@ struct LiveView: View {
         } label: {
             Label("Playback", systemImage: "clock.arrow.circlepath")
         }
+        tileSizeMenu(conn, cam)
         CameraSwitches(conn: conn, camera: cam)
     }
 
@@ -358,9 +394,10 @@ struct LiveView: View {
             if cams.isEmpty {
                 EmptyStateView(systemImage: "video.slash", title: L("No cameras"), message: group == nil ? nil : L("This group has no cameras on \(conn.server.name)."))
             } else {
-                if model.tileWholePicture && columns.count > 1 {
+                let spans = cams.map { tileSpan(conn, $0) }
+                if columns.count > 1 && (model.tileWholePicture || spans.contains { $0 != TileSpan() }) {
                     // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
-                    let cells = TileGridPlacement.place(cams.map(\.tileSpan), columns: columns.count)
+                    let cells = TileGridPlacement.place(spans, columns: columns.count)
                     LazyVStack(spacing: 12) {
                         ForEach(TileGridPlacement.bands(cells), id: \.first) { band in
                             let top = cells[band[0]].row
@@ -392,6 +429,10 @@ struct CameraTile: View {
     /// The picture fills the height the grid gives the tile (`TileBand`) and shows the camera's
     /// whole picture inside it.
     var fill = false
+    /// With `fill`, cropped to the cell instead: a size chosen in the tile menu without "whole
+    /// picture" on.
+    var crop = false
+    private var fits: Bool { fill && !crop }
     @Environment(AppModel.self) private var model
     @Environment(\.displayScale) private var displayScale
     @State private var autoLiveOn = false
@@ -440,10 +481,10 @@ struct CameraTile: View {
                             RemoteImage(url: conn.client?.latestImageURL(camera: camera.name, height: 270),
                                         session: conn.client?.session ?? .shared,
                                         refresh: online ? (objects.isEmpty ? 6 : 2) * (NetworkStatus.shared.isExpensive ? 2.5 : 1) : nil,
-                                        contentMode: fill ? .fit : .fill)
+                                        contentMode: fits ? .fit : .fill)
                             if online && (model.showsLiveGrid || (model.autoLive && autoLiveOn)), let client = conn.client,
                                let stream = tileStream {
-                                TileLivePlayer(client: client, camera: camera, stream: stream.name, fill: !fill)
+                                TileLivePlayer(client: client, server: conn.id, camera: camera, stream: stream.name, fill: !fits)
                                     // A new stream (the tile grew or shrank past the threshold) starts fresh.
                                     .id(stream.name)
                             }
@@ -464,6 +505,7 @@ struct CameraTile: View {
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                    .onPicture()
                     .padding(8)
                 }
             }
@@ -548,6 +590,7 @@ struct CameraTile: View {
 /// The snapshot underneath stays visible until the video plays.
 struct TileLivePlayer: View {
     let client: FrigateClient
+    let server: UUID
     let camera: CameraConfig
     let stream: String
     /// Cropped to the tile; off to show the whole picture.
@@ -555,8 +598,9 @@ struct TileLivePlayer: View {
     @State private var state: LivePlayerState
     @State private var visible = false
 
-    init(client: FrigateClient, camera: CameraConfig, stream: String, fill: Bool = true) {
+    init(client: FrigateClient, server: UUID, camera: CameraConfig, stream: String, fill: Bool = true) {
         self.client = client
+        self.server = server
         self.camera = camera
         self.stream = stream
         self.fill = fill
@@ -565,8 +609,15 @@ struct TileLivePlayer: View {
         // left the tile on the MJPEG fallback.
         let state = LivePlayerState()
         state.stream = stream
-        state.preferred = .mse
+        state.preferred = Self.mode(server: server, camera: camera.name)
         _state = State(initialValue: state)
+    }
+
+    /// MSE, unless another type was picked for the camera in its live view (an H.265 stream
+    /// that only plays over WebRTC, say).
+    private static func mode(server: UUID, camera: String) -> LivePlayerState.Mode {
+        let saved = LivePlayerState.savedMode(server: server, camera: camera)
+        return saved == .auto ? .mse : saved
     }
 
     var body: some View {
@@ -577,7 +628,7 @@ struct TileLivePlayer: View {
                 visible = true
                 // Without the snapshot fallback: the snapshot underneath already shows.
                 state.stream = stream
-                state.preferred = .mse
+                state.preferred = Self.mode(server: server, camera: camera.name)
                 state.suspended = !AppVisibility.shared.isVisible
             }
             // The stream's connection is shared (LiveConnection): a camera opened from this tile
@@ -658,12 +709,13 @@ struct SwitchedOffIcon: View {
             .foregroundStyle(Theme.warning)
             .frame(minWidth: 20, minHeight: 20)
             .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+            .onPicture()
             .accessibilityLabel(kind == .detect ? Text("Detect off") : Text("Recording off"))
     }
 }
 
-/// "Detection off" and "Recording off" by the clock on the camera's video; a tap offers to
-/// switch it on again.
+/// "Detection off" and "Recording off" by the clock on the camera's video; for an admin a tap
+/// offers to switch it on again.
 struct SwitchedOffChips: View {
     let conn: ServerConnection
     let camera: CameraConfig
@@ -679,23 +731,33 @@ struct SwitchedOffChips: View {
         }
     }
 
+    /// Only an admin may switch it on again, as in Frigate; for others it only says so.
+    @ViewBuilder
     private func chip(_ title: LocalizedStringKey, kind: SwitchedOffIcon.Kind, on: LocalizedStringKey,
                       action: @escaping () -> Void) -> some View {
-        Menu {
-            Button(action: action) { Label(on, systemImage: "power") }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: kind == .detect ? "person.crop.rectangle" : "record.circle")
-                    .font(.system(size: 10, weight: .bold))
-                    .overlay { Capsule().frame(width: 1.6).rotationEffect(.degrees(-45)).padding(-1.5) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        if conn.isAdmin {
+            Menu {
+                Button(action: action) { Label(on, systemImage: "power") }
+            } label: {
+                chipLabel(title, kind: kind)
             }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Theme.onLabel)
-            .padding(.horizontal, 8).frame(height: VideoChip.height)
-            .background(Theme.warning, in: RoundedRectangle(cornerRadius: 6))
+            .menuStyle(.button).buttonStyle(.plain)
+        } else {
+            chipLabel(title, kind: kind)
         }
-        .menuStyle(.button).buttonStyle(.plain)
+    }
+
+    private func chipLabel(_ title: LocalizedStringKey, kind: SwitchedOffIcon.Kind) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: kind == .detect ? "person.crop.rectangle" : "record.circle")
+                .font(.system(size: 10, weight: .bold))
+                .overlay { Capsule().frame(width: 1.6).rotationEffect(.degrees(-45)).padding(-1.5) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(Theme.onLabel)
+        .padding(.horizontal, 8).frame(height: VideoChip.height)
+        .background(Theme.warning, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 

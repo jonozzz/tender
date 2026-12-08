@@ -7,6 +7,39 @@ struct TileSpan: Hashable {
     var rows = 1
 }
 
+/// A size chosen for one camera's tile in Live, like resizing a camera on Frigate's dashboard;
+/// without one a tile takes the camera's shape (whole picture) or one cell.
+enum TileSize: String, CaseIterable {
+    case small, wide, tall, large
+
+    var span: TileSpan {
+        switch self {
+        case .small: return TileSpan()
+        case .wide: return TileSpan(columns: 2)
+        case .tall: return TileSpan(rows: 2)
+        case .large: return TileSpan(columns: 2, rows: 2)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .small: return L("Small")
+        case .wide: return L("Wide")
+        case .tall: return L("Tall")
+        case .large: return L("Large")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .small: return "square"
+        case .wide: return "rectangle"
+        case .tall: return "rectangle.portrait"
+        case .large: return "square.resize.up"
+        }
+    }
+}
+
 extension CameraConfig {
     var tileSpan: TileSpan {
         if aspectRatio > 2 { return TileSpan(columns: 2) }

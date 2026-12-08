@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push notifications through the Tender relay -->
+    <string name="push_notifications">Pushmeldingen</string>
+    <string name="push_subtitle">Meldingen van Frigate op dit apparaat</string>
+    <string name="push_intro">Frigate stuurt zijn meldingen via de relay naar Google, versleuteld voor dit apparaat.</string>
+    <string name="push_unavailable">Pushmeldingen zijn niet beschikbaar in deze versie van de app.</string>
+    <string name="push_servers">Servers</string>
+    <string name="push_server_offline">De server is offline.</string>
+    <string name="push_denied">Meldingen staan uit voor Tender in de systeeminstellingen.</string>
+    <string name="push_no_token">Google gaf dit apparaat geen pushadres. Pushmeldingen hebben Google Play-services nodig.</string>
+    <string name="push_frigate_off">Zet eerst meldingen aan in de instellingen van Frigate.</string>
+    <string name="push_no_email">Frigate stuurt alleen meldingen als er een e-mailadres in de meldingsinstellingen staat.</string>
+    <string name="push_relay_error">De relay antwoordde met %1$d%2$s.</string>
+    <string name="push_restart_note">Frigate stuurt na een herstart meldingen naar dit apparaat.</string>
+    <string name="push_send_test">Testmelding sturen</string>
+    <string name="push_notification_email">E-mailadres voor meldingen</string>
+    <string name="push_email_required">Frigate heeft een e-mailadres nodig voordat het meldingen stuurt, maar stuurt er nooit mail naartoe, dus je kunt dit adres laten staan. Tender bewaart het alleen in de instellingen van Frigate.</string>
+    <string name="push_also_turn_on">Tender zet ook de meldingen in Frigate aan, voor alle camera\'s.</string>
+    <string name="push_turn_on_question">Meldingen in Frigate aanzetten?</string>
+    <string name="push_turn_on_message">Meldingen staan uit in Frigate. Tender zet ze aan voor alle camera\'s; per camera zet je ze uit in de instellingen van de server.</string>
+    <string name="push_turn_on">Zet aan</string>
+    <string name="push_invalid_email">Vul een geldig e-mailadres in.</string>
+    <string name="push_fallback">Nieuwe melding van Frigate</string>
+    <string name="push_channel">Meldingen van Frigate</string>
+    <string name="push_pause_30_minutes">30 minuten pauzeren</string>
+    <string name="push_pause_1_hour">1 uur pauzeren</string>
+    <string name="push_paused_until">Meldingen gepauzeerd tot %1$s</string>
+    <string name="push_pause_failed">Meldingen konden niet worden gepauzeerd: %1$s</string>
+    <string name="push_reviewed_failed">Kon niet als beoordeeld markeren: %1$s</string>
+    <string name="push_pause_no_server">De server staat niet meer in Tender.</string>
+    <string name="push_pause_no_answer">Frigate heeft de pauze niet bevestigd.</string>
+</resources>

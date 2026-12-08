@@ -18,6 +18,15 @@ final class RecordingPlayer {
     var isScrubbing = false
     /// Incremented each time the current item plays to its end.
     var finishedCount = 0
+    /// Muted until the sound is turned on, as in Frigate's player; the choice holds for every
+    /// recording after it.
+    var muted = !UserDefaults.standard.bool(forKey: RecordingPlayer.soundKey) {
+        didSet {
+            player.isMuted = muted
+            UserDefaults.standard.set(!muted, forKey: Self.soundKey)
+        }
+    }
+    static let soundKey = "playbackSound"
 
     private var timeObserver: Any?
     private var statusObserver: NSKeyValueObservation?
@@ -32,6 +41,7 @@ final class RecordingPlayer {
 
     init() {
         player.automaticallyWaitsToMinimizeStalling = true
+        player.isMuted = muted
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
             MainActor.assumeIsolated {
                 // While a new item is still moving to its start position it reports 0; ignore that.
@@ -383,8 +393,8 @@ struct PlayerLayerView: UIViewRepresentable {
     }
 }
 
-/// The playback controls drawn over a recording: back 10 s, play/pause, forward 10 s and the
-/// speed. Shared by the playback and event screens so both look and work the same.
+/// The playback controls drawn over a recording: back 10 s, play/pause, forward 10 s, the speed
+/// and the sound. Shared by the playback and event screens so both look and work the same.
 struct PlaybackOverlayControls: View {
     let player: RecordingPlayer
     /// Bigger on iPad and Mac, where the video is big.
@@ -416,10 +426,24 @@ struct PlaybackOverlayControls: View {
                     .foregroundStyle(.white)
                     .frame(width: size, height: size)
                     .background(.black.opacity(0.6), in: Circle())
+                    .onPicture()
             }
             .accessibilityLabel("Playback speed")
+            PlaybackSoundButton(player: player, size: size, onUse: onUse)
         }
         .padding(large ? 16 : 10)
+    }
+}
+
+/// Turns a recording's sound on or off, like the sound button in live view.
+struct PlaybackSoundButton: View {
+    let player: RecordingPlayer
+    var size: CGFloat = 44
+    var onUse: () -> Void = {}
+
+    var body: some View {
+        OverlayButton(systemImage: player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: size,
+                      label: player.muted ? "Unmute" : "Mute") { player.muted.toggle(); onUse() }
     }
 }
 
@@ -438,6 +462,7 @@ struct FullscreenButton: View {
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
                 .background(.black.opacity(0.6), in: Circle())
+                .onPicture()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isOn ? "Exit full screen" : "Full screen")
@@ -463,6 +488,7 @@ struct OverlayButton: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(.black.opacity(0.6), in: Circle())
+            .onPicture()
         }
         .disabled(busy)
         .accessibilityLabel(label)
@@ -474,7 +500,7 @@ struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        // The Mac shows sharing as a see-through menu. In the app's forced dark mode its white text
+        // The Mac shows sharing as a see-through menu. In the app's dark look its white text
         // is unreadable over a bright video; the Mac's own appearance makes it a normal menu.
         if ProcessInfo.processInfo.isMacCatalystApp {
             vc.overrideUserInterfaceStyle = UIScreen.main.traitCollection.userInterfaceStyle

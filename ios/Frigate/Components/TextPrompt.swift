@@ -8,10 +8,10 @@ private let isMac = ProcessInfo.processInfo.isMacCatalystApp
 
 extension View {
     func textPrompt(_ title: String, isPresented: Binding<Bool>, text: Binding<String>, placeholder: String,
-                    secure: Bool = false, message: String? = nil, confirm: String,
+                    secure: Bool = false, email: Bool = false, message: String? = nil, confirm: String,
                     action: @escaping () -> Void) -> some View {
         modifier(TextPromptModifier(title: title, isPresented: isPresented, text: text, placeholder: placeholder,
-                                    secure: secure, message: message, confirm: confirm, action: action))
+                                    secure: secure, email: email, message: message, confirm: confirm, action: action))
     }
 }
 
@@ -21,6 +21,7 @@ private struct TextPromptModifier: ViewModifier {
     @Binding var text: String
     let placeholder: String
     let secure: Bool
+    let email: Bool
     let message: String?
     let confirm: String
     let action: () -> Void
@@ -33,7 +34,11 @@ private struct TextPromptModifier: ViewModifier {
             }
         } else {
             content.alert(title, isPresented: $isPresented) {
-                if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
+                if secure { SecureField(placeholder, text: $text) }
+                else if email {
+                    TextField(placeholder, text: $text)
+                        .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                } else { TextField(placeholder, text: $text) }
                 Button("Cancel", role: .cancel) {}
                 Button(confirm, action: action)
             } message: {

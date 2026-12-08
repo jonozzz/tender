@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -110,7 +111,8 @@ fun ScreenScaffold(
                     }
                 },
                 navigationIcon = {
-                    if (showsBack) IconButton(onClick = { onBack?.invoke() ?: nav.popBackStack() }) {
+                    // Not on a TV: the remote has a Back button.
+                    if (showsBack && !Tv.isTv) IconButton(onClick = { onBack?.invoke() ?: nav.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -317,6 +319,8 @@ fun TextPromptDialog(
     onDismiss: () -> Unit,
     label: String? = null,
     message: String? = null,
+    /** An email address: its keyboard, no capitals. */
+    email: Boolean = false,
     validate: (String) -> String? = { null },
 ) {
     var text by remember { mutableStateOf(initial) }
@@ -328,7 +332,9 @@ fun TextPromptDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(text, { text = it }, singleLine = true, label = label?.let { { Text(it) } },
-                    isError = problem != null, supportingText = problem?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
+                    isError = problem != null, supportingText = problem?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = if (email) KeyboardOptions(keyboardType = KeyboardType.Email,
+                        capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false) else KeyboardOptions.Default)
             }
         },
         confirmButton = {

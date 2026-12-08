@@ -119,10 +119,28 @@ final class ServerConnection: Identifiable {
     var isOnline: Bool { status == .online }
     var cameras: [CameraConfig] { config?.orderedCameras ?? [] }
 
+    /// A camera's key in a camera filter that spans servers, "server/camera": two servers can each
+    /// have a camera of the same name.
+    func cameraKey(_ name: String) -> String { "\(serverID)/\(name)" }
+
+    /// Whether a `cameraKey` names one of this server's cameras.
+    func owns(cameraKey key: String) -> Bool { key.hasPrefix("\(serverID)/") }
+
+    /// This server's cameras in a filter of `cameraKey`s; all of them when the filter is empty.
+    func cameras(in filter: Set<String>) -> [CameraConfig] {
+        cameras.filter { filter.isEmpty || filter.contains(cameraKey($0.name)) }
+    }
+
     /// Zones configured on this server's cameras (all, or only `only` when it names cameras).
     func zones(only: Set<String> = []) -> [String] {
-        let cams = cameras.filter { only.isEmpty || only.contains($0.name) }
-        return Set(cams.flatMap { $0.zones?.keys.map { $0 } ?? [] })
+        zones(of: cameras.filter { only.isEmpty || only.contains($0.name) })
+    }
+
+    /// Zones configured on this server's cameras in a filter of `cameraKey`s (all when it is empty).
+    func zones(in filter: Set<String>) -> [String] { zones(of: cameras(in: filter)) }
+
+    private func zones(of cams: [CameraConfig]) -> [String] {
+        Set(cams.flatMap { $0.zones?.keys.map { $0 } ?? [] })
             .sorted { FrigateFormat.prettyName($0).localizedStandardCompare(FrigateFormat.prettyName($1)) == .orderedAscending }
     }
 
@@ -205,7 +223,8 @@ final class ServerConnection: Identifiable {
 
     /// Sends `<camera>/<topic>/set` ON or OFF over Frigate's websocket.
     private func send(_ cam: CameraConfig, _ topic: String, _ on: Bool) -> Bool {
-        guard command("\(cam.name)/\(topic)/set", on ? "ON" : "OFF") else { return false }
+        // Frigate ignores a viewer's switch; showing it as switched would play a camera that is off.
+        guard isAdmin, command("\(cam.name)/\(topic)/set", on ? "ON" : "OFF") else { return false }
         let key = "\(cam.name)/\(topic)"
         pendingSwitches.insert(key)
         // Frigate answers within a second; stop waiting after a while so the switch is usable again.
@@ -636,6 +655,12 @@ final class AppModel {
     var renamedCases: [String: String] = [:]
     /// The phone's More tab (exports, chat, settings).
     var morePath = NavigationPath()
+    /// Screens pushed on all stacks together: more than when a screen appeared means one was
+    /// opened on top of it.
+    var navigationDepth: Int {
+        livePath.count + reviewPath.count + explorePath.count + exportsPath.count + classificationPath.count
+            + facesPath.count + morePath.count
+    }
     /// Set by deep links to switch the Review segment (alert, detection, motion).
     var reviewKindRequest: String?
     /// Play the low-resolution live stream in the camera overview instead of snapshots.
@@ -661,8 +686,26 @@ final class AppModel {
     }
     /// Live tiles show the camera's whole picture in its own shape instead of a 16:10 crop;
     /// wide cameras take two columns and standing ones two rows, as in Frigate's dashboard.
+    /// Light, dark or the system's look; dark unless chosen otherwise.
+    var appearance: Appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .dark {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            appearance.apply()
+        }
+    }
     var tileWholePicture: Bool = UserDefaults.standard.bool(forKey: "tileWholePicture") {
         didSet { UserDefaults.standard.set(tileWholePicture, forKey: "tileWholePicture") }
+    }
+    /// Tile sizes chosen per camera in a camera group, as Frigate's dashboard keeps its layout
+    /// per group in the browser: "<server id>|<group, empty for all>|<camera>" → `TileSize`.
+    var tileSizes: [String: String] = UserDefaults.standard.dictionary(forKey: "tileSizes") as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(tileSizes, forKey: "tileSizes") }
+    }
+    func tileSize(server: UUID, group: String?, camera: String) -> TileSize? {
+        tileSizes["\(server.uuidString)|\(group ?? "")|\(camera)"].flatMap(TileSize.init(rawValue:))
+    }
+    func setTileSize(_ size: TileSize?, server: UUID, group: String?, camera: String) {
+        tileSizes["\(server.uuidString)|\(group ?? "")|\(camera)"] = size?.rawValue
     }
     /// What the app draws over live video: on the tiles object icons, the motion dot and
     /// switched-off icons; in a camera's live view the clock, recording status, switched-off chips
@@ -837,6 +880,7 @@ final class AppModel {
     func delete(_ server: ServerConfig) {
         server.password = nil
         ClientCertificate.remove(for: server.id)
+        ProxyHeaders.remove(for: server.id)
         servers.removeAll { $0.id == server.id }
         connections[server.id] = nil
         if scope == .server(server.id) { scope = .all }

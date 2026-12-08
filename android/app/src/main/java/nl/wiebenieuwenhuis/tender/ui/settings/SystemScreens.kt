@@ -194,7 +194,8 @@ fun ZonesMasksScreen(route: ZonesMasksRoute) {
     ScreenScaffold(
         stringResource(R.string.settings_zones_masks), subtitle = cam?.displayName,
         actions = {
-            if (isAdmin && loaded) Box {
+            // Not on a TV: drawing a zone or mask needs touch.
+            if (isAdmin && loaded && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) Box {
                 var addMenu by remember { mutableStateOf(false) }
                 BusyIconButton(Icons.Outlined.Add, stringResource(R.string.settings_new_zone), false) { addMenu = true }
                 DropdownMenu(addMenu, { addMenu = false }) {
@@ -251,7 +252,7 @@ fun ZonesMasksScreen(route: ZonesMasksRoute) {
                             if (i > 0) RowDivider()
                             val color = when (kind) { ShapeKind.Zone -> MaterialTheme.colorScheme.primary; ShapeKind.MotionMask -> Color.Gray
                                 ShapeKind.ObjectMask -> MaterialTheme.colorScheme.error }
-                            val editable = isAdmin
+                            val editable = isAdmin && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv
                             Row(Modifier.fillMaxWidth().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
@@ -583,9 +584,12 @@ private fun CameraStorageCard(cameras: List<CameraStorage>, disk: StorageStats, 
     val total = (disk.total ?: 0.0).coerceAtLeast(1.0)
     val cameraUsage = cameras.sumOf { it.usage }
     val used = disk.used ?: cameraUsage
+    val dark = Palette.isDark
+    val otherColor = if (dark) Color(0xFF606060) else Color(0xFFA3A9B1)
+    val unusedColor = if (dark) Color(0xFF404040) else Color(0xFFD3D7DD)
     val rows = cameras.mapIndexed { i, c -> Row(name(c.camera), c.usage, c.bandwidth, storagePalette[i % storagePalette.size]) } +
-        Row(stringResource(R.string.settings_storage_other), (used - cameraUsage).coerceAtLeast(0.0), null, Color(0xFF606060)) +
-        Row(stringResource(R.string.settings_storage_unused), (total - used).coerceAtLeast(0.0), null, Color(0xFF404040))
+        Row(stringResource(R.string.settings_storage_other), (used - cameraUsage).coerceAtLeast(0.0), null, otherColor) +
+        Row(stringResource(R.string.settings_storage_unused), (total - used).coerceAtLeast(0.0), null, unusedColor)
     SectionCard {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
@@ -593,7 +597,7 @@ private fun CameraStorageCard(cameras: List<CameraStorage>, disk: StorageStats, 
                 Text(" / ${SettingsFormat.size(disk.total ?: 0.0)}", style = MaterialTheme.typography.labelLarge.merge(MonoDigits),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF404040))) {
+            Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(unusedColor)) {
                 rows.forEach { row ->
                     val share = (row.usage / total).coerceIn(0.0, 1.0).toFloat()
                     if (share > 0f) Box(Modifier.fillMaxHeight().weight(share).background(row.color))

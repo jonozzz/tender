@@ -10,6 +10,8 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     var remoteURL: String?
     var username: String?
     var tintIndex: Int = 0
+    /// SHA-256 fingerprints of the server certificates the user trusted for this server (`ServerTrust`).
+    var trustedCertificates: [String]?
 
     var initial: String { String(name.trimmingCharacters(in: .whitespaces).first ?? "F").uppercased() }
     var tint: Color { Theme.tint(tintIndex) }

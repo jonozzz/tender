@@ -735,18 +735,10 @@ struct RecordingSegment: Decodable, Hashable {
 }
 
 enum FrigateFormat {
-    static func prettyName(_ raw: String) -> String {
-        let s = raw.replacingOccurrences(of: "_", with: " ")
-        return s.capitalizedFirst
-    }
+    static func prettyName(_ raw: String) -> String { FrigateNames.pretty(raw) }
 
     /// Frigate object label in the user's language (table Labels.xcstrings), e.g. person -> persoon.
-    /// A label as shown to people: translated, with a capital first letter like Frigate's web UI.
-    static func labelName(_ raw: String) -> String {
-        let pretty = raw.replacingOccurrences(of: "_", with: " ")
-        let name = Bundle.main.localizedString(forKey: raw, value: pretty, table: "Labels")
-        return name.prefix(1).uppercased() + name.dropFirst()
-    }
+    static func labelName(_ raw: String) -> String { FrigateNames.label(raw) }
 
     /// Each server's ui.time_format. "12hour" or "24hour" wins, as in Frigate's web app; its
     /// default "browser" means the device's own choice.

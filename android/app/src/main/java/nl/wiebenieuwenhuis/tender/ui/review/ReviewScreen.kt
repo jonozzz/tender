@@ -58,7 +58,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -133,6 +133,7 @@ fun ReviewScreen() {
             else -> ReviewKind.Alert
         }
     }
+    LaunchedEffect(AppModel.scopedConnections.map { it.id }) { vm.keepCamerasInScope() }
     LaunchedEffect(vm.filterKey) { vm.reload() }
     // Keep up with reviews done elsewhere while this tab is open.
     LaunchedEffect(Unit) {
@@ -142,6 +143,10 @@ fun ReviewScreen() {
         }
     }
     BackHandler(enabled = vm.selecting) { vm.endSelecting() }
+    if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
+        ReviewActionsHost(vm.actions, Modifier.fillMaxSize()) { nl.wiebenieuwenhuis.tender.ui.tv.TvReviewScreen(vm) }
+        return
+    }
 
     val shown = vm.shown
     val hasUnreviewed = shown.any { !it.item.isReviewed }
@@ -192,7 +197,7 @@ fun ReviewScreen() {
                 MotionReviewPane(Modifier.weight(1f).fillMaxWidth(), cameraFilter = vm.cameraFilter.toSet(),
                     start = vm.range.bounds.first, end = vm.range.bounds.second)
             } else {
-                PullToRefreshBox(
+                RefreshBox(
                     isRefreshing = refreshing,
                     onRefresh = { scope.launch { refreshing = true; try { vm.reload(silent = true) } finally { refreshing = false } } },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -338,7 +343,9 @@ private fun Filters(vm: ReviewModel, onPickDay: () -> Unit, modifier: Modifier, 
             }
         }
         val camTitle = if (vm.cameraFilter.isEmpty()) stringResource(R.string.review_cameras)
-        else vm.cameraFilter.singleOrNull()?.let { name -> cameraName(conns.firstOrNull { it.camera(name) != null }, name) }
+        else vm.cameraFilter.singleOrNull()?.let { key ->
+            conns.firstNotNullOfOrNull { c -> c.cameras.firstOrNull { c.cameraKey(it.name) == key }?.let { cameraName(c, it.name) } }
+        }
             ?: pluralStringResource(R.plurals.review_n_cameras, vm.cameraFilter.size, vm.cameraFilter.size)
         MenuChip(camTitle, vm.cameraFilter.isNotEmpty()) { close ->
             CheckItem(stringResource(R.string.review_all_cameras), vm.cameraFilter.isEmpty()) { vm.cameraFilter = emptySet(); close() }
@@ -346,8 +353,9 @@ private fun Filters(vm: ReviewModel, onPickDay: () -> Unit, modifier: Modifier, 
             for (conn in conns) {
                 if (several) { HorizontalDivider(); MenuHeading(conn.server.name) }
                 for (cam in conn.cameras) {
-                    CheckItem(cam.displayName, cam.name in vm.cameraFilter) {
-                        vm.cameraFilter = if (cam.name in vm.cameraFilter) vm.cameraFilter - cam.name else vm.cameraFilter + cam.name
+                    val key = conn.cameraKey(cam.name)
+                    CheckItem(cam.displayName, key in vm.cameraFilter) {
+                        vm.cameraFilter = if (key in vm.cameraFilter) vm.cameraFilter - key else vm.cameraFilter + key
                     }
                 }
             }
@@ -367,7 +375,7 @@ private fun Filters(vm: ReviewModel, onPickDay: () -> Unit, modifier: Modifier, 
             }
 
             // The zones configured on the cameras in view, under their server's name with several servers.
-            val zonesByServer = conns.map { it to it.zones(vm.cameraFilter) }.filter { it.second.isNotEmpty() }
+            val zonesByServer = conns.map { it to it.zonesIn(vm.cameraFilter) }.filter { it.second.isNotEmpty() }
             if (zonesByServer.isNotEmpty()) {
                 MenuChip(
                     if (vm.zoneFilter.isEmpty()) stringResource(R.string.review_zones) else vm.zoneFilter.map { Format.prettyName(it) }.sorted().joinToString(", "),

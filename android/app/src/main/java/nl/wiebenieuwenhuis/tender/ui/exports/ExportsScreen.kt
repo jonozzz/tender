@@ -44,7 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -228,7 +228,7 @@ fun ExportsScreen(route: ExportsRoute, showsBack: Boolean = true) {
             }
         },
     ) { pad ->
-        PullToRefreshBox(
+        RefreshBox(
             isRefreshing = vm.refreshing,
             onRefresh = { vm.refreshing = true; scope.launch { runCatching { vm.load() }; vm.refreshing = false } },
             modifier = Modifier.fillMaxSize().padding(pad),

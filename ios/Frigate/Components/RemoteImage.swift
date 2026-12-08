@@ -56,6 +56,7 @@ struct RemoteImage: View {
         repeat {
             var req = URLRequest(url: url)
             req.cachePolicy = .reloadIgnoringLocalCacheData
+            ProxyHeaders.apply(to: &req)
             if let (data, response) = try? await session.data(for: req),
                (response as? HTTPURLResponse)?.statusCode ?? 200 < 300,
                let img = await decode(data) {

@@ -180,12 +180,29 @@ data class FrigateNotice(
 suspend fun FrigateClient.notices(hidden: Boolean = false): List<FrigateNotice> =
     FrigateNotice.list(json("api/notices", if (hidden) mapOf("include_hidden" to "true") else emptyMap())) ?: emptyList()
 
-/** Hides a notice until it happens again. Ids can hold slashes; they are part of the path as they are. */
-suspend fun FrigateClient.acknowledgeNotice(id: String) { post("api/notices/$id/acknowledge", emptyMap<String, Any>()) }
+/** Hides a notice until it happens again. */
+suspend fun FrigateClient.acknowledgeNotice(id: String) =
+    noticeAction("acknowledge", id) { post("api/notices/$id/acknowledge", emptyMap<String, Any>()) }
 /** Hides a notice for good. */
-suspend fun FrigateClient.muteNotice(id: String) { post("api/notices/$id/mute", emptyMap<String, Any>()) }
+suspend fun FrigateClient.muteNotice(id: String) =
+    noticeAction("mute", id) { post("api/notices/$id/mute", emptyMap<String, Any>()) }
 /** Shows a hidden notice again. */
-suspend fun FrigateClient.unhideNotice(id: String) { send("DELETE", "api/notices/$id/hidden", null) }
+suspend fun FrigateClient.unhideNotice(id: String) =
+    noticeAction("unhide", id) { send("DELETE", "api/notices/$id/hidden", null) }
+
+/**
+ * Frigate takes the notice id in the body since December 2026: in the path, nginx mangled ids
+ * with a colon, slashes or dots (failed logins, zmq detectors). Builds from before only know the
+ * path form, so on their "route not found" the app falls back to it.
+ */
+private suspend fun FrigateClient.noticeAction(action: String, id: String, legacy: suspend () -> ByteArray) {
+    try {
+        post("api/notices/$action", mapOf("id" to id))
+    } catch (e: FrigateException.Http) {
+        if (e.code != 404 || e.detail != "Not Found") throw e
+        legacy()
+    }
+}
 
 // MARK: - Telemetry
 

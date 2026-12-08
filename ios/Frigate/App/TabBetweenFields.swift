@@ -6,6 +6,28 @@ import UIKit
 // editor) the key goes on as usual.
 
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    /// A field or text view is being edited. The screen's keys without a modifier (Space, the
+    /// arrows, M) are then left out of the menu: on the Mac a disabled menu command still takes
+    /// its key, so the field never got it (#27).
+    private var editingText = false
+
+    override init() {
+        super.init()
+        let center = NotificationCenter.default
+        for name in [UITextField.textDidBeginEditingNotification, UITextField.textDidEndEditingNotification,
+                     UITextView.textDidBeginEditingNotification, UITextView.textDidEndEditingNotification] {
+            center.addObserver(self, selector: #selector(textEditingChanged(_:)), name: name, object: nil)
+        }
+    }
+
+    @objc private func textEditingChanged(_ notification: Notification) {
+        let editing = notification.name == UITextField.textDidBeginEditingNotification
+            || notification.name == UITextView.textDidBeginEditingNotification
+        guard editing != editingText else { return }
+        editingText = editing
+        UIMenuSystem.main.setNeedsRebuild()
+    }
+
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         guard builder.system == .main else { return }
@@ -17,31 +39,75 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         builder.insertChild(UIMenu(options: .displayInline, children: [next, previous]), atEndOfMenu: .edit)
 
-        // The arrow keys on a camera screen. As menu commands with priority: on the Mac the
-        // system takes the arrows for scrolling and focus before a SwiftUI keyboard shortcut.
-        let previousCamera = UIKeyCommand(title: "Previous Camera", action: #selector(previousCamera(_:)), input: UIKeyCommand.inputLeftArrow)
-        let nextCamera = UIKeyCommand(title: "Next Camera", action: #selector(nextCamera(_:)), input: UIKeyCommand.inputRightArrow)
-        for command in [previousCamera, nextCamera] {
-            command.attributes = .hidden
-            command.wantsPriorityOverSystemBehavior = true
-        }
-        builder.insertChild(UIMenu(options: .displayInline, children: [previousCamera, nextCamera]), atEndOfMenu: .view)
+        // The keys of the screen in front (see `ScreenKeys`). As menu commands with priority:
+        // on the Mac the system takes the arrows, Space and Esc for scrolling, focus and buttons
+        // before a SwiftUI keyboard shortcut. The playback keys are listed in the View menu (on
+        // the iPad the menu that holding Command shows); Esc is not, as everywhere.
+        let back = UIKeyCommand(title: L("Back"), action: #selector(escapeKey(_:)), input: UIKeyCommand.inputEscape)
+        back.attributes = .hidden
+        let playPause = UIKeyCommand(title: L("Play"), action: #selector(spaceKey(_:)), input: " ")
+        let left = UIKeyCommand(title: L("Back 10 seconds"), action: #selector(leftKey(_:)), input: UIKeyCommand.inputLeftArrow)
+        let right = UIKeyCommand(title: L("Forward 10 seconds"), action: #selector(rightKey(_:)), input: UIKeyCommand.inputRightArrow)
+        let down = UIKeyCommand(title: L("Back 1 second"), action: #selector(downKey(_:)), input: UIKeyCommand.inputDownArrow)
+        let up = UIKeyCommand(title: L("Forward 1 second"), action: #selector(upKey(_:)), input: UIKeyCommand.inputUpArrow)
+        let mute = UIKeyCommand(title: L("Mute"), action: #selector(muteKey(_:)), input: "m")
+        let keys = editingText ? [back] : [playPause, left, right, down, up, mute, back]
+        for command in keys { command.wantsPriorityOverSystemBehavior = true }
+        builder.insertChild(UIMenu(options: .displayInline, children: keys), atEndOfMenu: .view)
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(nextField(_:)) || action == #selector(previousField(_:)) {
+        switch action {
+        case #selector(nextField(_:)), #selector(previousField(_:)):
             return Self.currentField() != nil
+        case #selector(escapeKey(_:)):
+            return ScreenKeys.escape() != nil
+        case #selector(spaceKey(_:)), #selector(downKey(_:)), #selector(upKey(_:)):
+            return ScreenKeys.screenActions?.seek != nil
+        case #selector(leftKey(_:)), #selector(rightKey(_:)):
+            let actions = ScreenKeys.screenActions
+            return actions?.seek != nil || actions?.stepCamera != nil
+        case #selector(muteKey(_:)):
+            return ScreenKeys.screenActions?.toggleMute != nil
+        default:
+            return super.canPerformAction(action, withSender: sender)
         }
-        if action == #selector(previousCamera(_:)) || action == #selector(nextCamera(_:)) {
-            return CameraKeys.step != nil && Self.currentField() == nil
+    }
+
+    /// The menu's titles follow the screen: Play or Pause, and the arrows on a camera.
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        let actions = ScreenKeys.screenActions
+        let onCamera = actions?.seek == nil && actions?.stepCamera != nil
+        switch command.action {
+        case #selector(spaceKey(_:)):
+            command.title = actions?.isPlaying?() == true ? L("Pause") : L("Play")
+        case #selector(leftKey(_:)):
+            command.title = onCamera ? L("Previous camera") : L("Back 10 seconds")
+        case #selector(rightKey(_:)):
+            command.title = onCamera ? L("Next camera") : L("Forward 10 seconds")
+        case #selector(muteKey(_:)):
+            command.title = actions?.isMuted?() == true ? L("Unmute") : L("Mute")
+        default:
+            break
         }
-        return super.canPerformAction(action, withSender: sender)
     }
 
     @objc func nextField(_ sender: Any?) { Self.move(by: 1) }
     @objc func previousField(_ sender: Any?) { Self.move(by: -1) }
-    @objc func previousCamera(_ sender: Any?) { CameraKeys.step?(-1) }
-    @objc func nextCamera(_ sender: Any?) { CameraKeys.step?(1) }
+    @objc func escapeKey(_ sender: Any?) { ScreenKeys.escape()?() }
+    @objc func spaceKey(_ sender: Any?) { ScreenKeys.screenActions?.togglePlay?() }
+    @objc func leftKey(_ sender: Any?) { arrow(seconds: -10, camera: -1) }
+    @objc func rightKey(_ sender: Any?) { arrow(seconds: 10, camera: 1) }
+    @objc func downKey(_ sender: Any?) { ScreenKeys.screenActions?.seek?(-1) }
+    @objc func upKey(_ sender: Any?) { ScreenKeys.screenActions?.seek?(1) }
+    @objc func muteKey(_ sender: Any?) { ScreenKeys.screenActions?.toggleMute?() }
+
+    /// Left and right: seek in playback, else the previous or next camera.
+    private func arrow(seconds: Double, camera: Int) {
+        guard let actions = ScreenKeys.screenActions else { return }
+        if let seek = actions.seek { seek(seconds) } else { actions.stepCamera?(camera) }
+    }
 
     private static var windows: [UIWindow] {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -83,11 +149,4 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         for sub in view.subviews { if let f = find(in: sub, where: test) { return f } }
         return nil
     }
-}
-
-/// The camera screen in front that the arrow keys step through cameras for (CameraView sets it
-/// while nothing covers it); nil elsewhere, so the arrows keep their usual meaning there.
-@MainActor enum CameraKeys {
-    static var step: ((Int) -> Void)?
-    static var owner: CameraRoute?
 }

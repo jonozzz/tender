@@ -12,6 +12,7 @@
     <string name="nothing_moving">Nothing is moving right now</string>
     <string name="nothing_moving_info">Cameras show here while Frigate tracks a moving object.</string>
     <string name="no_cameras">No cameras</string>
+    <string name="camera_wall">Full screen</string>
     <string name="group_has_no_cameras">This group has no cameras.</string>
     <string name="group_has_no_cameras_on">This group has no cameras on %1$s.</string>
     <string name="delete_named">Delete %1$s?</string>
@@ -105,4 +106,9 @@
     <string name="switch_recording_on">Switch recording on</string>
     <string name="local_network_off">Local network access is off</string>
     <string name="local_network_off_info">No connection to %1$s on your home network. Allow Nearby devices for Tender in Settings.</string>
+    <string name="tile_size">Tile size</string>
+    <string name="tile_size_small">Small</string>
+    <string name="tile_size_wide">Wide</string>
+    <string name="tile_size_tall">Tall</string>
+    <string name="tile_size_large">Large</string>
 </resources>

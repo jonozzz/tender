@@ -22,6 +22,8 @@
     <string name="playback_pause">Pause</string>
     <string name="playback_playing">Playing</string>
     <string name="playback_speed">Playback speed</string>
+    <string name="playback_mute">Mute</string>
+    <string name="playback_unmute">Unmute</string>
     <string name="playback_fullscreen">Full screen</string>
     <string name="playback_other_cameras">Other cameras</string>
     <string name="playback_exit_fullscreen">Exit full screen</string>

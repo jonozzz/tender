@@ -24,9 +24,10 @@ most often come back on.
 - **Follow Frigate.** Use the names, flows and API calls of Frigate's own web UI. Features only
   show on servers that have them, and only to the roles Frigate shows them to (admins, viewers).
   Older Frigate versions must keep working.
-- **Text in English, with Dutch and German.** Strings are English in the code. The translations
-  go in `ios/Frigate/Localizable.xcstrings` and in `android/app/src/main/res/values-nl` and
-  `values-de`. German uses "du" and Frigate's own German terms.
+- **Text in English, with Dutch, German and Hungarian.** Strings are English in the code. The
+  translations go in `ios/Frigate/Localizable.xcstrings` and in
+  `android/app/src/main/res/values-nl`, `values-de` and `values-hu`. German uses "du", Hungarian
+  the informal "te"; both use Frigate's own terms in that language.
 - **docs/UX.md.** It covers, among others: a spinner in the control that waits on the server,
   problems at the top of their screen, a Cancel button in every delete confirmation, switches for
   on/off settings, and nothing that flickers or jumps.

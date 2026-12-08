@@ -12,6 +12,8 @@ import androidx.window.core.layout.WindowSizeClass
  */
 @Composable
 fun isWideLayout(): Boolean {
+    // A TV is wide, whatever its size in dp (a 1080p TV is 960 × 540 dp).
+    if (Tv.isTv) return true
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     return tablet && currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 }
@@ -19,6 +21,7 @@ fun isWideLayout(): Boolean {
 /** A phone held sideways: its screens go full screen (live video, playback) as on iOS. */
 @Composable
 fun isPhoneLandscape(): Boolean {
+    if (Tv.isTv) return false
     val c = LocalConfiguration.current
     return c.smallestScreenWidthDp < 600 && c.screenWidthDp > c.screenHeightDp
 }

@@ -41,16 +41,21 @@ def token() -> str:
 
 
 def api(method: str, path: str, body=None):
-    req = urllib.request.Request("https://api.appstoreconnect.apple.com" + path, method=method,
-                                 data=json.dumps(body).encode() if body else None,
-                                 headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
     for attempt in range(10):
+        # A fresh token each attempt: App Store Connect now and then answers a valid token
+        # with 401 NOT_AUTHORIZED, and the next request goes through.
+        req = urllib.request.Request("https://api.appstoreconnect.apple.com" + path, method=method,
+                                     data=json.dumps(body).encode() if body else None,
+                                     headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 raw = r.read()
                 return r.status, (json.loads(raw) if raw else {})
         except urllib.error.HTTPError as e:
             raw = e.read()
+            if e.code == 401 and attempt < 9:
+                time.sleep(15)
+                continue
             return e.code, (json.loads(raw) if raw else {})
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             # Network hiccup (DNS, Wi-Fi switch): wait and try again.

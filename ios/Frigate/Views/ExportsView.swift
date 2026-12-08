@@ -485,6 +485,7 @@ struct ExportsView: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(ok ? Theme.accent : Theme.destructive, lineWidth: 3)
                 .background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(ok ? 0 : 0.55)))
+                .onPicture()
                 .overlay {
                     if !ok {
                         Label(dragging?.serverID != c.serverID ? L("Other server")
@@ -600,6 +601,11 @@ struct ExportPlayerView: View {
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses.
+        .screenKeys {
+            ScreenKeys.Actions(seek: { player.skip($0) }, togglePlay: { player.toggle() }, isPlaying: { player.wantsToPlay },
+                               toggleMute: { player.muted.toggle() }, isMuted: { player.muted })
+        }
         .overlay(alignment: .top) { ExportToast(exporter: exporter) }
         .sheet(item: $share) { ShareSheet(items: $0.items) }
         .task {

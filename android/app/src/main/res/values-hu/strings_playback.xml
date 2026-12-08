@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Playback (recordings of a camera) and Review's Motion view. -->
+<resources>
+    <string name="playback_events">Események</string>
+    <string name="playback_timeline">Idővonal</string>
+    <string name="playback_detail">Részletek</string>
+    <string name="playback_pick_date">Dátum kiválasztása</string>
+    <string name="playback_pick_a_day">Válassz egy napot</string>
+    <string name="playback_previous_month">Előző hónap</string>
+    <string name="playback_next_month">Következő hónap</string>
+    <string name="playback_recordings">Felvételek</string>
+    <string name="playback_alerts">Riasztások</string>
+    <string name="playback_detections">Észlelések</string>
+    <string name="playback_a11y_recordings">felvételek</string>
+    <string name="playback_a11y_no_recordings">nincsenek felvételek</string>
+    <string name="playback_a11y_alerts">%1$d riasztás</string>
+    <string name="playback_a11y_detections">%1$d észlelés</string>
+
+    <string name="playback_back_10">Vissza 10 másodpercet</string>
+    <string name="playback_forward_10">Előre 10 másodpercet</string>
+    <string name="playback_play">Lejátszás</string>
+    <string name="playback_pause">Szünet</string>
+    <string name="playback_playing">Lejátszás folyamatban</string>
+    <string name="playback_speed">Lejátszási sebesség</string>
+    <string name="playback_mute">Némítás</string>
+    <string name="playback_unmute">Némítás feloldása</string>
+    <string name="playback_fullscreen">Teljes képernyő</string>
+    <string name="playback_exit_fullscreen">Kilépés a teljes képernyőből</string>
+    <string name="playback_zoom_in">Nagyítás</string>
+    <string name="playback_zoom_out">Kicsinyítés</string>
+    <string name="playback_failed">Sikertelen lejátszás</string>
+    <string name="playback_no_recordings_for">Nincs felvétel: %1$s</string>
+    <string name="playback_no_recording_now">Ebben az időpontban nincs felvétel</string>
+    <string name="playback_press_play_next">Nyomd meg a lejátszást a következő felvétellel való folytatáshoz</string>
+    <string name="playback_no_video">Nincs videó</string>
+    <string name="playback_no_preview">Nincs előnézet</string>
+
+    <plurals name="playback_n_events">
+        <item quantity="one">%1$s · %2$d esemény</item>
+        <item quantity="other">%1$s · %2$d esemény</item>
+    </plurals>
+    <plurals name="playback_n_of_m_events">
+        <item quantity="one">%1$s · %2$d/%3$d esemény</item>
+        <item quantity="other">%1$s · %2$d/%3$d esemény</item>
+    </plurals>
+    <string name="playback_no_events_day">Ezen a napon nem volt esemény.</string>
+    <string name="playback_no_events_filter">Egyetlen esemény sem felel meg a szűrőknek.</string>
+    <string name="playback_clear_filters">Szűrők törlése</string>
+    <string name="playback_alert">Riasztás</string>
+    <string name="playback_detection">Észlelés</string>
+    <string name="playback_zone">Zóna: %1$s</string>
+    <string name="playback_event">Esemény</string>
+    <string name="playback_event_at">%1$s, %2$s</string>
+    <plurals name="playback_objects">
+        <item quantity="one">%1$d objektum</item>
+        <item quantity="other">%1$d objektum</item>
+    </plurals>
+
+    <string name="playback_filter_type">Típus</string>
+    <string name="playback_filter_labels">Címkék</string>
+    <string name="playback_filter_zones">Zónák</string>
+    <string name="playback_all_types">Összes típus</string>
+    <string name="playback_all_labels">Összes címke</string>
+    <string name="playback_all_zones">Összes zóna</string>
+
+    <string name="playback_life_detected">%1$s észlelve</string>
+    <string name="playback_life_entered_zone">%1$s belépett egy zónába</string>
+    <string name="playback_life_entered">%1$s belépett: %2$s</string>
+    <string name="playback_life_active">%1$s aktív lett</string>
+    <string name="playback_life_stationary">%1$s mozdulatlan lett</string>
+    <string name="playback_life_attribute">%1$s felismerve mint %2$s</string>
+    <string name="playback_life_attribute_word">attribútum</string>
+    <string name="playback_life_gone">%1$s elhagyta a képet</string>
+    <string name="playback_life_heard">%1$s hallható</string>
+    <string name="playback_life_external">%1$s (külső)</string>
+
+    <string name="playback_save_video">Videó mentése</string>
+    <string name="playback_export_ellipsis">Exportálás…</string>
+    <string name="playback_save_event_gallery">Esemény mentése a galériába</string>
+    <string name="playback_save_event_frigate">Esemény mentése a Frigate-be</string>
+    <string name="playback_share_event">Esemény megosztása</string>
+    <string name="playback_delete_event">Esemény törlése</string>
+    <string name="playback_save_picture_gallery">Kép mentése a galériába</string>
+    <string name="playback_saving_picture">Kép mentése…</string>
+    <string name="playback_from_playhead">A lejátszófejtől</string>
+    <string name="playback_save_seconds">%1$d másodperc mentése</string>
+    <plurals name="playback_save_minutes">
+        <item quantity="one">%1$d perc mentése</item>
+        <item quantity="other">%1$d perc mentése</item>
+    </plurals>
+    <string name="playback_to_gallery">A galériába</string>
+    <string name="playback_to_frigate_exports">A Frigate exportálásai közé</string>
+    <string name="playback_delete_title">Törlöd ezt az áttekintési elemet és a felvételeit?</string>
+    <string name="playback_deleting">Törlés…</string>
+    <string name="playback_something_wrong">Hiba történt</string>
+    <string name="playback_preparing_video">Videó előkészítése…</string>
+    <string name="playback_saving_clip">Klip mentése (%1$s)…</string>
+    <string name="playback_saved_to_gallery">Mentve a galériába</string>
+    <string name="playback_not_saved_gallery">Nem sikerült menteni a galériába</string>
+    <string name="playback_saving_to_frigate">Mentés a Frigate-be…</string>
+    <string name="playback_saved_to_frigate">Mentve a Frigate exportálásai közé</string>
+    <string name="playback_some_saved">%1$d/%2$d mentve; a többihez nincs felvétel</string>
+
+    <string name="playback_export_recordings">Felvételek exportálása</string>
+    <string name="playback_save_to_frigate">Mentés a Frigate-be</string>
+    <string name="playback_export_n">%1$d exportálása</string>
+    <string name="playback_this_camera">Ez a kamera</string>
+    <string name="playback_several_cameras">Több kamera</string>
+    <string name="playback_time_span">Időszak</string>
+    <string name="playback_from">Kezdete</string>
+    <string name="playback_to">Vége</string>
+    <string name="playback_end_after_start">A végének a kezdete után kell lennie.</string>
+    <string name="playback_cameras">Kamerák</string>
+    <string name="playback_n_selected">%1$d / %2$d kijelölve</string>
+    <string name="playback_cameras_footer">Az ebben az időszakban követett objektumokat tartalmazó kamerák vannak elöl kijelölve.</string>
+    <plurals name="playback_tracked_objects">
+        <item quantity="one">%1$d követett objektum</item>
+        <item quantity="other">%1$d követett objektum</item>
+    </plurals>
+    <string name="playback_name">Név</string>
+    <string name="playback_optional_base_name">Alapnév (nem kötelező)</string>
+    <string name="playback_base_name_footer">Minden exportálás neve után a kamera neve kerül.</string>
+    <string name="playback_case">Ügy</string>
+    <string name="playback_no_case">Nincs ügy</string>
+    <string name="playback_new_case">Új ügy</string>
+    <string name="playback_case_name">Ügy neve</string>
+    <string name="playback_case_footer">Az ügyek csoportosítják az exportálásokat, ahogy a Frigate Exportálások oldalán.</string>
+    <string name="quality_auto">Automatikus</string>
+    <string name="quality_original">Eredeti</string>
+    <string name="quality_low">Alacsony</string>
+    <string name="playback_quality">Minőség</string>
+    <string name="playback_quality_auto_detail">Eredeti, lassú kapcsolaton alacsony minőség</string>
+    <string name="playback_low_quality_note">Alacsony minőségű lejátszás (korlátozott sávszélesség)</string>
+    <string name="playback_no_audio">Nincs hang</string>
+    <string name="playback_audio">Hang</string>
+    <string name="playback_audio_codec_rate">%1$s %2$s kHz</string>
+    <string name="playback_audio_rate">%1$s kHz-es hang</string>
+    <string name="playback_export_quality_auto">A fő streamet használja, és ahol az nem érhető el, az alacsonyabb minőségű mellékstreamre vált.</string>
+    <string name="playback_export_quality_main">Csak az eredeti minőségű fő streamet exportálja. Azok az időszakok, ahol a fő stream nem érhető el, hiányozni fognak.</string>
+    <string name="playback_export_quality_sub">Csak az alacsonyabb minőségű mellékstreamet exportálja. Azok az időszakok, ahol a mellékstream nem érhető el, hiányozni fognak.</string>
+</resources>

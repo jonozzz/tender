@@ -53,6 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import nl.wiebenieuwenhuis.tender.ui.components.closeOnEscape
 
 /** A server and the cameras to look at there (null: all). */
 data class DaySource(val client: FrigateClient, val cameras: List<String>?)
@@ -124,7 +125,7 @@ fun RecordingCalendarSheet(day: Date, sources: List<DaySource>, onPick: (Date) -
     fun select(d: Date) { onPick(startOfDay(d)); onDismiss() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp),
+        Column(Modifier.fillMaxWidth().closeOnEscape(onDismiss).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), maxLines = 1) }

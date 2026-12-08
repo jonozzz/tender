@@ -12,6 +12,7 @@
     <string name="nothing_moving">Gerade bewegt sich nichts</string>
     <string name="nothing_moving_info">Kameras erscheinen hier, während Frigate ein bewegtes Objekt verfolgt.</string>
     <string name="no_cameras">Keine Kameras</string>
+    <string name="camera_wall">Vollbild</string>
     <string name="group_has_no_cameras">Diese Gruppe hat keine Kameras.</string>
     <string name="group_has_no_cameras_on">Diese Gruppe hat keine Kameras auf %1$s.</string>
     <string name="delete_named">%1$s löschen?</string>
@@ -105,4 +106,9 @@
     <string name="switch_recording_on">Aufnahme einschalten</string>
     <string name="local_network_off">Zugriff aufs lokale Netzwerk ist aus</string>
     <string name="local_network_off_info">Keine Verbindung zu %1$s in deinem Heimnetzwerk. Erlaube Tender „Geräte in der Nähe“ in den Einstellungen.</string>
+    <string name="tile_size">Kachelgröße</string>
+    <string name="tile_size_small">Klein</string>
+    <string name="tile_size_wide">Breit</string>
+    <string name="tile_size_tall">Hoch</string>
+    <string name="tile_size_large">Groß</string>
 </resources>

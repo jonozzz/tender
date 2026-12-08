@@ -65,10 +65,12 @@ import java.util.concurrent.TimeUnit
  * opened from its tile carries on with the tile's player, picture and all. `bridgeStream`: another
  * stream of the camera that already plays (its tile's sub stream), shown until this one has a frame.
  * `onFailure` is called once when the stream cannot play here; the web player then takes over.
+ * Its `codec`: the stream does not decode here (Frigate's "mse-decode" and "mse-codec"), rather
+ * than a connection that failed.
  */
 @Composable
 fun NativeLivePlayer(client: FrigateClient, stream: String, state: LivePlayerState, fill: Boolean,
-                     modifier: Modifier = Modifier, bridgeStream: String? = null, onFailure: (String) -> Unit) {
+                     modifier: Modifier = Modifier, bridgeStream: String? = null, onFailure: (reason: String, codec: Boolean) -> Unit) {
     val context = LocalContext.current
     val failure by rememberUpdatedState(onFailure)
     val entry = remember(client, stream) { LivePool.acquire(context, client, stream) }
@@ -103,7 +105,7 @@ fun NativeLivePlayer(client: FrigateClient, stream: String, state: LivePlayerSta
         }
     }
     LaunchedEffect(entry, entry.hasAudio) { state.hasAudio = entry.hasAudio }
-    LaunchedEffect(entry, entry.failure) { entry.failure?.let { failure(it) } }
+    LaunchedEffect(entry, entry.failure) { entry.failure?.let { failure(it, entry.codecFailure) } }
     // The view on screen sets the sound: a tile stays silent, the camera's own screen follows its button.
     LaunchedEffect(entry, state.muted) { entry.setMuted(state.muted) }
     Box(modifier) {
@@ -167,6 +169,10 @@ class LiveEntry internal constructor(internal val key: String, context: android.
     var hasAudio by mutableStateOf(false); private set
     /** Set once when the stream cannot play natively. */
     var failure by mutableStateOf<String?>(null); private set
+    /** The failure was the codec: the decoder does not take the stream, or go2rtc cannot send it in one offered here. */
+    var codecFailure = false; private set
+    /** go2rtc answered with an error: none of the offered codecs matches the stream's. */
+    @Volatile var refused = false
     /** go2rtc's codec string ("video/mp4; codecs=…"), once it sent it. */
     @Volatile var codecs: String? = null
 
@@ -224,7 +230,11 @@ class LiveEntry internal constructor(internal val key: String, context: android.
         override fun onPlayerError(error: PlaybackException) {
             // Before the first frame: this device cannot play it here (codec, no data). Once it
             // played: a dropped connection, tried again a few times.
-            if (!played || ++retries > 3) { fail(error.message ?: "error"); return }
+            if (!played || ++retries > 3) {
+                val decoder = error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                fail(error.message ?: "error", codec = !played && (decoder || refused))
+                return
+            }
             reconnecting = true
             main.postDelayed({ if (!stopped) connect() }, 1000)
         }
@@ -237,7 +247,8 @@ class LiveEntry internal constructor(internal val key: String, context: android.
             if (stopped) return
             val now = System.currentTimeMillis()
             if (!played) {
-                if (now - started > 20_000) { fail("no video"); return }
+                // go2rtc sent the stream (its codecs) yet no frame showed: it does not decode here.
+                if (now - started > 20_000) { fail("no video", codec = codecs != null); return }
             } else if (exo.playbackState == Player.STATE_BUFFERING) {
                 if (stalledSince == 0L) stalledSince = now
                 if (now - stalledSince > 6_000) {
@@ -274,9 +285,10 @@ class LiveEntry internal constructor(internal val key: String, context: android.
         exo.prepare()
     }
 
-    private fun fail(reason: String) {
+    private fun fail(reason: String, codec: Boolean = false) {
         if (failure != null || stopped) return
         exo.stop()
+        codecFailure = codec
         failure = reason
         LivePool.dropFailed(this)
     }
@@ -391,7 +403,7 @@ private class MseDataSource(private val session: LiveEntry) : BaseDataSource(tru
                 val o = runCatching { FrigateJson.parseToJsonElement(text) }.getOrNull().obj() ?: return
                 when (o["type"].str()) {
                     "mse" -> session.codecs = o["value"].str()
-                    "error" -> error = o["value"].str() ?: "error"
+                    "error" -> { session.refused = true; error = o["value"].str() ?: "error" }
                 }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {

@@ -17,6 +17,22 @@ final class LivePlayerState {
     var hasAudio = false
     var preferred: Mode = .auto
     var stream: String = ""
+
+    /// The playback type picked in a camera's menu, remembered per camera, also for its tile
+    /// in Live. "Automatic" is not stored.
+    static func savedMode(server: UUID, camera: String) -> Mode {
+        UserDefaults.standard.string(forKey: modeKey(server, camera)).flatMap(Mode.init(rawValue:)) ?? .auto
+    }
+
+    static func saveMode(_ mode: Mode, server: UUID, camera: String) {
+        if mode == .auto {
+            UserDefaults.standard.removeObject(forKey: modeKey(server, camera))
+        } else {
+            UserDefaults.standard.set(mode.rawValue, forKey: modeKey(server, camera))
+        }
+    }
+
+    private static func modeKey(_ server: UUID, _ camera: String) -> String { "liveMode.\(server.uuidString).\(camera)" }
     /// Bumped to force a reload.
     var reloadToken = 0
     /// While true no stream runs (screen hidden or app in the background).
@@ -65,6 +81,29 @@ final class LivePlayerState {
     }
 }
 
+/// Streams whose MSE does not play on this device (a codec or profile it does not decode), as
+/// Frigate's live dashboard remembers per camera: they play over WebRTC from then on, overview
+/// tiles included, without trying MSE again on every screen. Kept while the app runs, and
+/// forgotten when it comes back to the foreground, when Frigate's dashboard tries MSE again too.
+@MainActor
+enum MSEFallback {
+    private static var streams = Set<String>()
+    private static var observer: NSObjectProtocol?
+
+    static func failed(_ client: FrigateClient, _ stream: String) -> Bool {
+        streams.contains(LiveConnection.key(client: client, stream: stream))
+    }
+
+    static func record(_ client: FrigateClient, _ stream: String) {
+        streams.insert(LiveConnection.key(client: client, stream: stream))
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                          object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MSEFallback.streams = [] }
+        }
+    }
+}
+
 /// The camera's latest frame, refreshed every second while the live stream connects, so
 /// there is a moving picture right away. The overview tile's smaller frame shows at once from
 /// the cache until the sharper one arrives.
@@ -92,7 +131,8 @@ struct LivePlayerView: View {
     private var stream: String { state.stream.isEmpty ? camera : state.stream }
     /// Native for MSE; talking needs WebRTC, and WebRTC or MJPEG picked by hand use the web.
     private var useNative: Bool {
-        !state.suspended && !state.talking && !state.nativeFailed && (state.preferred == .auto || state.preferred == .mse)
+        !state.suspended && !state.talking && !state.nativeFailed && !MSEFallback.failed(client, stream)
+            && (state.preferred == .auto || state.preferred == .mse)
     }
 
     var body: some View {
@@ -108,7 +148,8 @@ struct LivePlayerView: View {
     private var livePlayer: some View {
         Group {
             if useNative {
-                NativeLivePlayer(client: client, stream: stream, state: state, fill: fill, pip: pip) { reason in
+                NativeLivePlayer(client: client, stream: stream, state: state, fill: fill, pip: pip) { _, codec in
+                    if codec { MSEFallback.record(client, stream) }
                     state.nativeFailed = true
                 }
                 .id("\(stream)|\(state.reloadToken)")
@@ -130,7 +171,7 @@ struct WebLivePlayerView: UIViewRepresentable {
     let client: FrigateClient
     let camera: String
     @Bindable var state: LivePlayerState
-    /// Fill the frame (crop) and use MSE only, for small grid tiles.
+    /// Fill the frame (crop) and play one way only (MSE, or the type picked for the camera), for small grid tiles.
     var fill: Bool = false
 
     func makeCoordinator() -> Coordinator { Coordinator(state: state, client: client, camera: camera) }
@@ -194,8 +235,15 @@ struct WebLivePlayerView: UIViewRepresentable {
         case .webrtc: modes = ["webrtc", "mjpeg"]
         case .mjpeg: modes = ["mjpeg"]
         }
-        if fill { modes = ["mse"] }
-        // MSE already failed in the native player.
+        // MSE does not play this stream here: WebRTC instead, as Frigate's player switches.
+        if MSEFallback.failed(client, stream), let i = modes.firstIndex(of: "mse") {
+            modes[i] = "webrtc"
+            var seen = Set<String>()
+            modes = modes.filter { seen.insert($0).inserted }
+        }
+        // A tile plays one way only: the snapshot underneath stays when it fails.
+        if fill { modes = [modes[0]] }
+        // MSE already failed in the native player (its connection, say).
         if state.nativeFailed && modes.count > 1 { modes.removeAll { $0 == "mse" } }
         // Talking needs WebRTC (the only transport that sends audio back).
         if state.talking { modes = ["webrtc"] }

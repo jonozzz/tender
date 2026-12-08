@@ -216,13 +216,14 @@ fun ServerSettingsScreen(route: ServerSettingsRoute) {
                     stringResource(if (config["mqtt"]["enabled"].bool() == true) R.string.settings_on else R.string.settings_off)) {
                     nav.navigate(MqttRoute(serverId))
                 }
-                if (isAdmin) {
+                // Not on a TV: editing YAML or Frigate's web pages needs a keyboard and a pointer.
+                if (isAdmin && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
                     RowDivider()
                     SettingsRow(Icons.Outlined.Description, stringResource(R.string.settings_configuration), "YAML") {
                         nav.navigate(ConfigEditorRoute(serverId))
                     }
                 }
-                if (conn.client != null) {
+                if (conn.client != null && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
                     RowDivider()
                     SettingsRow(Icons.Outlined.Public, stringResource(R.string.settings_open_web_interface),
                         stringResource(R.string.settings_all_settings), chevron = false) { nav.navigate(WebInterfaceRoute(serverId)) }
@@ -354,12 +355,14 @@ private fun CameraSection(conn: ServerConnection, isAdmin: Boolean) {
     val disabled = all.filter { it.enabledInConfig == false }.sortedBy { it.displayName.lowercase() }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionLabel(stringResource(R.string.settings_cameras), Modifier.weight(1f))
-        if (isAdmin && cams.size > 1) {
+        // Not on a TV: the order is changed by dragging.
+        if (isAdmin && cams.size > 1 && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
             IconButton(onClick = { nav.navigate(CameraOrderRoute(conn.id)) }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.SwapVert, stringResource(R.string.settings_camera_order))
             }
         }
-        if (isAdmin && Format.versionAtLeast(conn.version, 0, 17)) {
+        // Not on a TV: adding a camera means typing addresses and passwords.
+        if (isAdmin && Format.versionAtLeast(conn.version, 0, 17) && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
             IconButton(onClick = { nav.navigate(CameraWizardRoute(conn.id)) }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.Add, stringResource(R.string.settings_add_camera))
             }

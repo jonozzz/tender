@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push notifications through the Tender relay -->
+    <string name="push_notifications">Push notifications</string>
+    <string name="push_subtitle">Frigate\'s notifications on this device</string>
+    <string name="push_intro">Frigate sends its notifications through the relay to Google, encrypted for this device.</string>
+    <string name="push_unavailable">Push notifications are not available in this version of the app.</string>
+    <string name="push_servers">Servers</string>
+    <string name="push_server_offline">The server is offline.</string>
+    <string name="push_denied">Notifications are turned off for Tender in the system settings.</string>
+    <string name="push_no_token">Google did not give this device a push address. Push notifications need Google Play services.</string>
+    <string name="push_frigate_off">Turn on notifications in Frigate\'s settings first.</string>
+    <string name="push_no_email">Frigate sends notifications only with an email address in its notification settings.</string>
+    <string name="push_relay_error">The relay returned %1$d%2$s.</string>
+    <string name="push_restart_note">Frigate sends notifications to this device after a restart.</string>
+    <string name="push_send_test">Send test notification</string>
+    <string name="push_notification_email">Notification email</string>
+    <string name="push_email_required">Frigate needs an email address before it sends notifications, but it never sends mail to it, so you can keep this one. Tender only saves it in Frigate\'s settings.</string>
+    <string name="push_also_turn_on">Tender also turns on notifications in Frigate, for all cameras.</string>
+    <string name="push_turn_on_question">Turn on notifications in Frigate?</string>
+    <string name="push_turn_on_message">Notifications are off in Frigate. Tender turns them on for all cameras; you can turn them off per camera in the server\'s settings.</string>
+    <string name="push_turn_on">Turn on</string>
+    <string name="push_invalid_email">Enter a valid email address.</string>
+    <string name="push_fallback">New notification from Frigate</string>
+    <string name="push_channel">Notifications from Frigate</string>
+    <string name="push_pause_30_minutes">Pause for 30 minutes</string>
+    <string name="push_pause_1_hour">Pause for 1 hour</string>
+    <string name="push_paused_until">Notifications paused until %1$s</string>
+    <string name="push_pause_failed">Notifications could not be paused: %1$s</string>
+    <string name="push_reviewed_failed">Could not mark as reviewed: %1$s</string>
+    <string name="push_pause_no_server">The server is no longer in Tender.</string>
+    <string name="push_pause_no_answer">Frigate did not confirm the pause.</string>
+</resources>

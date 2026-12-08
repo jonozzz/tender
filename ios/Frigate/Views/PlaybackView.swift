@@ -250,10 +250,16 @@ struct PlaybackView: View {
         Group {
             // Into and out of full screen with a cross-fade.
             // Full screen wins over the tabletop layout: chosen there, the video takes the whole screen.
-            if isWide && fullscreen { landscapeBody.transition(.opacity) } else if isWide && tabletop { tabletopBody } else if isWide { wideBody.transition(.opacity) } else if isLandscape { landscapeBody } else { portraitBody }
+            if isWide && fullscreen { landscapeBody.onPicture().transition(.opacity) } else if isWide && tabletop { tabletopBody } else if isWide { wideBody.transition(.opacity) } else if isLandscape { landscapeBody.onPicture() } else { portraitBody }
         }
         .onTabletop($tabletop)
         .statusBarHidden(tabletop)
+        // Keyboard, as in Frigate: arrows seek, Space plays and pauses; Esc leaves full screen.
+        .screenKeys(refresh: [isWide, isLandscape]) {
+            ScreenKeys.Actions(back: { escape() }, seek: { step(by: $0) }, togglePlay: { togglePlay() },
+                               isPlaying: { player.wantsToPlay }, toggleMute: { player.muted.toggle() },
+                               isMuted: { player.muted })
+        }
         .overlay(alignment: .top) { ExportToast(exporter: exporter) }
         .reviewActionsHost(reviewActions)
         .onChange(of: reviewActions.deletedIDs) { _, ids in
@@ -562,6 +568,7 @@ struct PlaybackView: View {
                 .offset(y: exporter.isWorking ? 0 : -1)
                 .frame(width: 36, height: 36)
                 .background(.black.opacity(0.6), in: Circle())
+                .onPicture()
         }
         .disabled(exporter.isWorking)
         .accessibilityLabel("Save video")
@@ -757,6 +764,7 @@ struct PlaybackView: View {
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                         .padding(.horizontal, 8).frame(height: VideoChip.height)
                         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .onPicture()
                     // Every object in the event, as icons (text only for labels without one).
                     ForEach(currentReview?.labels ?? [], id: \.self) { LabelIcon(label: $0, size: VideoChip.height) }
                 }
@@ -822,6 +830,7 @@ struct PlaybackView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9).frame(height: 36)
                     .background(.black.opacity(0.6), in: Capsule())
+                    .onPicture()
                 }
                 .accessibilityLabel("Quality")
             }
@@ -838,6 +847,7 @@ struct PlaybackView: View {
                 .foregroundStyle(Theme.warning)
                 .padding(.horizontal, 7).frame(height: 20)
                 .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
+                .onPicture()
                 .lineLimit(1)
                 .allowsHitTesting(false)
         }
@@ -893,6 +903,7 @@ struct PlaybackView: View {
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background(.black.opacity(0.6), in: Circle())
+                .onPicture()
         }
         .accessibilityLabel("Playback speed")
     }
@@ -959,6 +970,7 @@ struct PlaybackView: View {
                                             .font(.system(size: 10, weight: .semibold).monospacedDigit())
                                             .padding(.horizontal, 4).padding(.vertical, 1)
                                             .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4))
+                                            .onPicture()
                                             .padding(3)
                                     }
                                 VStack(alignment: .leading, spacing: 5) {
@@ -1137,6 +1149,25 @@ struct PlaybackView: View {
         return best?.time ?? t
     }
 
+    /// Keyboard: moves the playhead `delta` seconds, into the next or previous hour too. Moved
+    /// onto a moment without recordings it shows that, as the timeline does.
+    private func step(by delta: Double) {
+        guard !map.isEmpty, scrubTime == nil else { return }
+        let target = min(max(wallTime + delta, dayStart), dayEnd - 1)
+        jump(toWall: target, autoplay: player.wantsToPlay)
+    }
+
+    /// Esc: closes the events panel over the video, leaves full screen, or else goes back.
+    private func escape() {
+        if showEventsPanel {
+            withAnimation(.easeOut(duration: 0.2)) { showEventsPanel = false }
+        } else if fullscreen {
+            setFullscreen(false)
+        } else {
+            dismiss()
+        }
+    }
+
     /// Play/pause. On a gap, play continues from the next recording.
     private func togglePlay() {
         if let gap = gapTime {
@@ -1219,13 +1250,16 @@ struct PlaybackTimeline: View {
     /// use the full width right of the labels, and a short time on the playhead.
     var compact = false
 
-    /// Seconds per row: the zoom, set by the buttons or by pinching (trackpad on the Mac).
+    /// Seconds per row: the zoom, set by the buttons, by pinching (trackpad on the Mac) or by
+    /// scrolling sideways or with ⌘ or ⌃ held (a mouse wheel), as Frigate's ⌃-scroll.
     @State private var secondsPerRow: Double = 60
     @State private var pinchBase: Double?
     @State private var dragStartTime: Double?
     @State private var fling = TimelineFling()
     /// Where a trackpad scroll has got to.
     @State private var scrollTime: Double?
+    /// The zoom when a sideways scroll (or one with ⌘ or ⌃ held) started zooming.
+    @State private var scrollZoomBase: Double?
     /// When an event was last tapped. A tap that moves a little also ends a drag, which must
     /// not then seek back to where the finger started.
     @State private var lastTap = Date.distantPast
@@ -1261,6 +1295,7 @@ struct PlaybackTimeline: View {
                     // Two fingers on a trackpad: the same as dragging, with the same follow-through.
                     .overlay {
                         TrackpadScroll(
+                            axis: .vertical,
                             onBegan: { fling.cancel(); dragStartTime = wallTime; scrollTime = wallTime },
                             onChanged: { p in
                                 let t = clamp((dragStartTime ?? wallTime) + Double(p.y) * secondsPerPoint)
@@ -1278,6 +1313,15 @@ struct PlaybackTimeline: View {
                                 } else {
                                     onScrubEnd(released, snap)
                                 }
+                            },
+                            onZoom: { d in
+                                guard let d else { scrollZoomBase = nil; return }
+                                let base = scrollZoomBase ?? secondsPerRow
+                                if scrollZoomBase == nil { scrollZoomBase = base; fling.cancel() }
+                                // The pinch's steps, so rows line up with the segments and buckets.
+                                let wanted = base * exp(-Double(d) * 0.01)
+                                let step = Self.pinchSteps.min { abs(log($0 / wanted)) < abs(log($1 / wanted)) }!
+                                if step != secondsPerRow { secondsPerRow = step }
                             })
                     }
                     .simultaneousGesture(SpatialTapGesture().onEnded { tap in
@@ -1655,6 +1699,7 @@ extension PlaybackView {
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(.black.opacity(0.55), in: Capsule())
+                    .onPicture()
                 ForEach(currentReview?.labels ?? [], id: \.self) { LabelIcon(label: $0, size: 26) }
                 qualityMenu.simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
                 Button { showDatePicker = true; keepOverlay() } label: {
@@ -1667,6 +1712,7 @@ extension PlaybackView {
             // Mac full screen: below the window buttons, which sit in the top-left corner.
             .padding(.top, fullscreen && ProcessInfo.processInfo.isMacCatalystApp ? 26 : 0)
             .background(Color.black.opacity(0.55).ignoresSafeArea(edges: [.top, .horizontal]))
+            .onPicture()
             .pointerOver($pointerOnControls)
 
             // Middle: play controls centered, side buttons on the right.
@@ -1689,6 +1735,7 @@ extension PlaybackView {
                             .simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
                         speedMenu
                             .simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
+                        PlaybackSoundButton(player: player, onUse: keepOverlay)
                     }
                     .pointerOver($pointerOnControls)
                     .padding(.trailing, 12)
@@ -1701,6 +1748,7 @@ extension PlaybackView {
                 .padding(.top, 8)
                 // One dark block with the timeline, so the names read on any picture.
                 .background(Color.black.opacity(0.6).ignoresSafeArea(edges: .horizontal))
+                .onPicture()
                 .pointerOver($pointerOnControls)
 
             // Bottom: horizontal timeline.
@@ -1748,6 +1796,7 @@ extension PlaybackView {
             .padding(.horizontal, 8)
             .padding(.bottom, 34)
             .background(Color.black.opacity(0.6).ignoresSafeArea(edges: [.bottom, .horizontal]))
+            .onPicture()
             .pointerOver($pointerOnControls)
         }
     }
@@ -1828,6 +1877,7 @@ struct VideoSpinner: View {
             .tint(.white)
             .frame(width: large ? 64 : 36, height: large ? 64 : 36)
             .background(.black.opacity(0.55), in: Circle())
+            .onPicture()
     }
 }
 

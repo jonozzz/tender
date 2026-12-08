@@ -203,7 +203,8 @@ private fun ObjectDetail(serverId: String, event: FrigateEvent) {
         "",
         actions = {
             if (event.hasSnapshot == true) {
-                IconButton(onClick = { shareSnapshot() }, enabled = client != null) {
+                // A TV has nothing to share to.
+                if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) IconButton(onClick = { shareSnapshot() }, enabled = client != null) {
                     if (sharing) SmallSpinner() else Icon(Icons.Outlined.Share, stringResource(R.string.explore_share_snapshot))
                 }
             }

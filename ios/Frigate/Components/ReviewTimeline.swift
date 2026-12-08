@@ -174,6 +174,7 @@ struct ReviewTile: View {
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(item.inProgress ? Theme.recording : .black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4))
+                        .onPicture()
                 }
                 }
                 .foregroundStyle(.white)

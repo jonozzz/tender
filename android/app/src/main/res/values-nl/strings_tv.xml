@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_servers_online">%1$d van %2$d online</string>
+    <string name="tv_recent_alerts">Recente meldingen</string>
+    <string name="tv_details">Details</string>
+    <string name="tv_alert">Melding</string>
+    <string name="tv_detection">Detectie</string>
+    <string name="tv_review_hint">OK speelt af · houd OK ingedrukt voor meer</string>
+    <string name="tv_filter">Filter</string>
+    <string name="tv_day">Dag</string>
+    <string name="tv_playback_hint">◀ ▶ 10 s · ingedrukt houden gaat sneller</string>
+    <string name="tv_motion_hint">◀ ▶ 1 min · OK speelt af · ▲ camera\'s</string>
+    <string name="tv_explore_hint">OK opent · houd OK ingedrukt voor meer</string>
+    <string name="tv_show_all">Alles tonen</string>
+    <string name="tv_about">Over</string>
+</resources>

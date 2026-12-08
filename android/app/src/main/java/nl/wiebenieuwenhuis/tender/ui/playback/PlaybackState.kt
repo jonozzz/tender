@@ -95,6 +95,10 @@ class PlaybackState(
     /** Menus in the overlay that are open; the overlay must not hide underneath them. */
     var menusOpen by mutableIntStateOf(0)
     var showEventsPanel by mutableStateOf(false)
+    /** TV: the remote is to move into the controls (counts up for each time). */
+    var focusControls by mutableIntStateOf(0)
+    /** TV: the control the focus goes to when the controls come up (play and pause). */
+    val controlsFocus = androidx.compose.ui.focus.FocusRequester()
     /** Tablet: the video fills the window. Phone: turned sideways by the full-screen button. */
     var fullscreen by mutableStateOf(false)
 
@@ -234,6 +238,15 @@ class PlaybackState(
             }
         }
         return best ?: t
+    }
+
+    /**
+     * Keyboard: moves the playhead `delta` seconds, into the next or previous hour too. Moved onto
+     * a moment without recordings it shows that, as the timeline does.
+     */
+    fun step(delta: Double) {
+        if (map.isEmpty || scrubTime != null) return
+        jump((wallTime + delta).coerceIn(dayStart, dayEnd - 1), player.wantsToPlay)
     }
 
     /** Play/pause. On a gap, play continues from the next recording. */

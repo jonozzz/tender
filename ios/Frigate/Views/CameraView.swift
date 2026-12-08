@@ -96,7 +96,7 @@ struct CameraView: View {
     var body: some View {
         Group {
             if isLandscape, let conn, let client = conn.client, let camera {
-                landscapeBody(conn: conn, client: client, camera: camera)
+                landscapeBody(conn: conn, client: client, camera: camera).onPicture()
             } else {
                 portraitBody
             }
@@ -196,6 +196,7 @@ struct CameraView: View {
             if UserDefaults.standard.bool(forKey: LivePlayerState.soundKey) && player.muted { player.setMuted(false) }
             if player.stream.isEmpty {
                 let streams = self.streams
+                player.preferred = LivePlayerState.savedMode(server: route.serverID, camera: route.camera)
                 if streams.isEmpty && conn?.go2rtcStreams != nil {
                     // No restream to play: go straight to snapshots instead of waiting for
                     // MSE and WebRTC to time out.
@@ -290,6 +291,7 @@ struct CameraView: View {
                 }
                 .fullScreenCover(isPresented: $fullscreen) {
                     FullscreenLiveView(client: client, camera: camera, stream: player.stream, muted: player.muted)
+                        .onPicture()
                 }
                 // Sound changed in full screen: follow it here too.
                 .onChange(of: fullscreen) { _, open in
@@ -337,10 +339,14 @@ struct CameraView: View {
 
     private var moreMenu: some View {
             Menu {
-                // The stream is picked on the video itself (streamChip).
+                // The stream is picked on the video itself (streamChip). The playback type is
+                // remembered per camera, also for its tile in Live.
                 // Plain buttons: a Picker in a Menu becomes a "Playback ›" submenu on the Mac.
                 ForEach([(LivePlayerState.Mode.auto, L("Automatic")), (.mse, "MSE"), (.webrtc, "WebRTC"), (.mjpeg, "MJPEG")], id: \.0) { mode, title in
-                    Button { player.preferred = mode } label: {
+                    Button {
+                        player.preferred = mode
+                        LivePlayerState.saveMode(mode, server: route.serverID, camera: route.camera)
+                    } label: {
                         if player.preferred == mode { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
                 }
@@ -424,6 +430,7 @@ struct CameraView: View {
                     Image(systemName: "pip.enter").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 32, height: VideoChip.height + 6)
                         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .onPicture()
                         .padding(8)
                         .contentShape(Rectangle())
                 }
@@ -484,6 +491,7 @@ struct CameraView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    .onPicture()
                     .padding()
                 } else if connectingShown {
                     // Small, so the refreshing picture underneath stays in view: at the bottom on
@@ -496,6 +504,7 @@ struct CameraView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8).frame(height: VideoChip.height)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                    .onPicture()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isWide ? .top : .bottom)
                     .padding(isWide ? 10 : 0)
                     .padding(.bottom, isWide ? 0 : 10)
@@ -525,6 +534,7 @@ struct CameraView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .background(.black.opacity(0.6), in: Capsule())
+                .onPicture()
             }
             .accessibilityLabel("Stream")
         }
@@ -558,6 +568,7 @@ struct CameraView: View {
         // Same look as the time label in playback.
         .padding(.horizontal, 8).frame(height: VideoChip.height)
         .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        .onPicture()
     }
 
     // MARK: Landscape
@@ -607,6 +618,7 @@ struct CameraView: View {
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 8)
                     .background(Color.black.opacity(0.55).ignoresSafeArea(edges: [.top, .horizontal]))
+                    .onPicture()
 
                     HStack {
                         Spacer()
@@ -660,6 +672,7 @@ struct CameraView: View {
                                 .foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(.black.opacity(0.55), in: Capsule())
+                                .onPicture()
                                 .overlay(Capsule().stroke(Theme.accent, lineWidth: 1))
                         }
                     }
@@ -748,29 +761,14 @@ struct CameraView: View {
     }
 
     /// Keyboard (Mac, iPad): Esc leaves full screen, or else goes back to where the camera was
-    /// opened from; the left and right arrows (see `CameraKeys`) open the previous and next camera.
+    /// opened from; the left and right arrows open the previous and next camera (`ScreenKeys`).
     private var keyCommands: some View {
-        ZStack {
-            Button("") { if filling { setFilling(false) } else { dismiss() } }
-                .keyboardShortcut(.cancelAction)
-        }
-        .disabled(!inFront)
-        .opacity(0)
-        .accessibilityHidden(true)
-        // The arrows are menu commands (AppDelegate), which win from the system's own use of
-        // them on the Mac; they reach this screen only while it is in front.
-        .onChange(of: inFront, initial: true) { _, front in
-            if front {
-                CameraKeys.owner = route
-                CameraKeys.step = { [self] step in switchCamera(by: step) }
-            } else if CameraKeys.owner == route {
-                CameraKeys.step = nil
-                CameraKeys.owner = nil
+        Color.clear
+            .accessibilityHidden(true)
+            .screenKeys(active: inFront) {
+                ScreenKeys.Actions(back: { if filling { setFilling(false) } else { dismiss() } },
+                                   stepCamera: { switchCamera(by: $0) })
             }
-        }
-        .onDisappear {
-            if CameraKeys.owner == route { CameraKeys.step = nil; CameraKeys.owner = nil }
-        }
     }
 
     /// Nothing covers this screen: not Debug, an event opened from today's list or a sheet,
@@ -1071,6 +1069,7 @@ struct CameraView: View {
                                                 .foregroundStyle(.white)
                                                 .padding(.horizontal, 5).padding(.vertical, 2)
                                                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                                                .onPicture()
                                                 .padding(6)
                                         }
                                     }

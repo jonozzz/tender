@@ -56,20 +56,28 @@ object ServerAddress {
     /**
      * The first of `candidates` that answers like Frigate: with its version, or asking for a
      * login. All are tried at once; a better guess still wins over a faster one, but once one
-     * has answered the others get only `graceMs` more.
+     * has answered the others get only `graceMs` more. An http:// address on a port that serves
+     * https becomes https://.
      */
     suspend fun firstReachable(candidates: List<HttpUrl>, timeoutMs: Long = 4000, graceMs: Long = 1000, http: OkHttpClient = Http.client): Reach {
         if (candidates.isEmpty()) return Reach(null)
         // A full address is kept whatever it answers, so the login says what is wrong, unless
-        // nothing replied at all.
+        // nothing replied at all or nothing is there.
         if (candidates.size == 1) {
             val only = candidates.first()
-            val answer = withTimeoutOrNull(timeoutMs) { answers(only, timeoutMs, http) } ?: Answer.NO_REPLY
-            return if (answer == Answer.NO_REPLY) Reach(null, noReply = true) else Reach(only)
+            val tried = withTimeoutOrNull(timeoutMs) { answers(only, timeoutMs, http) } ?: Tried(Answer.NO_REPLY, only)
+            return when (tried.answer) {
+                Answer.NO_REPLY -> Reach(null, noReply = true)
+                Answer.UNTRUSTED -> Reach(null, untrusted = tried.untrusted())
+                Answer.NOTHING -> Reach(null)
+                else -> Reach(tried.url)
+            }
         }
         return coroutineScope {
             val results = arrayOfNulls<Boolean>(candidates.size)
+            val urls = candidates.toTypedArray()
             val noReply = BooleanArray(candidates.size)
+            val untrusted = arrayOfNulls<Pair<HttpUrl, ServerTrust.Certificate>>(candidates.size)
             val done = CompletableDeferred<HttpUrl?>()
             var graceStarted = false
             val lock = Any()
@@ -77,23 +85,27 @@ object ServerAddress {
                 synchronized(lock) {
                     for ((j, r) in results.withIndex()) {
                         if (r == null) return
-                        if (r) { done.complete(candidates[j]); return }
+                        if (r) { done.complete(urls[j]); return }
                     }
                     done.complete(null)
                 }
             }
             val jobs = candidates.mapIndexed { i, url ->
                 launch {
-                    val answer = withTimeoutOrNull(timeoutMs) { answers(url, timeoutMs, http) } ?: Answer.NO_REPLY
-                    val ok = answer == Answer.FRIGATE
-                    synchronized(lock) { results[i] = ok; noReply[i] = answer == Answer.NO_REPLY }
+                    val tried = withTimeoutOrNull(timeoutMs) { answers(url, timeoutMs, http) } ?: Tried(Answer.NO_REPLY, url)
+                    val ok = tried.answer == Answer.FRIGATE
+                    synchronized(lock) {
+                        urls[i] = tried.url; results[i] = ok
+                        noReply[i] = tried.answer == Answer.NO_REPLY
+                        untrusted[i] = tried.untrusted()
+                    }
                     check()
                     if (ok) synchronized(lock) {
                         if (!graceStarted) {
                             graceStarted = true
                             launch {
                                 delay(graceMs)
-                                synchronized(lock) { done.complete(results.indexOfFirst { it == true }.takeIf { it >= 0 }?.let { candidates[it] }) }
+                                synchronized(lock) { done.complete(results.indexOfFirst { it == true }.takeIf { it >= 0 }?.let { urls[it] }) }
                             }
                         }
                     }
@@ -102,7 +114,9 @@ object ServerAddress {
             val r = done.await()
             jobs.forEach { it.cancel() }
             coroutineContext.cancelChildren()
-            Reach(r, noReply = r == null && noReply.all { it })
+            synchronized(lock) {
+                Reach(r, noReply = r == null && noReply.all { it }, untrusted = if (r == null) untrusted.firstOrNull { it != null } else null)
+            }
         }
     }
 
@@ -111,11 +125,26 @@ object ServerAddress {
      * replied at all (each timed out), which is a slow or missing network as often as a wrong
      * address. A wrong host or a closed port fails at once instead.
      */
-    data class Reach(val url: HttpUrl?, val noReply: Boolean = false)
+    data class Reach(
+        val url: HttpUrl?,
+        val noReply: Boolean = false,
+        /**
+         * An address that answered with a certificate the system does not trust (Frigate's own on
+         * port 8971), and that certificate: the connect screen offers to trust it.
+         */
+        val untrusted: Pair<HttpUrl, ServerTrust.Certificate>? = null,
+    )
 
-    private enum class Answer { FRIGATE, OTHER, NO_REPLY }
+    /** NOTHING: no server at all (refused, or an unknown name), which a login cannot explain better. */
+    private enum class Answer { FRIGATE, OTHER, NO_REPLY, UNTRUSTED, NOTHING }
 
-    private suspend fun answers(base: HttpUrl, timeoutMs: Long, http: OkHttpClient): Answer = try {
+    /** An answer, and the address that gave it (https:// where http:// met an https port). */
+    private data class Tried(val answer: Answer, val url: HttpUrl) {
+        fun untrusted(): Pair<HttpUrl, ServerTrust.Certificate>? =
+            if (answer == Answer.UNTRUSTED) ServerTrust.refusedCertificate(url.host)?.let { url to it } else null
+    }
+
+    private suspend fun answers(base: HttpUrl, timeoutMs: Long, http: OkHttpClient): Tried = try {
         val url = base.newBuilder().addPathSegment("api").addPathSegment("version").build()
         // The whole time for connecting too: Http.withTimeout caps the connect timeout at 8 s, and a
         // connect timeout is just the no-reply case the longer retry is for.
@@ -124,22 +153,33 @@ object ServerAddress {
             .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
             .build()
-        client.newCall(Request.Builder().url(url).build()).await().use { res ->
-            when {
+        val httpsPort = client.newCall(Request.Builder().url(url).build()).await().use { res ->
+            val peek = if (res.code == 400 || res.code == 403) res.peekBody(4096).bytes() else ByteArray(0)
+            val answer = when {
                 res.code == 401 -> Answer.FRIGATE
+                // http:// to Frigate's https port: tried again over https below.
+                base.scheme == "http" && FrigateClient.isHttpsPort(res.code, peek) -> null
                 // A proxy asking for a client certificate: the address is right, the error comes later.
-                (res.code == 400 || res.code == 403) && ClientCertificate.isRefusal(res, res.peekBody(4096).bytes()) -> Answer.FRIGATE
+                (res.code == 400 || res.code == 403) && ClientCertificate.isRefusal(res, peek) -> Answer.FRIGATE
                 res.code != 200 -> Answer.OTHER
                 res.body.string().trim().firstOrNull()?.isDigit() == true -> Answer.FRIGATE
                 else -> Answer.OTHER
             }
+            answer
         }
+        if (httpsPort == null) answers(base.newBuilder().scheme("https").build(), timeoutMs, http) else Tried(httpsPort, base)
     } catch (e: java.io.InterruptedIOException) {
-        Answer.NO_REPLY   // a timeout (SocketTimeoutException is one)
+        Tried(Answer.NO_REPLY, base)   // a timeout (SocketTimeoutException is one)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
+    } catch (e: java.net.ConnectException) {
+        Tried(Answer.NOTHING, base)
+    } catch (e: java.net.UnknownHostException) {
+        Tried(Answer.NOTHING, base)
+    } catch (e: java.net.NoRouteToHostException) {
+        Tried(Answer.NOTHING, base)
     } catch (e: Exception) {
-        Answer.OTHER
+        Tried(if (ServerTrust.isUntrusted(e, base)) Answer.UNTRUSTED else Answer.OTHER, base)
     }
 
     /** True when the address names the full URL, so there is nothing to guess. */

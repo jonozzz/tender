@@ -6,6 +6,7 @@ import SwiftUI
 /// tap on a camera opens its recording at that moment.
 struct MotionReviewView: View {
     let connections: [ServerConnection]
+    /// Only these cameras, as `ServerConnection.cameraKey`s (empty: all).
     let cameraFilter: Set<String>
     /// The period to review: the last 24 hours, or a day.
     let start: Double
@@ -34,7 +35,7 @@ struct MotionReviewView: View {
 
     private var cams: [Cam] {
         connections.flatMap { conn in
-            conn.cameras.filter { cameraFilter.isEmpty || cameraFilter.contains($0.name) }.map { Cam(conn: conn, camera: $0, id: "\(conn.server.id)/\($0.name)") }
+            conn.cameras(in: cameraFilter).map { Cam(conn: conn, camera: $0, id: "\(conn.server.id)/\($0.name)") }
         }
     }
 
@@ -98,6 +99,7 @@ struct MotionReviewView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                    .onPicture()
                     .padding(8)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -147,6 +149,7 @@ struct MotionReviewView: View {
                     .foregroundStyle(.white)
                     .frame(width: size, height: size)
                     .background(.black.opacity(0.6), in: Circle())
+                    .onPicture()
             }
             .accessibilityLabel("Playback speed")
         }
@@ -217,7 +220,7 @@ struct MotionReviewView: View {
             // Motion per server, every camera at once.
             for conn in connections {
                 guard let client = conn.client else { continue }
-                let names = conn.cameras.filter { cameraFilter.isEmpty || cameraFilter.contains($0.name) }.map(\.name)
+                let names = conn.cameras(in: cameraFilter).map(\.name)
                 let serverID = conn.server.id
                 let from = Date(timeIntervalSince1970: rangeStart), to = Date(timeIntervalSince1970: now)
                 group.addTask {

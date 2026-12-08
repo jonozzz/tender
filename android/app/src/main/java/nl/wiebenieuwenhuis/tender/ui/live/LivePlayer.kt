@@ -46,7 +46,21 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /** How a live stream is played: go2rtc's MSE, WebRTC or Frigate's MJPEG snapshots, or the best that works. */
-enum class LiveMode(val raw: String) { Auto("auto"), Mse("mse"), WebRtc("webrtc"), Mjpeg("mjpeg") }
+enum class LiveMode(val raw: String) {
+    Auto("auto"), Mse("mse"), WebRtc("webrtc"), Mjpeg("mjpeg");
+
+    companion object {
+        private fun key(serverId: String, camera: String) = "liveMode.$serverId.$camera"
+
+        /** The type picked in a camera's menu, remembered per camera, also for its tile in Live. */
+        fun saved(serverId: String, camera: String): LiveMode =
+            Prefs.string(key(serverId, camera))?.let { raw -> entries.firstOrNull { it.raw == raw } } ?: Auto
+
+        /** "Automatic" is not stored. */
+        fun save(mode: LiveMode, serverId: String, camera: String) =
+            Prefs.setString(key(serverId, camera), mode.raw.takeIf { mode != Auto })
+    }
+}
 
 /** What go2rtc sends over MSE: its codec string and the video's size. */
 data class MseInfo(val codecs: String, val width: Int, val height: Int)
@@ -105,6 +119,21 @@ class LivePlayerState(stream: String = "", preferred: LiveMode = LiveMode.Auto, 
 }
 
 /**
+ * Streams whose MSE does not play on this device (a codec or profile it does not decode), as
+ * Frigate's live dashboard remembers per camera: they play over WebRTC from then on, overview
+ * tiles included, without trying MSE again on every screen. Kept while the app runs, and
+ * forgotten when it comes back to the front (MainActivity), when Frigate's dashboard tries MSE
+ * again too. As the iOS app's `MSEFallback`.
+ */
+object MseFallback {
+    private val streams = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private fun key(client: FrigateClient, stream: String) = "${client.baseUrl}|$stream"
+    fun failed(client: FrigateClient, stream: String) = key(client, stream) in streams
+    fun record(client: FrigateClient, stream: String) { streams += key(client, stream) }
+    fun reset() = streams.clear()
+}
+
+/**
  * Live video of a camera, as in the iOS app: the native player (go2rtc's MSE stream played by
  * ExoPlayer) first, and the web player (WebRTC, then MJPEG snapshots) when that fails or a mode
  * needs it: talking (WebRTC), or WebRTC or MJPEG picked by hand.
@@ -114,12 +143,13 @@ fun LivePlayerView(client: FrigateClient, camera: String, state: LivePlayerState
     val stream = state.stream.ifEmpty { camera }
     // A new stream, a retry or coming back on screen gets another native attempt.
     LaunchedEffect(stream, state.reloadToken, state.suspended) { if (!state.suspended) state.nativeFailed = false }
-    val native = !state.suspended && !state.talking && !state.nativeFailed &&
+    val native = !state.suspended && !state.talking && !state.nativeFailed && !MseFallback.failed(client, stream) &&
         (state.preferred == LiveMode.Auto || state.preferred == LiveMode.Mse)
     if (native) {
         key(stream, state.reloadToken) {
-            NativeLivePlayer(client, stream, state, fill, modifier, state.bridgeStream) { reason ->
-                if (nl.wiebenieuwenhuis.tender.BuildConfig.DEBUG) android.util.Log.d("TenderLive", "$camera $stream: native failed: $reason")
+            NativeLivePlayer(client, stream, state, fill, modifier, state.bridgeStream) { reason, codec ->
+                if (nl.wiebenieuwenhuis.tender.BuildConfig.DEBUG) android.util.Log.d("TenderLive", "$camera $stream: native failed: $reason (codec $codec)")
+                if (codec) MseFallback.record(client, stream)
                 state.nativeFailed = true
             }
         }
@@ -206,7 +236,10 @@ private class PlayerBridge(val client: FrigateClient, val camera: String, val st
             LiveMode.WebRtc -> listOf("webrtc", "mjpeg")
             LiveMode.Mjpeg -> listOf("mjpeg")
         }
-        if (fill) modes = listOf("mse")
+        // MSE does not play this stream here: WebRTC instead, as Frigate's player switches.
+        if (MseFallback.failed(client, stream)) modes = modes.map { if (it == "mse") "webrtc" else it }.distinct()
+        // A tile plays one way only: the picture underneath stays when it fails.
+        if (fill) modes = listOf(modes.first())
         // MSE already failed in the native player.
         if (state.nativeFailed && modes.size > 1) modes = modes - "mse"
         // Talking needs WebRTC (the only transport that sends audio back).

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push notifications through the Tender relay -->
+    <string name="push_notifications">Push-értesítések</string>
+    <string name="push_subtitle">A Frigate értesítései ezen az eszközön</string>
+    <string name="push_intro">A Frigate az értesítéseit a továbbítón keresztül küldi a Google-nek, ehhez az eszközhöz titkosítva.</string>
+    <string name="push_unavailable">Az alkalmazás ezen verziójában nem érhetők el push-értesítések.</string>
+    <string name="push_servers">Szerverek</string>
+    <string name="push_server_offline">A szerver offline.</string>
+    <string name="push_denied">A rendszerbeállításokban ki vannak kapcsolva a Tender értesítései.</string>
+    <string name="push_no_token">A Google nem adott push-címet ennek az eszköznek. A push-értesítésekhez Google Play-szolgáltatások szükségesek.</string>
+    <string name="push_frigate_off">Előbb kapcsold be az értesítéseket a Frigate beállításaiban.</string>
+    <string name="push_no_email">A Frigate csak akkor küld értesítéseket, ha az értesítési beállításaiban meg van adva e-mail-cím.</string>
+    <string name="push_relay_error">A továbbító válasza: %1$d%2$s.</string>
+    <string name="push_restart_note">A Frigate újraindítás után küld értesítéseket erre az eszközre.</string>
+    <string name="push_send_test">Tesztértesítés küldése</string>
+    <string name="push_notification_email">Értesítési e-mail-cím</string>
+    <string name="push_email_required">A Frigate csak megadott e-mail-cím mellett küld értesítéseket, de levelet sosem küld rá, így ezt meghagyhatod. A Tender csak a Frigate beállításaiba menti.</string>
+    <string name="push_also_turn_on">A Tender a Frigate-ben is bekapcsolja az értesítéseket, az összes kamerához.</string>
+    <string name="push_turn_on_question">Bekapcsolod az értesítéseket a Frigate-ben?</string>
+    <string name="push_turn_on_message">A Frigate-ben ki vannak kapcsolva az értesítések. A Tender minden kamerához bekapcsolja őket; kameránként a szerver beállításaiban kapcsolhatod ki.</string>
+    <string name="push_turn_on">Bekapcsolás</string>
+    <string name="push_invalid_email">Adj meg érvényes e-mail-címet.</string>
+    <string name="push_fallback">Új értesítés a Frigate-től</string>
+    <string name="push_channel">A Frigate értesítései</string>
+    <string name="push_pause_30_minutes">Szüneteltetés 30 percre</string>
+    <string name="push_pause_1_hour">Szüneteltetés 1 órára</string>
+    <string name="push_paused_until">Értesítések szüneteltetve eddig: %1$s</string>
+    <string name="push_pause_failed">Nem sikerült szüneteltetni az értesítéseket: %1$s</string>
+    <string name="push_reviewed_failed">Nem sikerült áttekintettnek jelölni: %1$s</string>
+    <string name="push_pause_no_server">A szerver már nincs a Tenderben.</string>
+    <string name="push_pause_no_answer">A Frigate nem erősítette meg a szüneteltetést.</string>
+</resources>

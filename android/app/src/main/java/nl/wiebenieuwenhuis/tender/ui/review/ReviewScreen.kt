@@ -195,7 +195,7 @@ fun ReviewScreen() {
             if (vm.kind == ReviewKind.Motion) {
                 // Motion fills the screen below the header: previews and a timeline.
                 MotionReviewPane(Modifier.weight(1f).fillMaxWidth(), cameraFilter = vm.cameraFilter.toSet(),
-                    start = vm.range.bounds.first, end = vm.range.bounds.second)
+                    start = vm.range.bounds.first, end = vm.range.bounds.second, periodKey = vm.range)
             } else {
                 RefreshBox(
                     isRefreshing = refreshing,

@@ -607,10 +607,13 @@ private fun VideoArea(state: PlaybackState, exporter: ClipExporter, actions: Pla
         VideoStatus(state, large)
         if (!state.map.isEmpty) {
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TimeLabel(state, Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp), 12)
-                    // Every object in the event, as icons.
-                    for (l in state.currentReview?.labels ?: emptyList()) LabelIcon(l, size = 24.dp)
+                // The time and the object icons fade with the controls; the low-quality note below stays.
+                FadingControls(state.overlayVisible) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TimeLabel(state, Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp), 12)
+                        // Every object in the event, as icons.
+                        for (l in state.currentReview?.labels ?: emptyList()) LabelIcon(l, size = 24.dp)
+                    }
                 }
                 LowQualityNote(state)
             }
@@ -675,7 +678,7 @@ private fun TimeLabel(state: PlaybackState, modifier: Modifier, fontSize: Int) {
             Icon(Icons.Filled.Pause, null, Modifier.size(12.dp), tint = Color.White)
             Spacer(Modifier.width(4.dp))
         }
-        Text("${Format.dayTitle(t.toDate())} Â· ${Format.time(t, seconds = true)}", color = Color.White, fontSize = fontSize.sp,
+        Text("${Format.dayTitle(t.toDate())} · ${Format.time(t, seconds = true)}", color = Color.White, fontSize = fontSize.sp,
             fontWeight = FontWeight.SemiBold, style = MonoDigits, maxLines = 1, softWrap = false)
     }
 }

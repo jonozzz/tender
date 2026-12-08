@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +102,7 @@ private class MotionCam(val conn: ServerConnection, val camera: CameraConfig) {
  *
  * `cameraFilter`: only these cameras, as [ServerConnection.cameraKey]s (empty: all). `start`/`end`: the period, epoch seconds;
  * the last 24 hours by default.
+ * `periodKey` names the period as the user chose it (`start` and `end` may move with the clock); the shared moment is kept until it changes.
  */
 @Composable
 fun MotionReviewPane(
@@ -108,6 +110,7 @@ fun MotionReviewPane(
     cameraFilter: Set<String> = emptySet(),
     start: Double? = null,
     end: Double? = null,
+    periodKey: Any? = null,
 ) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -121,7 +124,9 @@ fun MotionReviewPane(
     val periodStart = start ?: (nowSeconds() - 86400)
 
     /** The shared moment every preview shows. */
-    var wallTime by remember { mutableDoubleStateOf(nowSeconds() - 30) }
+    // Saved, so coming back from a camera's recording keeps the moment (and the period it belongs to).
+    var wallTime by rememberSaveable { mutableStateOf(nowSeconds() - 30) }
+    var shownPeriod by rememberSaveable { mutableStateOf<String?>(null) }
     var rangeStart by remember { mutableDoubleStateOf(nowSeconds() - 86400) }
     var rangeEnd by remember { mutableDoubleStateOf(nowSeconds()) }
     val previews = remember { mutableStateMapOf<String, PreviewScrubber>() }
@@ -131,7 +136,7 @@ fun MotionReviewPane(
     var combined by remember { mutableStateOf<List<MotionActivity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(false) }
-    var rate by remember { mutableDoubleStateOf(8.0) }
+    var rate by rememberSaveable { mutableStateOf(8.0) }
 
     val gridState = rememberLazyGridState()
     // Each preview is a video decoder, and a phone has only so many: only the cameras on screen run one.
@@ -166,7 +171,9 @@ fun MotionReviewPane(
         loading = true
         val now = min(end ?: nowSeconds(), nowSeconds())
         // A new period starts at its end (most recent).
-        if (rangeStart != periodStart || wallTime > now || wallTime < periodStart) wallTime = now - 30
+        val period = periodKey.toString()
+        if (shownPeriod != period || wallTime > now || wallTime < periodStart) wallTime = now - 30
+        shownPeriod = period
         rangeEnd = now
         rangeStart = periodStart
         for (cam in cams) if (previews[cam.id] == null) previews[cam.id] = PreviewScrubber(scope)

@@ -9,6 +9,7 @@ struct FrigateApp: App {
 
     init() {
         TextViewSafety.install()
+        AppAudio.start()
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
         tab.backgroundColor = UIColor {

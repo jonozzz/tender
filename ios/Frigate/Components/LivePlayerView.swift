@@ -76,6 +76,7 @@ final class LivePlayerState {
     }
 
     func setMuted(_ value: Bool) {
+        if value != muted { if value { AppAudio.soundOff() } else { AppAudio.sound() } }
         muted = value
         webView?.evaluateJavaScript("setMuted(\(value ? "true" : "false"))")
     }
@@ -300,9 +301,7 @@ struct WebLivePlayerView: UIViewRepresentable {
         }
 
         static func endTalkAudio() {
-            let session = AVAudioSession.sharedInstance()
-            guard session.category == .playAndRecord else { return }
-            try? session.setCategory(.playback, mode: .default)
+            AppAudio.endTalk()
         }
 
         /// A proxy in front of the server that asks for a client certificate (the player's sockets).

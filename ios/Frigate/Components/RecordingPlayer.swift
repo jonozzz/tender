@@ -24,6 +24,8 @@ final class RecordingPlayer {
         didSet {
             player.isMuted = muted
             UserDefaults.standard.set(!muted, forKey: Self.soundKey)
+            // Other apps' audio pauses only while a recording plays with sound.
+            if muted { AppAudio.soundOff() } else if isPlaying { AppAudio.sound() }
         }
     }
     static let soundKey = "playbackSound"
@@ -56,6 +58,7 @@ final class RecordingPlayer {
                 self?.isPlaying = status == .playing
                 self?.isBuffering = status == .waitingToPlayAtSpecifiedRate
                 if status == .playing {
+                    if self?.muted == false { AppAudio.sound() }
                     self?.reloads = 0
                     self?.player.currentItem?.preferredForwardBufferDuration = 0
                 }

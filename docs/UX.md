@@ -122,6 +122,9 @@ screen breaks one, it is a bug.
 - Recordings play without sound until the sound button next to the speed turns it on, as in
   Frigate's player. The choice holds for every recording after it (playback, events, exports);
   live view keeps its own.
+- Music or a podcast from another app keeps playing while the app shows video without sound
+  (tiles, recent alerts, muted cameras and recordings). Only turning a camera's or recording's
+  sound on pauses it; turning the sound off or leaving the camera lets it carry on.
 - Video and everything drawn on it (chips, buttons, overlays, full-screen players) stays dark in
   the light look too: `.onPicture()` on iOS. Every other colour comes from the theme, with a light
   and a dark value; the app starts dark.

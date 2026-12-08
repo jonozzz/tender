@@ -41,6 +41,7 @@ struct NativeLivePlayer: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: SampleView, coordinator: Coordinator) {
+        coordinator.endSound()
         coordinator.stop()
         coordinator.endObserving()
         coordinator.tearDownPiP()
@@ -240,10 +241,11 @@ struct NativeLivePlayer: UIViewRepresentable {
         /// The mute state last applied, so a SwiftUI update that leaves it alone does nothing.
         private var appliedMuted: Bool?
 
-        /// Follows the mute button; the audio session is set to playback on the first unmute.
+        /// Follows the mute button: sound on pauses other apps' audio, sound off lets it carry on.
         /// Called on every SwiftUI update, so it only acts when the state changes.
         func setMuted(_ muted: Bool) {
             guard muted != appliedMuted else { return }
+            let wasOn = appliedMuted == false
             appliedMuted = muted
             audioRenderer?.isMuted = muted
             if muted {
@@ -251,11 +253,15 @@ struct NativeLivePlayer: UIViewRepresentable {
                 // decoded or played at all. The clock starts again with the first sample after unmuting.
                 if let sync = synchronizer, sync.rate != 0 { sync.setRate(0, time: sync.currentTime()) }
                 audioRenderer?.flush()
+                if wasOn { AppAudio.soundOff() }
             } else {
-                let session = AVAudioSession.sharedInstance()
-                if session.category != .playAndRecord { try? session.setCategory(.playback, mode: .default) }
-                try? session.setActive(true)
+                AppAudio.sound()
             }
+        }
+
+        /// The camera closes with its sound on: other apps' audio may carry on.
+        func endSound() {
+            if appliedMuted == false { AppAudio.soundOff() }
         }
 
         private func enqueueAudio(_ sample: CMSampleBuffer) {
@@ -778,9 +784,8 @@ final class LivePiP: NSObject, AVPictureInPictureControllerDelegate {
 
     init(layer: AVSampleBufferDisplayLayer, state: LivePlayerState) {
         self.state = state
-        // Picture in picture is only possible with a playback audio session in place.
-        let session = AVAudioSession.sharedInstance()
-        if session.category != .playAndRecord { try? session.setCategory(.playback, mode: .moviePlayback) }
+        // Picture in picture is only possible with a playback audio session in place; the app
+        // sets one at launch (AppAudio).
         let source = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: layer, playbackDelegate: PiPPlayback.shared)
         controller = AVPictureInPictureController(contentSource: source)
         super.init()
@@ -806,9 +811,7 @@ final class LivePiP: NSObject, AVPictureInPictureControllerDelegate {
             controller.stopPictureInPicture()
         } else {
             // The system needs an active playback session for the window to keep running.
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playAndRecord { try? session.setCategory(.playback, mode: .moviePlayback) }
-            do { try session.setActive(true) } catch { NSLog("Tender PiP audio session: \(error.localizedDescription)") }
+            AppAudio.activateForPiP()
             guard controller.isPictureInPicturePossible else {
                 // Usually while the stream is still connecting: once it plays, it is possible.
                 state?.pipError = L("Picture in picture is possible once the video plays.")

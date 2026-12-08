@@ -8,11 +8,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import nl.wiebenieuwenhuis.tender.R
+import nl.wiebenieuwenhuis.tender.app.AppModel
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VideocamOff
@@ -20,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -52,6 +65,9 @@ private const val STRIP_BUCKET = 30.0
  * The preview row of Frigate's recording view: the server's other cameras at the playhead's
  * moment, from their previews (as in Review's Motion tab), with a border on those that see motion
  * then. A tap plays that camera, at the same moment.
+ *
+ * Folded by default, under a "Other cameras" header: every camera in the row streams a preview,
+ * which adds up on a mobile connection. While it is folded nothing of it runs or loads.
  */
 @Composable
 internal fun PlaybackCameraStrip(
@@ -64,11 +80,29 @@ internal fun PlaybackCameraStrip(
 ) {
     val conn = state.conn ?: return
     if (conn.cameras.size < 2) return
-    CameraStrip(conn, state.camera, { state.wallTime }, state.dayStart, state.dayEnd, height, modifier, onVideo, margin) {
-        state.switchCamera(it)
-        onUse()
+    val open = AppModel.playbackCameraStrip
+    val color = if (onVideo) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val title = stringResource(R.string.playback_other_cameras)
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(STRIP_HEADER).clickable(onClickLabel = title) { AppModel.updatePlaybackCameraStrip(!open); onUse() }
+                .padding(horizontal = margin),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = color)
+        }
+        AnimatedVisibility(open) {
+            CameraStrip(conn, state.camera, { state.wallTime }, state.dayStart, state.dayEnd, height, Modifier, onVideo, margin) {
+                state.switchCamera(it)
+                onUse()
+            }
+        }
     }
 }
+
+/** The height of the header that folds the row. */
+internal val STRIP_HEADER = 32.dp
 
 @Composable
 private fun CameraStrip(
@@ -92,6 +126,16 @@ private fun CameraStrip(
     // Each moment once per second: previews have about one frame a second.
     val second by remember { derivedStateOf { wallTime().toLong() } }
     val names = conn.cameras.map { it.name }
+    val listState = rememberLazyListState()
+    // Each preview is a video decoder, and a phone has only so many: only the cameras on screen
+    // run one (a server with many cameras otherwise runs the decoders out, and the recording
+    // being played fails to start).
+    val visible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() } }
+    fun showVisible() {
+        val t = wallTime()
+        for ((n, p) in previews) if (n in visible) p.show(t) else p.release()
+    }
+    DisposableEffect(conn.id) { onDispose { previews.values.forEach { it.release() } } }
 
     LaunchedEffect(conn.id, names, dayStart) {
         for (n in names) if (previews[n] == null) previews[n] = PreviewScrubber(scope)
@@ -105,8 +149,10 @@ private fun CameraStrip(
             jobs.awaitAll()
         }
         loaded = true
-        previews.values.forEach { it.show(wallTime()) }
+        showVisible()
     }
+    // Cameras scrolled into view start showing.
+    LaunchedEffect(visible) { if (loaded) showVisible() }
     // While the timeline flies by, a few times a second: each is a seek in every camera's preview.
     // A newer second restarts this with less of the wait left, so the latest moment always shows.
     val lastShow = remember { longArrayOf(0L) }
@@ -114,11 +160,11 @@ private fun CameraStrip(
         val wait = 250 - (SystemClock.uptimeMillis() - lastShow[0])
         if (wait > 0) delay(wait)
         lastShow[0] = SystemClock.uptimeMillis()
-        previews.values.forEach { it.show(wallTime()) }
+        showVisible()
     }
 
     val shape = RoundedCornerShape(7.dp)
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier, state = listState, contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(conn.cameras.filter { it.name != current }, key = { it.name }) { cam ->
             val width = height * cam.aspectRatio.coerceIn(1f, 2.4f)
             val active = hasMotion(activity[cam.name], second.toDouble())

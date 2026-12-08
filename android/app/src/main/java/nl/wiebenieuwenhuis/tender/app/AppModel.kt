@@ -66,6 +66,8 @@ object AppModel {
     var largeTiles by mutableStateOf(Prefs.bool("liveLargeTiles", false)); private set
     /** Tiles show the camera's whole picture in its own shape; wide cameras take two columns and standing ones two rows, as in Frigate. */
     var tileWholePicture by mutableStateOf(Prefs.bool("tileWholePicture", false)); private set
+    /** The row of other cameras under a recording is open; off by default, as every camera in it streams previews. */
+    var playbackCameraStrip by mutableStateOf(Prefs.bool("playbackCameraStrip", false)); private set
     /** Object icons, the motion dot and switched-off icons on the tiles' picture. */
     var liveLabels by mutableStateOf(Prefs.bool("liveLabels", true)); private set
     /** The camera group Live shows (a name, or the "Now active" chip); null for all cameras. Kept across launches. */
@@ -77,6 +79,7 @@ object AppModel {
     fun updateShowRecentAlerts(v: Boolean) { showRecentAlerts = v; Prefs.setBool("showRecentAlerts", v) }
     fun updateLargeTiles(v: Boolean) { largeTiles = v; Prefs.setBool("liveLargeTiles", v) }
     fun updateTileWholePicture(v: Boolean) { tileWholePicture = v; Prefs.setBool("tileWholePicture", v) }
+    fun updatePlaybackCameraStrip(v: Boolean) { playbackCameraStrip = v; Prefs.setBool("playbackCameraStrip", v) }
     fun updateLiveLabels(v: Boolean) { liveLabels = v; Prefs.setBool("liveLabels", v) }
     fun updateLiveGroup(v: String?) { liveGroup = v; Prefs.setString("liveGroup", v) }
     fun updateTileStream(v: TileStream) { tileStream = v; Prefs.setString("tileStream", v.raw) }

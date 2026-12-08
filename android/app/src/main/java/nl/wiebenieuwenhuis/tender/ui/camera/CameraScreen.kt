@@ -4,6 +4,8 @@ import androidx.compose.ui.draw.clipToBounds
 import nl.wiebenieuwenhuis.tender.ui.explore.detectPinch
 import nl.wiebenieuwenhuis.tender.ui.explore.pinchStep
 import nl.wiebenieuwenhuis.tender.ui.explore.Panorama
+import nl.wiebenieuwenhuis.tender.ui.explore.SpringBack
+import nl.wiebenieuwenhuis.tender.ui.explore.doubleTapZoom
 import nl.wiebenieuwenhuis.tender.ui.explore.PanoramaPosition
 import nl.wiebenieuwenhuis.tender.ui.explore.clampOffset
 import nl.wiebenieuwenhuis.tender.ui.explore.fillScale
@@ -131,7 +133,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -229,7 +234,14 @@ fun CameraScreen(route: CameraRoute) {
     val cameraOn = conn.isCameraEnabled(camera)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycle by lifecycleOwner.lifecycle.currentStateAsState()
-    player.suspended = !lifecycle.isAtLeast(Lifecycle.State.STARTED) || !cameraOn
+    // The screen underneath keeps its STARTED lifecycle until the transition to the next one has
+    // finished; stop the stream when that navigation begins, not when it ends.
+    // Going back is not that: the entry has left the back stack by then and the stream may linger.
+    val topEntry by nav.currentBackStackEntryAsState()
+    val stack by nav.currentBackStack.collectAsState()
+    val covered = lifecycleOwner is NavBackStackEntry && topEntry != null && topEntry != lifecycleOwner && stack.contains(lifecycleOwner)
+    player.stopOnRelease = covered
+    player.suspended = !lifecycle.isAtLeast(Lifecycle.State.STARTED) || covered || !cameraOn
 
     val wide = isWideLayout()
     val phoneLandscape = isPhoneLandscape()
@@ -549,7 +561,7 @@ fun CameraScreen(route: CameraRoute) {
                             Text(camera.displayName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(subtitle, color = Color(0xFF9AA3AF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        StatusChips(conn, camera, recordingNow, manualEventId != null, manualStarted)
+                        StatusChips(conn, camera, manualEventId != null, manualStarted)
                         if (streams.size > 1) StreamChip(streams.map { it.title to it.name }, player.stream, Modifier,
                             onOpen = { menuOpen = true; keepOverlay() }, onClose = { menuOpen = false; keepOverlay() }) { s ->
                             pickStream(s)
@@ -696,6 +708,8 @@ private fun VideoBox(
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val springScope = rememberCoroutineScope()
+    val spring = remember { SpringBack(springScope, maxScale = 6f) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var connectingShown by remember { mutableStateOf(false) }
     val cameraOn = conn.isCameraEnabled(camera)
@@ -713,8 +727,6 @@ private fun VideoBox(
         wasPanorama = panorama
         offset = clampOffset(offset, scale, box, aspect)
     }
-    val zoomed = scale > 1.01f
-    val canFill = fillScale(box, aspect) > 1.2f
     LaunchedEffect(player.playing) { connectingShown = false; if (!player.playing) { delay(600); connectingShown = !player.playing } }
     // Clipped: zoomed in, the video stays inside its frame instead of covering the controls and
     // the clips below it (where a pinch then went to the list instead of the video).
@@ -734,23 +746,18 @@ private fun VideoBox(
                 // Written once the fingers lift, as on iOS.
                 detectPinch({ scale > 1f }, onEnd = {
                     if (panorama) Panorama.setFills(conn.id, camera.name, scale >= fillScale(size, aspect) - 0.02f)
+                    spring.end(scale, offset, size, aspect) { s, o -> scale = s; offset = o }
                 }) { centroid, pan, zoom ->
-                    pinchStep(scale, offset, centroid, pan, zoom, size, 6f, aspect).let { (s, o) -> scale = s; offset = o }
+                    spring.pinch(scale, offset, centroid, pan, zoom, size, aspect).let { (s, o) -> scale = s; offset = o }
                 }
             }
-            // Double-tap only while it does something (a panorama: filled <-> the whole picture;
-            // zoomed in: back out; a letterboxed picture, full screen: fill the screen). Otherwise a
-            // single tap would wait out the double-tap timeout before it shows the controls.
-            .pointerInput(onTap, aspect, zoomed, canFill, panorama) {
-                detectTapGestures(onDoubleTap = if (panorama || zoomed || canFill) ({
-                    val filled = fillScale(size, aspect)
-                    when {
-                        panorama -> if (kotlin.math.abs(scale - filled) < 0.05f) { scale = 1f; offset = Offset.Zero; Panorama.setFills(conn.id, camera.name, false) }
-                                    else { scale = filled; offset = Offset.Zero; Panorama.setFills(conn.id, camera.name, true) }
-                        zoomed -> { scale = 1f; offset = Offset.Zero }
-                        else -> { scale = filled; offset = Offset.Zero }
-                    }
-                }) else null, onTap = { onTap() })
+            // Whole picture, filled, then three steps in on the tapped spot up to 600%, and back.
+            .pointerInput(onTap, aspect, panorama) {
+                detectTapGestures(onDoubleTap = { at ->
+                    spring.cancel()
+                    doubleTapZoom(scale, offset, at, size, aspect, 6f).let { (s, o) -> scale = s; offset = o }
+                    if (panorama) Panorama.setFills(conn.id, camera.name, scale >= fillScale(size, aspect) - 0.02f)
+                }, onTap = { onTap() })
             })
         if (panorama) {
             val (left, span) = visibleSpan(scale, offset, box, aspect)
@@ -776,23 +783,20 @@ private fun VideoBox(
         if (!cameraOn || (switchingOn && !player.playing)) OffCover(conn, camera, switching = cameraOn)
         if (chrome && cameraOn) Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (AppModel.liveLabels) Clock(recordingNow == true && !conn.isRecordSwitchedOff(camera))
-            StatusChips(conn, camera, recordingNow, manualRecording, manualStarted)
+            StatusChips(conn, camera, manualRecording, manualStarted)
             if (AppModel.liveLabels) (conn.activeObjects[camera.name] ?: emptyList()).forEach { LabelIcon(it, size = 22.dp) }
         }
         if (chrome && cameraOn && streams.size > 1) StreamChip(streams, player.stream, Modifier.align(Alignment.TopEnd).padding(8.dp), onPick = onPickStream)
     }
 }
 
-/** "Not recording", detection or recording switched off (tap to switch on), and a running manual recording. */
+/** Recording switched off (tap to switch on), and a running manual recording. */
 @Composable
-private fun StatusChips(conn: ServerConnection, camera: CameraConfig, recordingNow: Boolean?, manualRecording: Boolean, manualStarted: Double) {
+private fun StatusChips(conn: ServerConnection, camera: CameraConfig, manualRecording: Boolean, manualStarted: Double) {
     // A running manual recording always shows: it is the way to see it is on.
     if (!AppModel.liveLabels) { if (manualRecording) ManualRecordingBadge(manualStarted); return }
-    if (recordingNow == false) WarningChip(stringResource(R.string.not_recording))
-    if (conn.isCameraEnabled(camera)) {
-        if (!conn.isDetectEnabled(camera)) WarningChip(stringResource(R.string.detect_off), stringResource(R.string.switch_detection_on)) { conn.setDetectEnabled(camera, true) }
-        if (conn.isRecordSwitchedOff(camera)) WarningChip(stringResource(R.string.recording_off), stringResource(R.string.switch_recording_on)) { conn.setRecordEnabled(camera, true) }
-    }
+    if (conn.isCameraEnabled(camera) && conn.isRecordSwitchedOff(camera))
+        WarningChip(stringResource(R.string.recording_off), stringResource(R.string.switch_recording_on)) { conn.setRecordEnabled(camera, true) }
     if (manualRecording) ManualRecordingBadge(manualStarted)
 }
 

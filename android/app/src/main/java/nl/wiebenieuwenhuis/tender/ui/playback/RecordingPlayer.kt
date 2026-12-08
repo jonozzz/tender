@@ -3,7 +3,13 @@ package nl.wiebenieuwenhuis.tender.ui.playback
 import androidx.compose.ui.draw.clipToBounds
 import nl.wiebenieuwenhuis.tender.ui.explore.detectPinch
 import nl.wiebenieuwenhuis.tender.ui.explore.pinchStep
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.TextureView
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +28,7 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +65,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.LaunchedEffect
 import nl.wiebenieuwenhuis.tender.ui.explore.Panorama
+import nl.wiebenieuwenhuis.tender.ui.explore.SpringBack
+import nl.wiebenieuwenhuis.tender.ui.explore.doubleTapZoom
 import nl.wiebenieuwenhuis.tender.ui.explore.clampOffset
 import nl.wiebenieuwenhuis.tender.ui.explore.fillScale
 import androidx.compose.ui.unit.dp
@@ -106,6 +115,8 @@ class RecordingPlayer(private val scope: CoroutineScope) {
     private var url: String? = null
     private var retries = 0
     private var ticker: Job? = null
+    /** Where and whether playing, from the moment the app went to the background. */
+    private var suspendedAt: Pair<Double, Boolean>? = null
 
     init {
         exo.addListener(object : Player.Listener {
@@ -162,6 +173,7 @@ class RecordingPlayer(private val scope: CoroutineScope) {
     }
 
     private fun replaceItem(url: String, startAt: Double, autoplay: Boolean) {
+        suspendedAt = null
         this.url = url
         error = null
         currentTime = startAt
@@ -225,7 +237,29 @@ class RecordingPlayer(private val scope: CoroutineScope) {
         exo.setPlaybackSpeed(r)
     }
 
+    /**
+     * Frees the decoder while the app is in the background: Android reclaims a hardware decoder
+     * an app in the background holds when another app (a share target transcoding the clip) needs
+     * one, which leaves this player in error and starves that app meanwhile.
+     */
+    fun suspend() {
+        if (url == null || suspendedAt != null) return
+        suspendedAt = currentTime to wantsToPlay
+        wantsToPlay = false
+        exo.playWhenReady = false
+        exo.stop()
+    }
+
+    /** Opens the recording again where [suspend] left it. */
+    fun resume() {
+        val (at, play) = suspendedAt ?: return
+        val u = url
+        suspendedAt = null
+        if (u != null) replaceItem(u, at, play)
+    }
+
     fun stop() {
+        suspendedAt = null
         wantsToPlay = false
         url = null
         exo.playWhenReady = false
@@ -250,6 +284,21 @@ fun rememberRecordingPlayer(): RecordingPlayer {
     val scope = rememberCoroutineScope()
     val player = remember { RecordingPlayer(scope) }
     DisposableEffect(player) { onDispose { player.release() } }
+    // The activity's own lifecycle, not the screen's: a screen covered by another one keeps playing.
+    var owner: Context? = LocalContext.current
+    while (owner != null && owner !is LifecycleOwner) owner = (owner as? ContextWrapper)?.baseContext
+    val activity = owner as? LifecycleOwner
+    DisposableEffect(player, activity) {
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_STOP -> player.suspend()
+                Lifecycle.Event.ON_START -> player.resume()
+                else -> {}
+            }
+        }
+        activity?.lifecycle?.addObserver(obs)
+        onDispose { activity?.lifecycle?.removeObserver(obs) }
+    }
     return player
 }
 
@@ -258,10 +307,10 @@ fun rememberRecordingPlayer(): RecordingPlayer {
  * zoomed), fitted to its own aspect ratio and centred.
  */
 @Composable
-fun PlayerTexture(player: ExoPlayer, aspect: Float, modifier: Modifier = Modifier) {
+fun PlayerTexture(player: ExoPlayer, aspect: Float, modifier: Modifier = Modifier, onView: (TextureView) -> Unit = {}) {
     Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
-            factory = { c -> TextureView(c).also { player.setVideoTextureView(it) } },
+            factory = { c -> TextureView(c).also { player.setVideoTextureView(it); onView(it) } },
             update = { player.setVideoTextureView(it) },
             onRelease = { player.clearVideoTextureView(it) },
             modifier = if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize(),
@@ -284,10 +333,26 @@ fun PlayerTexture(player: ExoPlayer, aspect: Float, modifier: Modifier = Modifie
  */
 @Composable
 fun ZoomableVideo(player: RecordingPlayer, modifier: Modifier = Modifier, key: Any? = null, serverId: String = "", panoramaCamera: String? = null, onTap: () -> Unit) {
+    ZoomableContent(player.videoAspect, modifier, key, serverId, panoramaCamera, onTap) { aspect ->
+        PlayerTexture(player.exo, aspect, Modifier.fillMaxSize())
+    }
+}
+
+/**
+ * The zoom, pan, fill and tap behaviour of [ZoomableVideo] around any picture of shape `videoAspect`
+ * (0: not known yet). `content` is drawn with the zoom applied and gets the shape.
+ */
+@Composable
+fun ZoomableContent(
+    videoAspect: Float, modifier: Modifier = Modifier, key: Any? = null, serverId: String = "", panoramaCamera: String? = null,
+    onTap: () -> Unit, content: @Composable (aspect: Float) -> Unit,
+) {
     var scale by remember(key) { mutableFloatStateOf(1f) }
     var offset by remember(key) { mutableStateOf(Offset.Zero) }
+    val scope = rememberCoroutineScope()
+    val spring = remember { SpringBack(scope, maxScale = 6f) }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    val aspect = player.videoAspect.takeIf { it > 0f }
+    val aspect = videoAspect.takeIf { it > 0f }
     val panorama = panoramaCamera != null && aspect != null && Panorama.isPanoramic(aspect)
     // No longer a panorama (the next camera's picture turned out not to be one, after the previous
     // camera's shape had made it look like one): back to the whole picture.
@@ -300,40 +365,36 @@ fun ZoomableVideo(player: RecordingPlayer, modifier: Modifier = Modifier, key: A
         wasPanorama = panorama
         offset = clampOffset(offset, scale, box, aspect)
     }
-    val zoomed = scale > 1.01f
-    val canFill = fillScale(box, aspect) > 1.2f
     Box(
         modifier
             // Zoomed in, the video stays inside its frame instead of covering the controls.
             .clipToBounds()
             .background(Color.Black)
             .onSizeChanged { box = it }
-            .pointerInput(key, zoomed, canFill, aspect, panorama) {
+            .pointerInput(key, aspect, panorama) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onDoubleTap = if (panorama || zoomed || canFill) ({
-                        val filled = fillScale(size, aspect)
-                        when {
-                            panorama -> if (kotlin.math.abs(scale - filled) < 0.05f) { scale = 1f; offset = Offset.Zero; Panorama.setFills(serverId, panoramaCamera!!, false) }
-                                        else { scale = filled; offset = Offset.Zero; Panorama.setFills(serverId, panoramaCamera!!, true) }
-                            zoomed -> { scale = 1f; offset = Offset.Zero }
-                            else -> { scale = filled; offset = Offset.Zero }
-                        }
-                    }) else null,
+                    // Whole picture, filled, then three steps in on the tapped spot up to 600%, and back.
+                    onDoubleTap = { at ->
+                        spring.cancel()
+                        doubleTapZoom(scale, offset, at, size, aspect, 6f).let { (s, o) -> scale = s; offset = o }
+                        if (panorama) Panorama.setFills(serverId, panoramaCamera!!, scale >= fillScale(size, aspect) - 0.02f)
+                    },
                 )
             }
             .pointerInput(key, aspect, panorama) {
+                // Ending filled or beyond counts as filled; back to the whole picture does not.
                 detectPinch({ scale > 1f }, onEnd = {
                     if (panorama) Panorama.setFills(serverId, panoramaCamera!!, scale >= fillScale(size, aspect) - 0.02f)
+                    spring.end(scale, offset, size, aspect) { s, o -> scale = s; offset = o }
                 }) { centroid, pan, zoom ->
-                    pinchStep(scale, offset, centroid, pan, zoom, size, 6f, aspect).let { (s, o) -> scale = s; offset = o }
+                    spring.pinch(scale, offset, centroid, pan, zoom, size, aspect).let { (s, o) -> scale = s; offset = o }
                 }
             },
     ) {
-        PlayerTexture(
-            player.exo, player.videoAspect,
-            Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
-        )
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }) {
+            content(videoAspect)
+        }
     }
 }
 
@@ -418,11 +479,14 @@ fun PlaybackOverlayControls(
     onUse: () -> Unit = {},
     onMenuOpen: () -> Unit = {},
     onMenuClose: () -> Unit = {},
+    onSnapshot: (() -> Unit)? = null,
+    snapshotBusy: Boolean = false,
 ) {
     VideoOverlayControls(
         playing = player.wantsToPlay, rate = player.rate,
         onSkip = { player.skip(it) }, onTogglePlay = togglePlay ?: player::toggle, onRate = { player.changeRate(it) },
         modifier = modifier, large = large, onUse = onUse, onMenuOpen = onMenuOpen, onMenuClose = onMenuClose,
+        onSnapshot = onSnapshot, snapshotBusy = snapshotBusy,
     )
 }
 
@@ -439,6 +503,8 @@ fun VideoOverlayControls(
     onUse: () -> Unit = {},
     onMenuOpen: () -> Unit = {},
     onMenuClose: () -> Unit = {},
+    onSnapshot: (() -> Unit)? = null,
+    snapshotBusy: Boolean = false,
 ) {
     val size = if (large) 56.dp else 44.dp
     Row(modifier.padding(if (large) 16.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else 10.dp),
@@ -454,6 +520,7 @@ fun VideoOverlayControls(
             RecordingPlayer.rateTitle(rate), stringResource(R.string.playback_speed), RecordingPlayer.rates, rate,
             RecordingPlayer::rateTitle, size, onOpen = { onMenuOpen(); onUse() }, onClose = { onMenuClose(); onUse() },
         ) { onRate(it); onUse() }
+        if (onSnapshot != null) OverlayButton(Icons.Filled.PhotoCamera, stringResource(R.string.snapshot), size, busy = snapshotBusy) { onSnapshot(); onUse() }
     }
 }
 

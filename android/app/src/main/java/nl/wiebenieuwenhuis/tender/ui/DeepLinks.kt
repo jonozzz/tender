@@ -23,6 +23,8 @@ import java.util.Locale
  *   frigate://camera/<camera>[?server=<name>]
  *   frigate://playback/<camera>[?day=yyyy-MM-dd&review=<id>&view=timeline]
  *   frigate://event/<review id>[?server=<name>]
+ * and Frigate web UI links on frigate.lan (any port): /review?id=<review id> opens that event,
+ * /review, /explore, /settings and /chat open the section.
  */
 object DeepLinks {
     /** A section at its start: a link does not land on what the section showed last. */
@@ -36,12 +38,30 @@ object DeepLinks {
         AppModel.save(ServerConfig(name = uri.getQueryParameter("name") ?: Uri.parse(base).host ?: "Frigate", url = base), null)
     }
 
-    suspend fun handle(uri: Uri, nav: NavHostController) {
+    /** The web UI hosts the app opens links for; keep in sync with the manifest. */
+    private val webHosts = setOf("frigate.lan")
+
+    /** A Frigate web UI link such as http://frigate.lan:5000/review?id=<review id>, as the frigate:// link for the same page. */
+    private fun fromWebLink(uri: Uri): Uri? {
+        if (uri.scheme != "http" && uri.scheme != "https") return null
+        if (uri.host?.lowercase() !in webHosts) return null
+        val page = uri.pathSegments.firstOrNull() ?: "live"
+        val id = uri.getQueryParameter("id")
+        val path = if (page == "review" && id != null) "event/$id" else page
+        return Uri.parse("frigate://$path").buildUpon()
+            .apply { if (page == "review" && id == null) uri.getQueryParameter("view")?.let { appendQueryParameter("view", it) } }
+            .build()
+    }
+
+    suspend fun handle(link: Uri, nav: NavHostController) {
+        val web = fromWebLink(link)
+        val uri = web ?: link
         if (uri.scheme != "frigate") return
         val arg = uri.pathSegments.firstOrNull()
         val conn: ServerConnection? = uri.getQueryParameter("server")?.let { name ->
             AppModel.orderedConnections.firstOrNull { it.server.name.equals(name, ignoreCase = true) }
-        } ?: (AppModel.scopeSelection as? Scope.Server)?.let { AppModel.connection(it.id) } ?: AppModel.orderedConnections.firstOrNull()
+        } ?: web?.let { _ -> AppModel.orderedConnections.firstOrNull { c -> Uri.parse(c.server.url).host.equals(link.host, ignoreCase = true) } }
+            ?: (AppModel.scopeSelection as? Scope.Server)?.let { AppModel.connection(it.id) } ?: AppModel.orderedConnections.firstOrNull()
 
         when (uri.host) {
             "add" -> addServer(uri)
@@ -70,11 +90,11 @@ object DeepLinks {
             }
             "event" -> {
                 conn ?: return; arg ?: return
+                openSection(nav, ReviewTab)
                 // Opened at launch the server is still connecting: wait for it a little.
                 val client = withTimeoutOrNull(15_000) { snapshotFlow { conn.client }.filterNotNull().first() } ?: return
                 val item = runCatching { client.review(arg) }.getOrElse { Log.w("Tender", "Deep link: could not load review $arg: $it"); return }
                 ItemCache.put(item)
-                openSection(nav, ReviewTab)
                 nav.navigate(EventRoute(conn.id, item.id))
             }
         }

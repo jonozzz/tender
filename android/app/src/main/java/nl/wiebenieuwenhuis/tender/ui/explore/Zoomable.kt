@@ -6,6 +6,13 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +52,79 @@ import nl.wiebenieuwenhuis.tender.app.Prefs
  * then stops at the picture's edges instead of the bars, and a picture zoomed past the bars fills the box.
  */
 fun pinchStep(scale: Float, offset: Offset, centroid: Offset, pan: Offset, zoom: Float, size: IntSize, maxScale: Float,
-              aspect: Float? = null): Pair<Float, Offset> {
-    val next = (scale * zoom).coerceIn(1f, maxOf(maxScale, fillScale(size, aspect) * 3))
-    if (next <= 1f) return 1f to Offset.Zero
+              aspect: Float? = null, elastic: Boolean = false, hardLimit: Boolean = false): Pair<Float, Offset> {
+    val limit = if (hardLimit) maxScale else zoomLimit(size, aspect, maxScale)
+    // Elastic: a pinch may go smaller than the whole picture while the fingers are down; [SpringBack] returns it.
+    val next = (scale * zoom).coerceIn(if (elastic) ELASTIC_MIN else 1f, limit)
+    if (next <= 1f && !elastic) return 1f to Offset.Zero
     val c = centroid - Offset(size.width / 2f, size.height / 2f)
     val o = c - (c - pan - offset) * (next / scale)
     return next to clampOffset(o, next, size, aspect)
+}
+
+private const val ELASTIC_MIN = 0.7f
+private const val ELASTIC_MAX = 1.5f
+/** The largest zoom, as a multiple of the picture fitted to the box's height (600%). */
+private const val ZOOM_OF_FILL = 6f
+
+/** The largest zoom of a picture in a box: 600% of its filled size, at least `maxScale`. */
+fun zoomLimit(size: IntSize, aspect: Float?, maxScale: Float): Float = maxOf(maxScale, fillScale(size, aspect) * ZOOM_OF_FILL)
+
+/** The zooms a double tap goes through: the whole picture, filled (when that differs), then three more steps up to the largest. */
+fun zoomSteps(size: IntSize, aspect: Float?, maxScale: Float): List<Float> {
+    val fill = fillScale(size, aspect)
+    val top = zoomLimit(size, aspect, maxScale)
+    val base = if (fill > 1.05f) fill else 1f
+    val steps = mutableListOf(1f)
+    if (base > 1f) steps += base
+    for (k in 1..3) steps += base * Math.pow((top / base).toDouble(), k / 3.0).toFloat()
+    return steps
+}
+
+/**
+ * A double tap at `at`: the next zoom step, around the tapped spot (the filled size stays centred),
+ * and back to the whole picture after the largest.
+ */
+fun doubleTapZoom(scale: Float, offset: Offset, at: Offset, size: IntSize, aspect: Float?, maxScale: Float): Pair<Float, Offset> {
+    val target = zoomSteps(size, aspect, maxScale).firstOrNull { it > scale * 1.05f } ?: return 1f to Offset.Zero
+    val fill = fillScale(size, aspect)
+    if (fill > 1.05f && kotlin.math.abs(target - fill) < 0.01f) return target to Offset.Zero
+    return pinchStep(scale, offset, at, Offset.Zero, target / scale, size, zoomLimit(size, aspect, maxScale), aspect, hardLimit = true)
+}
+
+/**
+ * A pinch that may go past its limits while the fingers are down (smaller than the whole
+ * picture, or beyond the largest zoom) and springs back to them once they lift; any size
+ * between the limits stays. It moves back around the point the fingers were on, so the picture
+ * does not shift sideways.
+ */
+class SpringBack(private val scope: CoroutineScope, private val maxScale: Float) {
+    private var job: Job? = null
+    private var centroid = Offset.Zero
+
+    private fun limit(size: IntSize, aspect: Float?) = zoomLimit(size, aspect, maxScale)
+
+    fun cancel() { job?.cancel(); job = null }
+
+    /** [pinchStep] for one move of the fingers. */
+    fun pinch(scale: Float, offset: Offset, centroid: Offset, pan: Offset, zoom: Float, size: IntSize, aspect: Float? = null): Pair<Float, Offset> {
+        job?.cancel()
+        job = null
+        this.centroid = centroid
+        return pinchStep(scale, offset, centroid, pan, zoom, size, limit(size, aspect) * ELASTIC_MAX, aspect, elastic = true, hardLimit = true)
+    }
+
+    /** The fingers lifted; `apply` gets each frame of the way back. */
+    fun end(scale: Float, offset: Offset, size: IntSize, aspect: Float?, apply: (Float, Offset) -> Unit) {
+        val to = scale.coerceIn(1f, limit(size, aspect))
+        if (to == scale) return
+        val c = centroid - Offset(size.width / 2f, size.height / 2f)
+        fun frame(s: Float) = apply(s, if (s <= 1f) Offset.Zero else clampOffset(c - (c - offset) * (s / scale), s, size, aspect))
+        job = scope.launch {
+            animate(scale, to, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { s, _ -> frame(s) }
+            frame(to)
+        }
+    }
 }
 
 /** The picture's size at scale 1: fitted in the box, or the box itself. */
@@ -151,18 +225,20 @@ suspend fun PointerInputScope.detectPinch(zoomed: () -> Boolean, onEnd: () -> Un
 fun Modifier.zoomable(maxScale: Float = 5f, onTap: (() -> Unit)? = null): Modifier = composed {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val scope = rememberCoroutineScope()
+    val spring = remember { SpringBack(scope, maxScale) }
     this
         .clipToBounds()
         .pointerInput(Unit) {
-            detectPinch({ scale > 1f }) { centroid, pan, zoom ->
-                pinchStep(scale, offset, centroid, pan, zoom, size, maxScale).let { (s, o) -> scale = s; offset = o }
+            detectPinch({ scale > 1f }, onEnd = { spring.end(scale, offset, size, null) { s, o -> scale = s; offset = o } }) { centroid, pan, zoom ->
+                spring.pinch(scale, offset, centroid, pan, zoom, size).let { (s, o) -> scale = s; offset = o }
             }
         }
         .pointerInput(Unit) {
             detectTapGestures(onTap = onTap?.let { f -> { _ -> f() } }, onDoubleTap = { at ->
-                // In on the tapped spot, or back out.
-                if (scale > 1f) { scale = 1f; offset = Offset.Zero }
-                else pinchStep(1f, Offset.Zero, at, Offset.Zero, 2.5f, size, maxScale).let { (s, o) -> scale = s; offset = o }
+                spring.cancel()
+                // The next step in on the tapped spot, or back out after the largest.
+                doubleTapZoom(scale, offset, at, size, null, maxScale).let { (s, o) -> scale = s; offset = o }
             })
         }
         .graphicsLayer {

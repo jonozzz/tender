@@ -45,6 +45,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -157,10 +159,12 @@ fun AppRoot(activity: MainActivity) {
             ObjectRoute::class, ExportPlayerRoute::class).any { d.hasRoute(it) }
     } == true
 
+    // Clearing pendingUri restarts a LaunchedEffect keyed on it, which would cancel a link that waits on the network.
+    val linkScope = rememberCoroutineScope()
     LaunchedEffect(activity.pendingUri) {
         val uri = activity.pendingUri ?: return@LaunchedEffect
         activity.pendingUri = null
-        DeepLinks.handle(uri, nav)
+        linkScope.launch { DeepLinks.handle(uri, nav) }
     }
 
     CompositionLocalProvider(LocalNav provides nav) {

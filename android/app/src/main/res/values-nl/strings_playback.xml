@@ -22,6 +22,7 @@
     <string name="playback_playing">Speelt af</string>
     <string name="playback_speed">Afspeelsnelheid</string>
     <string name="playback_fullscreen">Volledig scherm</string>
+    <string name="playback_other_cameras">Andere camera\'s</string>
     <string name="playback_exit_fullscreen">Volledig scherm sluiten</string>
     <string name="playback_zoom_in">Inzoomen</string>
     <string name="playback_zoom_out">Uitzoomen</string>

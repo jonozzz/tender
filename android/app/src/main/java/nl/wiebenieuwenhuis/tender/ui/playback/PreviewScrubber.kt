@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,7 +54,10 @@ import kotlin.math.floor
 @Stable
 @OptIn(UnstableApi::class)
 class PreviewScrubber(private val scope: CoroutineScope) {
-    private var _player: ExoPlayer? = null
+    /** Observable, so a surface follows the player when it is made again after [release]. */
+    private var _player by mutableStateOf<ExoPlayer?>(null)
+    /** The player, if there is one: what is drawn. Reading it never makes one. */
+    val currentPlayer: ExoPlayer? get() = _player
     /** Made on first use: Motion review has one per camera, most never scrubbed on a phone. */
     val player: ExoPlayer
         get() = _player ?: newExoPlayer().also { p ->
@@ -141,10 +145,15 @@ class PreviewScrubber(private val scope: CoroutineScope) {
         loadedSrc = null
     }
 
+    /** Frees the decoder; the next [show] starts a new player. */
     fun release() {
-        _player?.release()
+        val p = _player ?: return
+        p.release()
         _player = null
         itemSrc = null
+        loadedSrc = null
+        seeking = false
+        showing = false
     }
 
     /** Issues at most one seek at a time and always jumps to the latest requested position. */
@@ -269,7 +278,9 @@ fun PreviewSurface(preview: PreviewScrubber, modifier: Modifier = Modifier, fill
         if (img != null) {
             Image(img, null, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
         } else {
-            PlayerTexture(preview.player, if (fill) 0f else preview.videoAspect, Modifier.fillMaxSize())
+            val p = preview.currentPlayer
+            // A new surface for each player: after a release the next one has to be bound to it.
+            if (p != null) key(p) { PlayerTexture(p, if (fill) 0f else preview.videoAspect, Modifier.fillMaxSize()) }
         }
     }
 }

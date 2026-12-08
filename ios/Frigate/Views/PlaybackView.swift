@@ -648,18 +648,35 @@ struct PlaybackView: View {
 
     private var header: some View {
         HStack {
-            Button { dismiss() } label: {
-                BackButtonLabel()
+            HStack(spacing: 8) {
+                Button { dismiss() } label: {
+                    BackButtonLabel()
+                }
+                .accessibilityLabel("Back")
+                // Takes the share button's room, so the camera name stays centred.
+                HeaderIconLabel(systemName: "square.and.arrow.up").hidden()
             }
-            .accessibilityLabel("Back")
             Spacer()
             Stable(key: [camera, conn?.server.name ?? ""] + (conn?.cameras.map(\.name) ?? [])) { cameraMenu }.stable()
             Spacer()
-            Button { showDatePicker = true } label: {
-                HeaderIconLabel(systemName: "calendar")
+            HStack(spacing: 8) {
+                // The event under the playhead, as the save menu's "Share event". It stays put, dimmed, between events.
+                let review = currentReview
+                Button {
+                    if let r = review { shareClip(r.startTime - 3, (r.endTime ?? Date().timeIntervalSince1970) + 3) }
+                } label: {
+                    HeaderIconLabel(systemName: "square.and.arrow.up", loading: exporter.isWorking)
+                }
+                .buttonStyle(.plain)
+                .disabled(review == nil || exporter.isWorking)
+                .opacity(review == nil ? 0.4 : 1)
+                .accessibilityLabel("Share event")
+                Button { showDatePicker = true } label: {
+                    HeaderIconLabel(systemName: "calendar")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pick date")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Pick date")
         }
         .headerBarPadding()
         .padding(.bottom, 6)

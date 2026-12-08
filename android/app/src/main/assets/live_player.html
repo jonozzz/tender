@@ -156,13 +156,12 @@ async function startWebRTC(){
       post({micError: String(e && e.name || e)});
     }
   }
-  pc.addTransceiver('video', {direction: 'recvonly'});
-  pc.addTransceiver('audio', {direction: 'recvonly'});
-  const stream = new MediaStream();
+  // Both receiving tracks go into the stream at once, as Frigate's web UI does: an audio track
+  // added to a stream that already plays is not played by Chromium's media element.
+  const received = ['video', 'audio'].map(kind => pc.addTransceiver(kind, {direction: 'recvonly'}).receiver.track);
+  video.srcObject = new MediaStream(received);
   pc.ontrack = (e) => {
-    stream.addTrack(e.track);
     if (e.track.kind === 'audio') post({audio: true});
-    video.srcObject = stream;
     video.play().catch(()=>{});
   };
   const send = (o) => {

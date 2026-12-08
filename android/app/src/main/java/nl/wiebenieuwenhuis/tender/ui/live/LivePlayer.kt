@@ -69,6 +69,8 @@ class LivePlayerState(stream: String = "", preferred: LiveMode = LiveMode.Auto, 
     var reloadToken by mutableIntStateOf(0)
     /** While true no stream runs (screen hidden or app in the background). */
     var suspended by mutableStateOf(false)
+    /** Another screen was opened over this one: the stream is closed when released, not kept for a few seconds. */
+    var stopOnRelease = false
     /** Two-way talk: WebRTC with the microphone sent to the camera's speaker. */
     var talking by mutableStateOf(false)
     /** Set when the microphone could not be used. */

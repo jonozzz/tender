@@ -23,6 +23,7 @@
     <string name="playback_playing">Playing</string>
     <string name="playback_speed">Playback speed</string>
     <string name="playback_fullscreen">Full screen</string>
+    <string name="playback_other_cameras">Other cameras</string>
     <string name="playback_exit_fullscreen">Exit full screen</string>
     <string name="playback_zoom_in">Zoom in</string>
     <string name="playback_zoom_out">Zoom out</string>

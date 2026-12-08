@@ -51,7 +51,6 @@
     <string name="camera_unavailable">Camera unavailable</string>
     <string name="camera_unavailable_info">The server is offline or the camera was removed.</string>
     <string name="retry">Retry</string>
-    <string name="not_recording">Not recording</string>
     <string name="more">More</string>
     <string name="picture_in_picture">Picture in picture</string>
     <string name="reload_stream">Reload stream</string>
@@ -103,7 +102,6 @@
     <string name="area">Area</string>
     <string name="switching_camera_on">Switching the camera on…</string>
     <string name="switching_camera_on_info">The picture appears once Frigate has the stream.</string>
-    <string name="switch_detection_on">Switch detection on</string>
     <string name="switch_recording_on">Switch recording on</string>
     <string name="local_network_off">Local network access is off</string>
     <string name="local_network_off_info">No connection to %1$s on your home network. Allow Nearby devices for Tender in Settings.</string>

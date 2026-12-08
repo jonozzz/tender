@@ -54,6 +54,7 @@ import nl.wiebenieuwenhuis.tender.api.Format
 import nl.wiebenieuwenhuis.tender.api.FrigateClient
 import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.ui.components.MonoDigits
+import nl.wiebenieuwenhuis.tender.ui.exports.FileShare
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -71,6 +72,8 @@ class ClipExporter {
     }
 
     var state by mutableStateOf<State>(State.Idle)
+    /** A picture is being fetched to share. */
+    var pictureBusy by mutableStateOf(false); private set
     /** Of the download in progress: bytes received and expected (0 when unknown). */
     var received by mutableLongStateOf(0L); private set
     var expected by mutableLongStateOf(0L); private set
@@ -139,6 +142,24 @@ class ClipExporter {
             State.Failed(e.message ?: L(R.string.playback_something_wrong))
         }
         settle()
+    }
+
+    /** The recording's frame at a moment, at full size, to Android's share sheet (as the live view's snapshot). */
+    suspend fun sharePicture(context: Context, client: FrigateClient, camera: String, time: Double) {
+        if (pictureBusy) return
+        pictureBusy = true
+        try {
+            val bytes = client.data("api/$camera/recordings/${String.format(Locale.US, "%.3f", time)}/snapshot.jpg")
+            val file = withContext(Dispatchers.IO) {
+                File(File(context.cacheDir, "shared"), "$camera-${time.toLong()}.jpg").apply { parentFile?.mkdirs(); writeBytes(bytes) }
+            }
+            FileShare.share(context, file, "image/jpeg")
+        } catch (e: Exception) {
+            state = State.Failed(e.message ?: L(R.string.playback_something_wrong))
+            settle()
+        } finally {
+            pictureBusy = false
+        }
     }
 
     /** Has Frigate export the span on the server, where it stays (Frigate's Exports). */

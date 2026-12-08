@@ -2,6 +2,11 @@ package nl.wiebenieuwenhuis.tender.ui.exports
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import android.graphics.Bitmap
+import android.view.TextureView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +125,8 @@ private fun ExportPlayer(entry: ExportEntry) {
     var job by remember { mutableStateOf<FileJob?>(null) }
     var progress by remember { mutableStateOf<Progress?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var texture by remember { mutableStateOf<TextureView?>(null) }
+    var snapshotBusy by remember { mutableStateOf(false) }
     val busy = AppModel.busyExports[entry.export.id] == true
 
     var scrubbing by remember { mutableStateOf(false) }
@@ -174,6 +181,32 @@ private fun ExportPlayer(entry: ExportEntry) {
         }
     }
 
+    fun snapshot() {
+        val view = texture ?: return
+        if (snapshotBusy) return
+        snapshotBusy = true
+        scope.launch {
+            try {
+                val size = player.exo.videoSize
+                val w = (size.width * size.pixelWidthHeightRatio).toInt()
+                val file = withContext(Dispatchers.IO) {
+                    val bitmap = (if (w > 0 && size.height > 0) view.getBitmap(w, size.height) else view.bitmap)
+                        ?: throw IOException(L(R.string.playback_something_wrong))
+                    val dest = FileShare.cacheFile("${name.ifEmpty { entry.export.id }}-${player.currentTime.toInt()}.jpg")
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    bitmap.recycle()
+                    dest
+                }
+                FileShare.share(context, file, "image/jpeg")
+            } catch (e: Exception) {
+                errorMessage = e.message ?: e.toString()
+            } finally {
+                snapshotBusy = false
+            }
+        }
+    }
+
     // No title: the info under the video already names the export.
     ScreenScaffold(
         "",
@@ -196,6 +229,7 @@ private fun ExportPlayer(entry: ExportEntry) {
                         PlayerTexture(
                             player.exo, player.videoAspect,
                             Modifier.fillMaxSize().zoomable(onTap = { overlayVisible = !overlayVisible; overlayToken++ }),
+                            onView = { texture = it },
                         )
                         val err = player.error
                         if (err != null) {
@@ -205,7 +239,8 @@ private fun ExportPlayer(entry: ExportEntry) {
                         }
                         androidx.compose.animation.AnimatedVisibility(overlayVisible && player.duration > 0, Modifier.align(Alignment.BottomCenter),
                             enter = fadeIn(), exit = fadeOut()) {
-                            PlaybackOverlayControls(player, large = wide, onUse = { overlayToken++ })
+                            PlaybackOverlayControls(player, large = wide, onUse = { overlayToken++ },
+                                onSnapshot = { snapshot() }, snapshotBusy = snapshotBusy)
                         }
                     }
                     // Scrubber and times.

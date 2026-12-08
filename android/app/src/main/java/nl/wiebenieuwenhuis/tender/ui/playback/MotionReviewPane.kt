@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forward10
@@ -114,12 +115,18 @@ fun MotionReviewPane(
     var playing by remember { mutableStateOf(false) }
     var rate by remember { mutableDoubleStateOf(8.0) }
 
+    val gridState = rememberLazyGridState()
+    // Each preview is a video decoder, and a phone has only so many: only the cameras on screen run one.
+    val visible by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() } }
+
     DisposableEffect(Unit) { onDispose { previews.values.forEach { it.release() } } }
 
     fun move(t: Double) {
         wallTime = min(max(t, rangeStart), rangeEnd)
-        for (p in previews.values) p.show(wallTime)
+        for ((id, p) in previews) if (id in visible) p.show(wallTime) else p.release()
     }
+    // Cameras scrolled into view start showing.
+    LaunchedEffect(visible) { if (!loading) move(wallTime) }
 
     /** Motion in the bucket around `t` for one camera. */
     fun hasMotion(id: String, t: Double): Boolean {
@@ -181,7 +188,7 @@ fun MotionReviewPane(
         // The controls under the grid, so they never cover a camera's name.
         Column(Modifier.weight(1f).fillMaxHeight()) {
             LazyVerticalGrid(
-                GridCells.Adaptive(if (wide) 260.dp else 150.dp), Modifier.weight(1f).fillMaxWidth(),
+                GridCells.Adaptive(if (wide) 260.dp else 150.dp), Modifier.weight(1f).fillMaxWidth(), state = gridState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

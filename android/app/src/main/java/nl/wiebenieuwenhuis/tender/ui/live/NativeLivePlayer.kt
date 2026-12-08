@@ -72,7 +72,7 @@ fun NativeLivePlayer(client: FrigateClient, stream: String, state: LivePlayerSta
     val context = LocalContext.current
     val failure by rememberUpdatedState(onFailure)
     val entry = remember(client, stream) { LivePool.acquire(context, client, stream) }
-    DisposableEffect(entry) { onDispose { LivePool.release(entry) } }
+    DisposableEffect(entry) { onDispose { LivePool.release(entry, linger = !state.stopOnRelease) } }
     // The tile's picture until this stream has a frame of its own.
     var bridge by remember { mutableStateOf<LiveEntry?>(null) }
     DisposableEffect(entry, bridgeStream) {
@@ -136,9 +136,11 @@ object LivePool {
         return entry
     }
 
-    fun release(entry: LiveEntry) {
+    /** `linger` false: close at once when this was the last view, for a screen that has moved on to another. */
+    fun release(entry: LiveEntry, linger: Boolean = true) {
         if (--entry.users > 0) return
-        if (entry.failure != null) { close(entry); return }
+        if (entry.failure != null || !linger) { close(entry); return }
+        entry.setMuted(true)
         main.postAtTime({ if (entry.users == 0) close(entry) }, entry, android.os.SystemClock.uptimeMillis() + 5_000)
     }
 
@@ -290,17 +292,20 @@ class LiveEntry internal constructor(internal val key: String, context: android.
     companion object {
         /**
          * The codecs we can decode, as go2rtc expects them: H.264, HEVC when the device has a
-         * decoder for it, and AAC (without an audio codec go2rtc sends video only).
+         * decoder for it, AAC, and FLAC and Opus when it has those decoders (without an audio
+         * codec go2rtc sends video only; go2rtc sends G.711 cameras' audio as FLAC).
          */
         val request: String by lazy {
             val codecs = mutableListOf("avc1.640029", "avc1.64002A", "avc1.640033")
-            val hevc = runCatching {
+            fun decodes(mime: String) = runCatching {
                 MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-                    !info.isEncoder && info.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }
+                    !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
                 }
             }.getOrDefault(false)
-            if (hevc) codecs += "hvc1.1.6.L153.B0"
+            if (decodes("video/hevc")) codecs += "hvc1.1.6.L153.B0"
             codecs += listOf("mp4a.40.2", "mp4a.40.5")
+            if (decodes("audio/flac")) codecs += "flac"
+            if (decodes("audio/opus")) codecs += "opus"
             """{"type":"mse","value":"${codecs.joinToString(",")}"}"""
         }
     }

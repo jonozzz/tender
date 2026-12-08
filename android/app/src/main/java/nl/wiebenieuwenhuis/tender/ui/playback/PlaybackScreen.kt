@@ -247,6 +247,10 @@ fun PlaybackScreen(route: PlaybackRoute) {
             val c = state.client
             if (c != null) AppModel.scope.launch { exporter.savePicture(c, state.camera, t) }
         },
+        sharePicture = { t ->
+            val c = state.client
+            if (c != null) scope.launch { exporter.sharePicture(context, c, state.camera, t) }
+        },
         exportSpan = {
             val c = state.client
             if (c != null) {
@@ -322,6 +326,8 @@ internal class PlaybackActions(
     val share: (Double, Double) -> Unit,
     /** The recording's frame at a moment, to the gallery. */
     val savePicture: (Double) -> Unit,
+    /** The same, to the share sheet. */
+    val sharePicture: (Double) -> Unit,
     val exportSpan: () -> Unit,
     val delete: (ReviewItem) -> Unit,
     val openLive: () -> Unit,
@@ -377,7 +383,7 @@ private fun eventTitle(r: ReviewItem): String =
 // MARK: - Portrait and tablet
 
 @Composable
-private fun PlaybackTopBar(state: PlaybackState, actions: PlaybackActions) {
+private fun PlaybackTopBar(state: PlaybackState, exporter: ClipExporter, actions: PlaybackActions) {
     val nav = LocalNav.current
     TopAppBar(
         title = { CameraMenu(state, onVideo = false) },
@@ -387,6 +393,11 @@ private fun PlaybackTopBar(state: PlaybackState, actions: PlaybackActions) {
             }
         },
         actions = {
+            // The event under the playhead, with the same span as the save menu's "Share event"; dimmed between events.
+            val r = state.currentReview
+            IconButton(onClick = { if (r != null) actions.share(r.startTime - 3, (r.endTime ?: nowSeconds()) + 3) }, enabled = r != null && !exporter.isWorking) {
+                Icon(Icons.Outlined.Share, stringResource(R.string.playback_share_event))
+            }
             IconButton(onClick = actions.pickDay) { Icon(Icons.Outlined.CalendarMonth, stringResource(R.string.playback_pick_date)) }
         },
     )
@@ -453,7 +464,7 @@ private fun FilterBar(state: PlaybackState, modifier: Modifier = Modifier, edge:
 
 @Composable
 private fun PortraitBody(state: PlaybackState, exporter: ClipExporter, actions: PlaybackActions) {
-    Scaffold(topBar = { PlaybackTopBar(state, actions) }) { padding ->
+    Scaffold(topBar = { PlaybackTopBar(state, exporter, actions) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             VideoArea(state, exporter, actions, large = false, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             PlaybackCameraStrip(state, 50.dp, Modifier.padding(top = 10.dp))
@@ -477,14 +488,14 @@ private fun PortraitBody(state: PlaybackState, exporter: ClipExporter, actions: 
 
 @Composable
 private fun WideBody(state: PlaybackState, exporter: ClipExporter, actions: PlaybackActions) {
-    Scaffold(topBar = { PlaybackTopBar(state, actions) }) { padding ->
+    Scaffold(topBar = { PlaybackTopBar(state, exporter, actions) }) { padding ->
         BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
             // Explicit size: the video fills the column at 16:9 but leaves room for the timeline.
             val side = minOf(380.dp, maxWidth * 0.34f)
             val videoWidth = maxOf(200.dp, maxWidth - 32.dp - 16.dp - side)
-            // The camera row takes about 90 dp; in a low window it gives way, so the video and the
-            // timeline still fit.
-            val stripRoom = 90.dp
+            // The camera row takes about 130 dp open and 50 dp folded; in a low window it gives way,
+            // so the video and the timeline still fit.
+            val stripRoom = if (AppModel.playbackCameraStrip) 130.dp else 50.dp
             val showsStrip = (state.conn?.cameras?.size ?: 0) > 1 && maxHeight - 150.dp - stripRoom >= 220.dp
             val videoHeight = minOf(videoWidth * 9f / 16f, maxOf(160.dp, maxHeight - 150.dp - if (showsStrip) stripRoom else 0.dp))
             Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -564,7 +575,8 @@ private fun VideoArea(state: PlaybackState, exporter: ClipExporter, actions: Pla
             }
             FadingControls(state.overlayVisible, Modifier.align(Alignment.BottomCenter)) {
                 PlaybackOverlayControls(player, large = large, togglePlay = state::togglePlay, onUse = state::keepOverlay,
-                    onMenuOpen = { state.menusOpen++ }, onMenuClose = { state.menusOpen-- })
+                    onMenuOpen = { state.menusOpen++ }, onMenuClose = { state.menusOpen-- },
+                    onSnapshot = { actions.sharePicture(state.wallTime) }, snapshotBusy = exporter.pictureBusy)
             }
         }
     }
@@ -615,7 +627,7 @@ private fun TimeLabel(state: PlaybackState, modifier: Modifier, fontSize: Int) {
             Icon(Icons.Filled.Pause, null, Modifier.size(12.dp), tint = Color.White)
             Spacer(Modifier.width(4.dp))
         }
-        Text("${Format.dayTitle(t.toDate())} · ${Format.time(t, seconds = true)}", color = Color.White, fontSize = fontSize.sp,
+        Text("${Format.dayTitle(t.toDate())} Â· ${Format.time(t, seconds = true)}", color = Color.White, fontSize = fontSize.sp,
             fontWeight = FontWeight.SemiBold, style = MonoDigits, maxLines = 1, softWrap = false)
     }
 }

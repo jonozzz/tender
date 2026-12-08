@@ -22,6 +22,7 @@
     <string name="playback_playing">Wird abgespielt</string>
     <string name="playback_speed">Wiedergabegeschwindigkeit</string>
     <string name="playback_fullscreen">Vollbild</string>
+    <string name="playback_other_cameras">Andere Kameras</string>
     <string name="playback_exit_fullscreen">Vollbild beenden</string>
     <string name="playback_zoom_in">Vergrößern</string>
     <string name="playback_zoom_out">Verkleinern</string>

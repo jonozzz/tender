@@ -38,6 +38,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="frigate" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- Frigate web UI links on any port, e.g. http://frigate.lan:5000/review?id=… -->
+                <data android:scheme="http" android:host="frigate.lan" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -187,6 +187,30 @@ class ReviewActions(private val scope: CoroutineScope) {
         }
     }
 
+    /** The recording's frame at `time`, at full size, to the share sheet; `onBusy` is told when it starts and ends. */
+    fun sharePicture(serverId: String, camera: String, time: Double, onBusy: ((Boolean) -> Unit)? = null) {
+        val ctx = context ?: return
+        val client = client(serverId) ?: return
+        scope.launch {
+            onBusy?.invoke(true)
+            try {
+                val bytes = client.data("api/$camera/recordings/${String.format(Locale.US, "%.3f", time)}/snapshot.jpg")
+                val file = withContext(Dispatchers.IO) {
+                    File(ctx.cacheDir, "shared/$camera-${time.toLong()}.jpg").apply { parentFile?.mkdirs(); writeBytes(bytes) }
+                }
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+                val send = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.startActivity(Intent.createChooser(send, null))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                finish(ClipState.Failed(e.message ?: e.toString()))
+            } finally {
+                onBusy?.invoke(false)
+            }
+        }
+    }
+
     /** Asks where to save the file, then downloads it there. */
     fun saveToDevice(req: ClipRequest) {
         if (isWorking) return

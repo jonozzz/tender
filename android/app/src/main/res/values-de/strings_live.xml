@@ -51,7 +51,6 @@
     <string name="camera_unavailable">Kamera nicht verfügbar</string>
     <string name="camera_unavailable_info">Der Server ist offline oder die Kamera wurde entfernt.</string>
     <string name="retry">Erneut versuchen</string>
-    <string name="not_recording">Keine Aufnahme</string>
     <string name="more">Mehr</string>
     <string name="picture_in_picture">Bild-in-Bild</string>
     <string name="reload_stream">Stream neu laden</string>
@@ -103,7 +102,6 @@
     <string name="area">Bereich</string>
     <string name="switching_camera_on">Kamera wird eingeschaltet…</string>
     <string name="switching_camera_on_info">Das Bild erscheint, sobald Frigate den Stream hat.</string>
-    <string name="switch_detection_on">Erkennung einschalten</string>
     <string name="switch_recording_on">Aufnahme einschalten</string>
     <string name="local_network_off">Zugriff aufs lokale Netzwerk ist aus</string>
     <string name="local_network_off_info">Keine Verbindung zu %1$s in deinem Heimnetzwerk. Erlaube Tender „Geräte in der Nähe“ in den Einstellungen.</string>

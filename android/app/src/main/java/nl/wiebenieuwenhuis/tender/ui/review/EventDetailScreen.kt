@@ -110,6 +110,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.SeekParameters
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.async
@@ -143,12 +144,14 @@ import nl.wiebenieuwenhuis.tender.ui.components.MonoDigits
 import nl.wiebenieuwenhuis.tender.ui.components.RemoteImage
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionLabel
-import nl.wiebenieuwenhuis.tender.ui.components.VideoSurface
 import nl.wiebenieuwenhuis.tender.ui.components.load
 import nl.wiebenieuwenhuis.tender.ui.components.rememberVideoPlayer
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import nl.wiebenieuwenhuis.tender.ui.explore.ObjectDescriptionSection
+import nl.wiebenieuwenhuis.tender.ui.explore.Panorama
+import nl.wiebenieuwenhuis.tender.ui.playback.PlayerTexture
 import nl.wiebenieuwenhuis.tender.ui.playback.VideoOverlayControls
+import nl.wiebenieuwenhuis.tender.ui.playback.ZoomableContent
 import java.util.Calendar
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.floor
@@ -232,6 +235,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
     val latestItem by androidx.compose.runtime.rememberUpdatedState(item)
     var deleting by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
+    var snapshotBusy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var snapshotEvent by remember { mutableStateOf<FrigateEvent?>(null) }
@@ -249,6 +253,8 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
     // Frigate's annotation offset for this camera, so detections line up with the recording.
     val offset = camera?.annotationOffset ?: 0.0
     val aspect = camera?.aspectRatio ?: (16f / 9f)
+    // The recording's own shape once known, for zoom and pan to stop at the picture and not at the bars.
+    var videoAspect by remember { mutableFloatStateOf(0f) }
     val isAdmin = conn.isAdmin
 
     // Opened on one object: just that object, freshly loaded if it was still going.
@@ -278,6 +284,9 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
             }
             override fun onPlayerError(error: PlaybackException) { ps.error = error.localizedMessage ?: error.errorCodeName }
             override fun onRenderedFirstFrame() { ps.appeared = true }
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -403,6 +412,11 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
 
     fun share() { if (!downloading) actions.share(clipRequest()) { downloading = it } }
 
+    fun sharePicture() {
+        if (snapshotBusy) return
+        actions.sharePicture(route.serverId, item.camera, origin + ps.position) { snapshotBusy = it }
+    }
+
     fun openPlayback() {
         nav.navigate(PlaybackRoute(route.serverId, item.camera, startOfDay(item.startTime), reviewId = item.id,
             startTime = focus?.startTime?.let { it + offset - 1 }))
@@ -516,13 +530,19 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
         }
     }
 
+    /** The recording, zoomed and panned by touch as the live view; `panorama`: in the 16:9 box of a panoramic camera. */
+    @Composable
+    fun Picture(modifier: Modifier, panorama: Boolean = false) {
+        ZoomableContent(
+            videoAspect.takeIf { it > 0f } ?: aspect, modifier, serverId = conn.id, panoramaCamera = if (panorama) item.camera else null,
+            onTap = { overlayVisible = !overlayVisible; keepOverlay() },
+        ) { a -> PlayerTexture(player, a, Modifier.fillMaxSize()) }
+    }
+
     @Composable
     fun Video(modifier: Modifier) {
         Box(modifier.background(Color.Black)) {
-            VideoSurface(player, Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().pointerInput(Unit) {
-                detectTapGestures { overlayVisible = !overlayVisible; keepOverlay() }
-            })
+            Picture(Modifier.matchParentSize(), panorama = !wide)
             // A still of the object while the video loads, as Frigate shows its snapshot first.
             if (!ps.appeared && !noRecording && posterUrl != null) {
                 RemoteImage(posterUrl, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
@@ -537,6 +557,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                     onRate = { rate = it; player.setPlaybackSpeed(it) },
                     large = wide, onUse = { keepOverlay() },
                     onMenuOpen = { menusOpen++ }, onMenuClose = { menusOpen-- },
+                    onSnapshot = { sharePicture() }, snapshotBusy = snapshotBusy,
                 )
             }
             if (ps.appeared) TimeLabel(Modifier.align(Alignment.TopStart).padding(10.dp))
@@ -799,8 +820,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
         if (immersive) {
             // Full-screen video. A tap shows or hides the controls; they hide by themselves after 4 seconds of playback.
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                VideoSurface(player, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { overlayVisible = !overlayVisible; keepOverlay() } })
+                Picture(Modifier.fillMaxSize())
                 if (!ps.appeared && !noRecording && posterUrl != null) RemoteImage(posterUrl, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 PlayerStatus(showPlay = !overlayVisible)
                 AnimatedVisibility(overlayVisible, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
@@ -867,7 +887,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                     )
                 } else {
                     Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                        Video(Modifier.fillMaxWidth().aspectRatio(aspect))
+                        Video(Modifier.fillMaxWidth().aspectRatio(if (Panorama.isPanoramic(aspect)) Panorama.BOX_ASPECT else aspect))
                         Scrubber(onDark = false)
                         Details()
                         Lifecycle()

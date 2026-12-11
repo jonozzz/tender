@@ -1014,7 +1014,8 @@ private fun TvPlaybackBody(state: PlaybackState, actions: PlaybackActions, openE
                                 }
                             }
                         }
-                        TvPill(stringResource(if (PlaybackSound.muted) R.string.playback_unmute else R.string.playback_mute),
+                        // A recording without sound has nothing to turn on.
+                        if (player.hasAudio) TvPill(stringResource(if (PlaybackSound.muted) R.string.playback_unmute else R.string.playback_mute),
                             icon = if (PlaybackSound.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp) {
                             PlaybackSound.toggle(); state.keepOverlay()
                         }
@@ -1115,7 +1116,7 @@ private fun LandscapeBody(state: PlaybackState, exporter: ClipExporter, actions:
                             OverlayMenuButton(RecordingPlayer.rateTitle(player.rate), stringResource(R.string.playback_speed), RecordingPlayer.rates,
                                 player.rate, RecordingPlayer::rateTitle, onOpen = { state.menusOpen++; state.keepOverlay() },
                                 onClose = { state.menusOpen--; state.keepOverlay() }) { player.changeRate(it); state.keepOverlay() }
-                            PlaybackSoundButton(onUse = state::keepOverlay)
+                            PlaybackSoundButton(onUse = state::keepOverlay, enabled = player.hasAudio)
                         }
                     }
                 }

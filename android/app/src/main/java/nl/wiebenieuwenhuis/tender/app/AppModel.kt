@@ -42,6 +42,9 @@ enum class TileStream(val raw: String) { Automatic("automatic"), Main("main"), S
 /** The app's look, as Frigate's Appearance menu: light, dark, or the system's. */
 enum class Appearance(val raw: String) { System("system"), Light("light"), Dark("dark") }
 
+/** What a screen does as you go back (the system's predictive back gesture or the back button). */
+enum class BackAnimation(val raw: String) { Zoom("zoom"), Slide("slide"), Fade("fade"), Off("off") }
+
 /** The app's state, shared by every screen, as `AppModel` in the iOS app. */
 object AppModel {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -112,6 +115,10 @@ object AppModel {
     /** Light, dark or the system's look; dark unless chosen otherwise. */
     var appearance by mutableStateOf(Appearance.entries.firstOrNull { it.raw == Prefs.string("appearance") } ?: Appearance.Dark); private set
     fun updateAppearance(v: Appearance) { appearance = v; Prefs.setString("appearance", v.raw) }
+
+    /** Zoom out, as Android does by default, unless chosen otherwise. */
+    var backAnimation by mutableStateOf(BackAnimation.entries.firstOrNull { it.raw == Prefs.string("backAnimation") } ?: BackAnimation.Zoom); private set
+    fun updateBackAnimation(v: BackAnimation) { backAnimation = v; Prefs.setString("backAnimation", v.raw) }
 
     var tileLive: TileLive
         get() = if (liveGrid) TileLive.Always else if (autoLive) TileLive.OnActivity else TileLive.Off

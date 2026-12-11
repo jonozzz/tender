@@ -55,3 +55,5 @@ app/src/main/java/nl/wiebenieuwenhuis/tender/
 - The app is dark by default, as the iOS app, with Light and System under Settings → Appearance
   (`TenderTheme`, system bars to match), with dynamic colours where available. Video and what is
   drawn on it stays dark. Use `MaterialTheme.colorScheme`; no hard-coded colours except behind video.
+- Going back animates as chosen under Settings → Back animation (zoom out, slide, fade or off;
+  `BackAnimation`, applied in `AppRoot`'s `NavHost`). Android only: iOS's swipe back is the system's.

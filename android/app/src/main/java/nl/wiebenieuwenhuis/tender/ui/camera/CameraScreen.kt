@@ -403,7 +403,7 @@ fun CameraScreen(route: CameraRoute) {
     fun snapshot() = scope.launch {
         snapshotBusy = true
         try {
-            val bytes = client.data("api/${camera.name}/latest.jpg")
+            val bytes = client.fullSizeSnapshot(camera.name)
             val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
             val file = File(dir, "${camera.name}-${System.currentTimeMillis() / 1000}.jpg").apply { writeBytes(bytes) }
             val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
@@ -554,7 +554,7 @@ fun CameraScreen(route: CameraRoute) {
         }
     }
 
-    val audioEnabled = player.hasAudio || player.activeMode != "mjpeg"
+    val audioEnabled = player.hasAudio
 
     if (AppChrome.pip) {
         // In the small window: the video alone.

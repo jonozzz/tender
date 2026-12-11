@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -121,6 +122,18 @@ fun newExoPlayer(): ExoPlayer {
     val factory = DefaultMediaSourceFactory(ctx).setDataSourceFactory(OkHttpDataSource.Factory(Http.client))
     val renderers = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
     return ExoPlayer.Builder(ctx, renderers).setMediaSourceFactory(factory).build()
+}
+
+private var wakeHolders = 0
+
+/** Keeps the screen on while `active` and this is in the composition. Counted, so one video ending does not release another's hold. */
+@Composable
+fun KeepScreenOn(active: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, active) {
+        if (active) { wakeHolders++; view.keepScreenOn = true }
+        onDispose { if (active && --wakeHolders == 0) view.keepScreenOn = false }
+    }
 }
 
 /** A player for recordings and clips, released when the composable leaves. Plays Frigate's HLS and MP4 with the login cookie. */

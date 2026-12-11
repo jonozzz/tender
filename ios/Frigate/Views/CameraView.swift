@@ -976,7 +976,7 @@ struct CameraView: View {
         snapshotBusy = true
         defer { snapshotBusy = false }
         do {
-            let data = try await client.data("api/\(camera.name)/latest.jpg")
+            let data = try await client.fullSizeSnapshot(camera: camera.name)
             guard let img = UIImage(data: data) else { throw FrigateError.notFrigate }
             share = ShareItem(items: [img])
         } catch {

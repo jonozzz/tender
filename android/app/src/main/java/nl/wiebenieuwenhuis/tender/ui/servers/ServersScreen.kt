@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -64,6 +65,7 @@ import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.ServerAddress
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.Appearance
+import nl.wiebenieuwenhuis.tender.app.BackAnimation
 import nl.wiebenieuwenhuis.tender.app.ConnectionStatus
 import nl.wiebenieuwenhuis.tender.app.Scope
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
@@ -142,6 +144,16 @@ fun ServersScreen(showsBack: Boolean = true) {
                             label = { stringResource(when (it) { Appearance.System -> R.string.appearance_system; Appearance.Light -> R.string.appearance_light; Appearance.Dark -> R.string.appearance_dark }) },
                             onSelect = { AppModel.updateAppearance(it) },
                             subtitle = stringResource(R.string.appearance_subtitle), icon = Icons.Outlined.Contrast,
+                        )
+                        RowDivider()
+                        ChoiceRow(
+                            stringResource(R.string.back_animation), BackAnimation.entries, AppModel.backAnimation,
+                            label = { stringResource(when (it) {
+                                BackAnimation.Zoom -> R.string.back_animation_zoom; BackAnimation.Slide -> R.string.back_animation_slide
+                                BackAnimation.Fade -> R.string.back_animation_fade; BackAnimation.Off -> R.string.back_animation_off
+                            }) },
+                            onSelect = { AppModel.updateBackAnimation(it) },
+                            subtitle = stringResource(R.string.back_animation_subtitle), icon = Icons.AutoMirrored.Outlined.ArrowBack,
                         )
                     }
                     Text(stringResource(R.string.about_line), Modifier.fillMaxWidth().padding(top = 20.dp),

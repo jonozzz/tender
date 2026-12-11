@@ -40,6 +40,7 @@ import nl.wiebenieuwenhuis.tender.api.jsonOf
 import nl.wiebenieuwenhuis.tender.api.obj
 import nl.wiebenieuwenhuis.tender.api.str
 import nl.wiebenieuwenhuis.tender.app.Prefs
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -141,6 +142,7 @@ object MseFallback {
 @Composable
 fun LivePlayerView(client: FrigateClient, camera: String, state: LivePlayerState, modifier: Modifier = Modifier, fill: Boolean = false) {
     val stream = state.stream.ifEmpty { camera }
+    KeepScreenOn(!state.suspended)
     // A new stream, a retry or coming back on screen gets another native attempt.
     LaunchedEffect(stream, state.reloadToken, state.suspended) { if (!state.suspended) state.nativeFailed = false }
     val native = !state.suspended && !state.talking && !state.nativeFailed && !MseFallback.failed(client, stream) &&

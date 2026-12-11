@@ -423,6 +423,24 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
     fun snapshotUrl(event: FrigateEvent, bbox: Boolean = true): String =
         urlString("api/events/${event.id}/snapshot.jpg", if (bbox) mapOf("bbox" to "1") else emptyMap())
     fun thumbnailUrl(review: ReviewItem): String? = review.thumbnailPath?.let { urlString(it) }
+    /**
+     * A still of the camera now, at the record stream's full size. `latest.jpg` comes from the detect stream
+     * (often 720p), so this asks for a frame of the recording instead. Frigate only has a recording after its
+     * segment is closed, so it tries a little back in time, and falls back to `latest.jpg` (no recording).
+     */
+    suspend fun fullSizeSnapshot(camera: String): ByteArray {
+        val now = System.currentTimeMillis() / 1000.0
+        for (age in listOf(12.0, 25.0)) {
+            try {
+                return data("api/$camera/recordings/${String.format(java.util.Locale.US, "%.3f", now - age)}/snapshot.jpg", timeoutSeconds = 20)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        return data("api/$camera/latest.jpg")
+    }
+
     /** A recording frame at a moment. */
     fun recordingSnapshotUrl(camera: String, time: Double, height: Int? = null): String =
         urlString("api/$camera/recordings/${time.toLong()}/snapshot.jpg", mapOf("height" to height?.toString()))

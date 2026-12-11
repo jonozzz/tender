@@ -152,11 +152,14 @@ import nl.wiebenieuwenhuis.tender.ui.components.MonoDigits
 import nl.wiebenieuwenhuis.tender.ui.components.RemoteImage
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionLabel
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import nl.wiebenieuwenhuis.tender.ui.components.load
 import nl.wiebenieuwenhuis.tender.ui.components.rememberVideoPlayer
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import nl.wiebenieuwenhuis.tender.ui.explore.ObjectDescriptionSection
+import nl.wiebenieuwenhuis.tender.ui.exports.FileShare
 import nl.wiebenieuwenhuis.tender.ui.explore.Panorama
+import nl.wiebenieuwenhuis.tender.ui.explore.zoomable
 import nl.wiebenieuwenhuis.tender.ui.playback.PlayerTexture
 import nl.wiebenieuwenhuis.tender.ui.playback.VideoOverlayControls
 import nl.wiebenieuwenhuis.tender.ui.playback.ZoomableContent
@@ -213,6 +216,8 @@ private class PlayerState {
     /** Frames have been on screen: the still goes and stays gone when paused. */
     var appeared by mutableStateOf(false)
     var scrubbing by mutableStateOf(false)
+    /** The clip has a sound track. */
+    var hasAudio by mutableStateOf(false)
 }
 
 /** A spinner in a given colour, for buttons on the video and coloured buttons. */
@@ -231,6 +236,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
     val player = rememberVideoPlayer()
     FollowPlaybackSound(player)
     val ps = remember { PlayerState() }
+    KeepScreenOn(ps.wantsToPlay)
     val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
     val tallEnough = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val wide = tallEnough && nl.wiebenieuwenhuis.tender.ui.components.isWideLayout()
@@ -304,6 +310,9 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
             }
             override fun onPlayerError(error: PlaybackException) { ps.error = error.localizedMessage ?: error.errorCodeName }
             override fun onRenderedFirstFrame() { ps.appeared = true }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (!tracks.isEmpty) ps.hasAudio = tracks.containsType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
+            }
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
             }
@@ -526,7 +535,8 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
             }
             RoundButton(Icons.Filled.Forward10, stringResource(R.string.review_forward_10), 48) { seek(ps.position + 10); keepOverlay() }
             RoundButton(if (PlaybackSound.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                stringResource(if (PlaybackSound.muted) R.string.playback_unmute else R.string.playback_mute), 48) {
+                stringResource(if (PlaybackSound.muted) R.string.playback_unmute else R.string.playback_mute), 48,
+                Modifier.alpha(if (ps.hasAudio) 1f else 0.4f), enabled = ps.hasAudio) {
                 PlaybackSound.toggle(); keepOverlay()
             }
         }
@@ -582,7 +592,7 @@ private fun EventDetail(route: EventRoute, conn: ServerConnection, item: ReviewI
                     onRate = { rate = it; player.setPlaybackSpeed(it) },
                     large = wide, onUse = { keepOverlay() },
                     onMenuOpen = { menusOpen++ }, onMenuClose = { menusOpen-- },
-                    onSnapshot = { sharePicture() }, snapshotBusy = snapshotBusy,
+                    onSnapshot = { sharePicture() }, snapshotBusy = snapshotBusy, hasAudio = ps.hasAudio,
                 )
             }
             if (ps.appeared) TimeLabel(Modifier.align(Alignment.TopStart).padding(10.dp))
@@ -1090,8 +1100,8 @@ private fun timeRangeText(start: Double, end: Double?): String {
 
 /** A round translucent button over the video. */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, size: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier.size(size.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
+private fun RoundButton(icon: ImageVector, label: String, size: Int, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = modifier.size(size.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
         Icon(icon, label, Modifier.size((size * 0.55f).dp), tint = Color.White)
     }
 }
@@ -1161,9 +1171,28 @@ private fun EventScrubber(
 @Composable
 private fun SnapshotViewer(e: FrigateEvent, conn: ServerConnection, onClose: () -> Unit) {
     val c = conn.client ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    fun share() {
+        if (sharing) return
+        sharing = true
+        scope.launch {
+            try {
+                val file = FileShare.cacheFile("${e.camera}_${e.id}.jpg")
+                c.download(c.snapshotUrl(e), file)
+                FileShare.share(context, file, "image/jpeg")
+            } catch (ex: Exception) {
+                errorMessage = ex.message ?: ex.toString()
+            } finally {
+                sharing = false
+            }
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            RemoteImage(if (e.hasSnapshot == true) c.snapshotUrl(e) else c.thumbnailUrl(e), Modifier.fillMaxSize().safeDrawingPadding(),
+            RemoteImage(if (e.hasSnapshot == true) c.snapshotUrl(e) else c.thumbnailUrl(e), Modifier.fillMaxSize().safeDrawingPadding().zoomable(),
                 contentScale = ContentScale.Fit, contentDescription = Format.labelName(e.label))
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().safeDrawingPadding().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1172,8 +1201,16 @@ private fun SnapshotViewer(e: FrigateEvent, conn: ServerConnection, onClose: () 
                 }
                 LabelTag(e.label, fontSize = 12)
                 Text("${cameraName(conn, e.camera)} · ${Format.time(e.startTime, seconds = true)}", color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                // Only a real snapshot can be shared, and a TV has nothing to share to.
+                if (e.hasSnapshot == true && !Tv.isTv) {
+                    IconButton(onClick = { share() }, modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
+                        if (sharing) Spinner(Color.White) else Icon(Icons.Outlined.Share, stringResource(R.string.explore_share_snapshot), tint = Color.White)
+                    }
+                }
             }
+            errorMessage?.let { MessageDialog(stringResource(R.string.review_something_went_wrong), it) { errorMessage = null } }
         }
     }
 }

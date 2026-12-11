@@ -6,6 +6,10 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.BackEventCompat
+import nl.wiebenieuwenhuis.tender.app.BackAnimation
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.Alignment
@@ -139,6 +143,18 @@ object AppChrome {
     var pipParams: android.app.PictureInPictureParams? = null
 }
 
+/** The screen coming back into view when going back; with the animation off it is simply there. */
+private fun backEnter(): EnterTransition =
+    if (AppModel.backAnimation == BackAnimation.Off) EnterTransition.None else fadeIn()
+
+/** The screen going away when going back, as chosen in Settings. [leftEdge]: the gesture starts at the left edge. */
+private fun backExit(leftEdge: Boolean): ExitTransition = when (AppModel.backAnimation) {
+    BackAnimation.Zoom -> scaleOut(targetScale = 0.7f)
+    BackAnimation.Slide -> slideOutHorizontally { if (leftEdge) it else -it } + fadeOut()
+    BackAnimation.Fade -> fadeOut()
+    BackAnimation.Off -> ExitTransition.None
+}
+
 private data class Section(val route: Any, val title: Int, val icon: ImageVector, val badge: () -> Int = { 0 })
 
 /** The phone's tabs; a wide window shows every section in the rail instead of "More". */
@@ -217,6 +233,9 @@ fun AppRoot(activity: MainActivity) {
             NavHost(
                 nav, startDestination = LiveTab,
                 enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
+                popEnterTransition = { backEnter() }, popExitTransition = { if (AppModel.backAnimation == BackAnimation.Zoom) fadeOut() else backExit(leftEdge = false) },
+                predictivePopEnterTransition = { backEnter() },
+                predictivePopExitTransition = { edge -> backExit(leftEdge = edge != BackEventCompat.EDGE_RIGHT) },
             ) {
                 composable<LiveTab> { LiveScreen() }
                 composable<ReviewTab> { ReviewScreen() }

@@ -53,6 +53,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,6 +81,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -92,6 +94,7 @@ import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.app.Prefs
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import nl.wiebenieuwenhuis.tender.ui.components.newExoPlayer
 import kotlin.math.abs
 
@@ -135,6 +138,8 @@ class RecordingPlayer(private val scope: CoroutineScope) {
     /** The new item's start, until it is ready. */
     var pendingStart by mutableStateOf<Double?>(null); private set
     var videoAspect by mutableFloatStateOf(0f); private set
+    /** Whether the recording has a sound track (from its tracks once they are known). */
+    var hasAudio by mutableStateOf(false); private set
     private var url: String? = null
     private var retries = 0
     private var ticker: Job? = null
@@ -179,6 +184,10 @@ class RecordingPlayer(private val scope: CoroutineScope) {
 
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!tracks.isEmpty) hasAudio = tracks.containsType(C.TRACK_TYPE_AUDIO)
             }
         })
         ticker = scope.launch {
@@ -308,6 +317,7 @@ fun rememberRecordingPlayer(): RecordingPlayer {
     val scope = rememberCoroutineScope()
     val player = remember { RecordingPlayer(scope) }
     DisposableEffect(player) { onDispose { player.release() } }
+    KeepScreenOn(player.wantsToPlay)
     // The activity's own lifecycle, not the screen's: a screen covered by another one keeps playing.
     var owner: Context? = LocalContext.current
     while (owner != null && owner !is LifecycleOwner) owner = (owner as? ContextWrapper)?.baseContext
@@ -429,15 +439,17 @@ fun OverlayButton(
     description: String,
     size: Dp = 44.dp,
     busy: Boolean = false,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .size(size)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -511,7 +523,7 @@ fun PlaybackOverlayControls(
         playing = player.wantsToPlay, rate = player.rate,
         onSkip = { player.skip(it) }, onTogglePlay = togglePlay ?: player::toggle, onRate = { player.changeRate(it) },
         modifier = modifier, large = large, onUse = onUse, onMenuOpen = onMenuOpen, onMenuClose = onMenuClose,
-        onSnapshot = onSnapshot, snapshotBusy = snapshotBusy,
+        onSnapshot = onSnapshot, snapshotBusy = snapshotBusy, hasAudio = player.hasAudio,
     )
 }
 
@@ -530,6 +542,7 @@ fun VideoOverlayControls(
     onMenuClose: () -> Unit = {},
     onSnapshot: (() -> Unit)? = null,
     snapshotBusy: Boolean = false,
+    hasAudio: Boolean = true,
 ) {
     val size = if (large) 56.dp else 44.dp
     Row(modifier.padding(if (large) 16.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else 10.dp),
@@ -546,17 +559,17 @@ fun VideoOverlayControls(
             RecordingPlayer::rateTitle, size, onOpen = { onMenuOpen(); onUse() }, onClose = { onMenuClose(); onUse() },
         ) { onRate(it); onUse() }
         if (onSnapshot != null) OverlayButton(Icons.Filled.PhotoCamera, stringResource(R.string.snapshot), size, busy = snapshotBusy) { onSnapshot(); onUse() }
-        PlaybackSoundButton(size, onUse)
+        PlaybackSoundButton(size, onUse, enabled = hasAudio)
     }
 }
 
-/** Turns the sound of recordings off and on ([PlaybackSound]). */
+/** Turns the sound of recordings off and on ([PlaybackSound]). `enabled` false: the recording has no sound. */
 @Composable
-fun PlaybackSoundButton(size: Dp = 44.dp, onUse: () -> Unit = {}) {
+fun PlaybackSoundButton(size: Dp = 44.dp, onUse: () -> Unit = {}, enabled: Boolean = true) {
     val muted = PlaybackSound.muted
     OverlayButton(
         if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-        stringResource(if (muted) R.string.playback_unmute else R.string.playback_mute), size,
+        stringResource(if (muted) R.string.playback_unmute else R.string.playback_mute), size, enabled = enabled,
     ) { PlaybackSound.toggle(); onUse() }
 }
 

@@ -623,6 +623,22 @@ final class FrigateClient: @unchecked Sendable {
 
     // MARK: Media URLs
 
+    /// A still of the camera now, at the record stream's full size. `latest.jpg` comes from the detect
+    /// stream (often 720p), so this asks for a frame of the recording instead. Frigate only has a recording
+    /// after its segment is closed, so it tries a little back in time, and falls back to `latest.jpg`.
+    func fullSizeSnapshot(camera: String) async throws -> Data {
+        let now = Date().timeIntervalSince1970
+        for age in [12.0, 25.0] {
+            do {
+                return try await data("api/\(camera)/recordings/\(String(format: "%.3f", now - age))/snapshot.jpg", timeout: 20)
+            } catch {
+                try Task.checkCancellation()
+                continue
+            }
+        }
+        return try await data("api/\(camera)/latest.jpg")
+    }
+
     func latestImageURL(camera: String, height: Int? = nil) -> URL {
         if let t = ScreenshotMode.liveTime {
             return url("api/\(camera)/recordings/\(Int(t))/snapshot.jpg", query: ["height": height.map(String.init)])

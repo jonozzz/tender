@@ -13,6 +13,12 @@
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
+    <string name="back_animation">Back animation</string>
+    <string name="back_animation_subtitle">How a screen leaves when you go back</string>
+    <string name="back_animation_zoom">Zoom out</string>
+    <string name="back_animation_slide">Slide</string>
+    <string name="back_animation_fade">Fade</string>
+    <string name="back_animation_off">Off</string>
     <string name="about_line">Tender for Frigate · connects directly to your Frigate NVR servers. Not affiliated with the Frigate project.</string>
     <string name="version_line">Version %1$s (%2$d)</string>
     <string name="active_server">Active server</string>

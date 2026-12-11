@@ -37,6 +37,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
@@ -203,10 +204,13 @@ class LiveEntry internal constructor(internal val key: String, context: android.
     fun setMuted(muted: Boolean) {
         exo.volume = if (muted) 0f else 1f
         val params = exo.trackSelectionParameters
-        if (C.TRACK_TYPE_AUDIO in params.disabledTrackTypes != muted) {
-            exo.trackSelectionParameters = params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, muted).build()
+        val off = muted || audioFailed
+        if (C.TRACK_TYPE_AUDIO in params.disabledTrackTypes != off) {
+            exo.trackSelectionParameters = params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, off).build()
         }
     }
+    /** The device could not decode the stream's audio: it plays without, and asks go2rtc for AAC only. */
+    @Volatile internal var audioFailed = false; private set
     private val main = Handler(Looper.getMainLooper())
     private var retries = 0
     private var stopped = false
@@ -228,6 +232,17 @@ class LiveEntry internal constructor(internal val key: String, context: android.
             hasAudio = tracks.containsType(C.TRACK_TYPE_AUDIO)
         }
         override fun onPlayerError(error: PlaybackException) {
+            // The audio decoder died (some devices' FLAC decoder on go2rtc's FLAC): carry on
+            // without sound, as the video is fine. Counting it as a dropped connection would
+            // restart the stream every few seconds, as the first frame resets the retries.
+            if (!audioFailed && error is ExoPlaybackException && error.type == ExoPlaybackException.TYPE_RENDERER &&
+                error.rendererFormat?.sampleMimeType?.startsWith("audio/") == true) {
+                audioFailed = true
+                hasAudio = false
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+                connect()
+                return
+            }
             // Before the first frame: this device cannot play it here (codec, no data). Once it
             // played: a dropped connection, tried again a few times.
             if (!played || ++retries > 3) {
@@ -307,19 +322,26 @@ class LiveEntry internal constructor(internal val key: String, context: android.
          * decoder for it, AAC, and FLAC and Opus when it has those decoders (without an audio
          * codec go2rtc sends video only; go2rtc sends G.711 cameras' audio as FLAC).
          */
-        val request: String by lazy {
+        private fun decodes(mime: String) = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+            }
+        }.getOrDefault(false)
+
+        private fun build(extraAudio: Boolean): String {
             val codecs = mutableListOf("avc1.640029", "avc1.64002A", "avc1.640033")
-            fun decodes(mime: String) = runCatching {
-                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-                    !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
-                }
-            }.getOrDefault(false)
             if (decodes("video/hevc")) codecs += "hvc1.1.6.L153.B0"
             codecs += listOf("mp4a.40.2", "mp4a.40.5")
-            if (decodes("audio/flac")) codecs += "flac"
-            if (decodes("audio/opus")) codecs += "opus"
-            """{"type":"mse","value":"${codecs.joinToString(",")}"}"""
+            if (extraAudio && decodes("audio/flac")) codecs += "flac"
+            if (extraAudio && decodes("audio/opus")) codecs += "opus"
+            return """{"type":"mse","value":"${codecs.joinToString(",")}"}"""
         }
+
+        private val full by lazy { build(true) }
+        private val aacOnly by lazy { build(false) }
+
+        /** `audioFailed`: without FLAC and Opus, which this device's decoders did not take. */
+        fun request(audioFailed: Boolean) = if (audioFailed) aacOnly else full
     }
 }
 
@@ -380,7 +402,7 @@ private class MseDataSource(private val session: LiveEntry) : BaseDataSource(tru
         val req = Request.Builder().url(session.client.liveSocketUrl(session.stream, "mse")).build()
         socket = Http.client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(LiveEntry.request)
+                webSocket.send(LiveEntry.request(session.audioFailed))
             }
             /** An HEVC init segment, held until the first fragment shows its real parameter sets. */
             private var pendingInit: ByteArray? = null

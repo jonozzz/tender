@@ -100,13 +100,18 @@ class PreviewScrubber(private val scope: CoroutineScope) {
 
     /** Loads the list of preview files for a camera and period. */
     suspend fun prepare(client: FrigateClient, camera: String, start: Double, end: Double) {
+        val current = ++generation
         this.client = client
         this.camera = camera
         frames = emptyList()
         framesLoaded = 0.0
         loadedSrc = null
-        previews = runCatching { client.previews(camera, start, end) }.getOrDefault(emptyList())
+        val list = runCatching { client.previews(camera, start, end) }.getOrDefault(emptyList())
+        if (current == generation) previews = list
     }
+
+    /** Counts prepare() calls, so a list that arrives after another camera was picked is dropped. */
+    private var generation = 0
 
     /** Shows the preview frame nearest to `wall`, or hides the preview when there is none. */
     fun show(wall: Double) {

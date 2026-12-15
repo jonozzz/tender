@@ -44,9 +44,13 @@ struct SidebarRoot: View {
             MacWindow.fullScreenEnded()
             MacWindow.applyTitleBarInset(fullScreen: false, videoFills: false)
             if model.immersive { model.immersive = false }
+            UIMenuSystem.main.setNeedsRebuild()
         }
         .onReceive(NotificationCenter.default.publisher(for: MacWindow.willEnterFullScreen)) { _ in
             MacWindow.applyTitleBarInset(fullScreen: true, videoFills: model.immersive)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MacWindow.didEnterFullScreen)) { _ in
+            UIMenuSystem.main.setNeedsRebuild()
         }
     }
 

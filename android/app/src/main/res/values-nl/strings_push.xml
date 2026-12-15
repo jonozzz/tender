@@ -6,6 +6,15 @@
     <string name="push_intro">Frigate stuurt zijn meldingen via de relay naar Google, versleuteld voor dit apparaat.</string>
     <string name="push_unavailable">Pushmeldingen zijn niet beschikbaar in deze versie van de app.</string>
     <string name="push_servers">Servers</string>
+    <string name="push_sound">Geluid</string>
+    <string name="sound_default">Standaard</string>
+    <string name="sound_soft">Zacht</string>
+    <string name="sound_chime">Klokje</string>
+    <string name="sound_doorbell">Deurbel</string>
+    <string name="sound_ping">Ping</string>
+    <string name="sound_pulse">Puls</string>
+    <string name="sound_siren">Sirene</string>
+    <string name="sound_none">Geen geluid</string>
     <string name="push_server_offline">De server is offline.</string>
     <string name="push_denied">Meldingen staan uit voor Tender in de systeeminstellingen.</string>
     <string name="push_no_token">Google gaf dit apparaat geen pushadres. Pushmeldingen hebben Google Play-services nodig.</string>

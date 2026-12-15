@@ -45,6 +45,30 @@ enum ProxyHeaders {
         return out
     }
 
+    /// `headers` with `Authorization: Basic` for `user` and `password` in place of any
+    /// Authorization header among them, when `basic` (the server signs in at its proxy).
+    static func with(_ headers: [String: String], basic: Bool, user: String?, password: String?) -> [String: String] {
+        guard basic, let user, !user.isEmpty else { return headers }
+        var out = headers.filter { $0.key.lowercased() != "authorization" }
+        out["Authorization"] = "Basic " + Data("\(user):\(password ?? "")".utf8).base64EncodedString()
+        return out
+    }
+
+    /// Everything a request to `server` carries: its headers and, with Basic auth, its sign-in.
+    static func all(for server: ServerConfig) -> [String: String] {
+        with(dictionary(stored(for: server.id)), basic: server.basicAuth == true, user: server.username, password: server.password)
+    }
+
+    /// The user name and password in a `Basic` Authorization header, for a page's own requests that
+    /// the proxy challenges (web views cannot add headers to those).
+    static func basicCredential(_ headers: [String: String]) -> URLCredential? {
+        guard let value = headers.first(where: { $0.key.lowercased() == "authorization" })?.value,
+              value.lowercased().hasPrefix("basic "),
+              let data = Data(base64Encoded: String(value.dropFirst(6)).trimmingCharacters(in: .whitespaces)),
+              let pair = String(data: data, encoding: .utf8), let colon = pair.firstIndex(of: ":") else { return nil }
+        return URLCredential(user: String(pair[..<colon]), password: String(pair[pair.index(after: colon)...]), persistence: .forSession)
+    }
+
     // MARK: Stored per server
 
     private static func account(_ id: UUID) -> String { id.uuidString + ".headers" }
@@ -75,7 +99,7 @@ enum ProxyHeaders {
     static func update(servers: [ServerConfig]) {
         var map: [String: [String: String]] = [:]
         for server in servers {
-            let headers = dictionary(stored(for: server.id))
+            let headers = all(for: server)
             guard !headers.isEmpty else { continue }
             for raw in [server.url, server.remoteURL] {
                 guard let host = raw.flatMap(ServerConfig.normalizedURL)?.host?.lowercased() else { continue }

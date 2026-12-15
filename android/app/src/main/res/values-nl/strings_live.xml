@@ -111,4 +111,9 @@
     <string name="tile_size_wide">Breed</string>
     <string name="tile_size_tall">Hoog</string>
     <string name="tile_size_large">Groot</string>
+    <string name="tile_unmute">Geluid aan</string>
+    <string name="tile_mute">Geluid uit</string>
+    <string name="unmute_all_cameras">Geluid aan voor alle camera\'s</string>
+    <string name="mute_all_cameras">Geluid uit voor alle camera\'s</string>
+    <string name="sound_on">Geluid aan</string>
 </resources>

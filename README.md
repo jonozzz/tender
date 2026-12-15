@@ -11,7 +11,7 @@ Website: [sweebee.github.io/tender](https://sweebee.github.io/tender/)
 | App | Folder | Built with | Requires | Get it |
 | --- | --- | --- | --- | --- |
 | iPhone, iPad and Mac | [`ios/`](ios) | SwiftUI, Mac Catalyst, no third-party dependencies | iOS 17, macOS 14, Xcode 26 | [App Store](https://apps.apple.com/app/id6833388470), [TestFlight](https://testflight.apple.com/join/s6KEWhy1) |
-| Android and Android TV | [`android/`](android) | Kotlin, Jetpack Compose, Material 3 | Android 9 (API 28) | [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender) |
+| Android and Android TV | [`android/`](android) | Kotlin, Jetpack Compose, Material 3 | Android 9 (API 28) | [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender), [test builds](#android-test-builds) |
 
 Both apps have the same screens and follow Frigate's web UI for names and flows. A feature or
 fix in one goes into the other too, unless the platform does not allow it.
@@ -115,7 +115,8 @@ open ios/Frigate.xcodeproj
 
 Pick an iPhone simulator, or "My Mac (Mac Catalyst)", and run.
 
-**Android:** install it from [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender).
+**Android:** install it from [Google Play](https://play.google.com/store/apps/details?id=nl.wiebenieuwenhuis.tender),
+or get the test builds (see [Android test builds](#android-test-builds)).
 To build it yourself, from `android/`:
 
 ```bash
@@ -144,11 +145,11 @@ of them.
 | Exports | Frigate's exports and cases: play, share, save, rename, move between cases, delete |
 | Face Library | Recent recognitions and known faces: train, reclassify, upload, rename, delete |
 | Classification | Frigate's custom classification models: examples, training and the new-model wizard |
-| Notifications | Frigate's own notifications as native push notifications (iPhone, iPad and Android), switched on per server: the camera, what it saw, who and the zones, in your language, with a thumbnail; a newer notification for the same review replaces the earlier one, and tapping one opens it. Frigate's notifications can also be paused and resumed per camera |
+| Notifications | Frigate's own notifications as native push notifications (iPhone, iPad and Android), switched on per server: the camera, what it saw, who and the zones, in your language, with a thumbnail; a newer notification for the same review replaces the earlier one, and tapping one opens it. A sound of your choice tells them apart from other notifications. Frigate's notifications can also be paused and resumed per camera |
 | Chat | Ask Frigate's GenAI chat about your cameras and events, with streamed answers (when a server has a GenAI provider with the chat role, Frigate 0.18+) |
 | Settings | Servers (add, edit, remove, reorder; login, a remote address, a client certificate and custom headers), Live settings, and per server Frigate's own settings: cameras, record, detect, objects, motion, review, audio, enrichments, profiles, users, zones and masks (with an editor), streams, camera address, add-camera wizard, system status and logs, config editor, Frigate's web interface, restart |
 | Android TV | Runs on Android TV with the remote: Live as a camera wall that fills the screen when you leave the remote alone, panels instead of menus, hold OK for more on a card, horizontal timelines, and the screen stays on while Live plays |
-| Everywhere | Dark by default, or light or as the system (Settings → Appearance), pinch to zoom on live and recorded video, lighter streams on mobile data, landscape with an overlay that hides on tap, English, Dutch, German and Hungarian (follows the device language) |
+| Everywhere | Dark by default, or light or as the system (Settings → Appearance), pinch to zoom on live and recorded video, lighter streams on mobile data, landscape with an overlay that hides on tap, English, Dutch, German, Hungarian and Russian (follows the device language) |
 
 What Frigate allows only admins (switching cameras and masks, deleting, renaming, settings) is
 hidden from viewers or shown disabled, as in Frigate's web UI.
@@ -163,7 +164,9 @@ from the Android key store on Android. See [docs/client-certificates.md](docs/cl
 
 For a proxy or tunnel that lets a request through only with a header (Pangolin's header
 authentication, Cloudflare Access service tokens), a server can carry custom headers, sent only to
-that server's addresses. See [docs/custom-headers.md](docs/custom-headers.md).
+that server's addresses. A proxy that signs in with a username and password (Authentik, basic
+auth) can take the server's own username and password: set Sign in with to Proxy (Basic). See
+[docs/custom-headers.md](docs/custom-headers.md).
 
 ## Implementation notes
 
@@ -246,12 +249,34 @@ group "Testers".
 App Store Connect: "Tender for Frigate" (bundle ID `nl.wiebenieuwenhuis.frigate`, team
 EBTM3728EJ). The internal group "Intern" gets every build automatically.
 
-The Android app has no store release yet.
+## Android test builds
+
+Anyone can test new Android builds before they reach the store:
+
+1. Join the Google Group
+   [tender-for-frigate-testers](https://groups.google.com/g/tender-for-frigate-testers) with the
+   Google account you use in the Play Store.
+2. Open <https://play.google.com/apps/testing/nl.wiebenieuwenhuis.tender> and choose
+   *Become a tester*.
+3. Install or update Tender from Google Play; you get the test build in place of the store
+   version. To go back, leave the test on the same page, then uninstall and reinstall Tender.
+
+Feedback goes to the [issues](https://github.com/sweebee/tender/issues).
+
+## Releasing (Android)
+
+```bash
+android/scripts/play-upload.py --build "<what changed>"   # closed test track Alpha
+```
+
+The script builds the signed bundle and uploads it to the closed test track with the Play
+Developer API; Google reviews it before testers get it. Production releases are promoted in
+Play Console. Setup: [docs/android-testing.md](docs/android-testing.md).
 
 ## Contributing
 
 Contributions are welcome, also when made with an AI coding agent. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs: both apps, Dutch, German and Hungarian strings, the UX
+[CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs: both apps, Dutch, German, Hungarian and Russian strings, the UX
 rules, and what was tested.
 
 ## Repository layout

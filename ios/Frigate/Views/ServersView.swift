@@ -132,6 +132,8 @@ struct ServersView: View {
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .card()
 
+                    AppLockCard()
+
                     #if !targetEnvironment(macCatalyst)
                     NavigationLink {
                         PushSettingsView()
@@ -389,5 +391,65 @@ struct ReorderServersSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// App lock: a switch, and once on, how soon coming back asks again.
+private struct AppLockCard: View {
+    private var lock = AppLock.shared
+    @State private var available = AppLock.shared.available
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Toggle(isOn: Binding(get: { lock.enabled }, set: { on in Task { await lock.setEnabled(on) } })) {
+                HStack(spacing: 12) {
+                    Image(systemName: "lock")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 32, height: 32)
+                        .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("App lock").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(available ? L("\(lock.methodName) when opening Tender") : L("Set a passcode on this device to use the app lock."))
+                            .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+                    }
+                }
+            }
+            .disabled((!available && !lock.enabled) || lock.authenticating)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+
+            if lock.enabled {
+                Divider().overlay(Theme.cardBorder).padding(.leading, 58)
+                HStack(spacing: 12) {
+                    Text("Require").font(.system(size: 15)).foregroundStyle(Theme.text)
+                        .padding(.leading, 44)
+                    Spacer()
+                    Menu {
+                        ForEach(AppLock.Delay.allCases, id: \.self) { choice in
+                            Button { lock.delay = choice } label: {
+                                if choice == lock.delay { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(lock.delay.title).font(.system(size: 15, weight: .medium))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+            }
+        }
+        .card()
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            available = AppLock.shared.available
+        }
     }
 }

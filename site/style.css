@@ -429,6 +429,41 @@ p, li, dd, .flow span { text-wrap: pretty; }
 .foot a { color: var(--text2); }
 .foot a:hover { color: var(--text); }
 
+/* Installers page */
+
+.eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+.cta.center { justify-content: center; }
+h3 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+
+.pillars { padding-top: 140px; }
+.cols { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
+.cols > div { padding-top: 24px; border-top: 1px solid var(--line); }
+.cols ul, .price ul { list-style: none; padding: 0; margin-top: 14px; }
+.cols li, .price li { position: relative; padding: 7px 0 7px 22px; color: var(--text2); font-size: 16px; line-height: 1.5; }
+.cols li::before, .price li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 15px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.pricing, .faq { padding-top: 140px; }
+.price-cols { margin-top: 40px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+.price { padding: 32px; background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; }
+.price-when { margin-top: 2px; font-size: 15px; color: var(--text3); }
+.faq .list { grid-template-columns: 1fr; max-width: 900px; }
+.faq .list div { grid-template-columns: 300px 1fr; }
+
+.close-lede { margin-top: 14px; color: var(--text2); max-width: 46ch; }
+.close .cta { margin-top: 28px; }
+
+.installers-cta { padding-top: 140px; }
+
 /* Smaller screens */
 
 @media (max-width: 1020px) {
@@ -447,6 +482,8 @@ p, li, dd, .flow span { text-wrap: pretty; }
   .flow { grid-template-columns: repeat(2, 1fr); row-gap: 40px; }
   .list { grid-template-columns: 1fr; }
   .oss-in { grid-template-columns: 1fr; }
+  .cols { grid-template-columns: 1fr; gap: 32px; }
+  .faq .list div { grid-template-columns: 220px 1fr; }
 }
 
 @media (max-width: 680px) {
@@ -471,7 +508,10 @@ p, li, dd, .flow span { text-wrap: pretty; }
 
   .screen[data-shape="phone"] img { width: 240px; border-radius: 30px; }
   .screen[data-shape="wide"] img { border-width: 5px; border-radius: 10px; }
-  .notify, .tv, .more-features, .privacy, .oss { padding-top: 96px; }
+  .notify, .tv, .more-features, .privacy, .oss, .pillars, .pricing, .faq, .installers-cta { padding-top: 96px; }
+  .price-cols { grid-template-columns: 1fr; }
+  .price { padding: 24px; }
+  .faq .list div { grid-template-columns: 1fr; }
   .flow { grid-template-columns: 1fr; }
   .tv-frame img { border-width: 5px; border-radius: 10px; }
   .list div { grid-template-columns: 1fr; gap: 4px; }

@@ -24,7 +24,22 @@ data class ServerConfig(
     val certAlias: String? = null,
     /** SHA-256 fingerprints of server certificates the user trusts for this server (Frigate's own on port 8971). */
     val trustedCertificates: List<String>? = null,
+    /**
+     * Signs in at a proxy in front of Frigate (Authentik, nginx basic auth) instead of at Frigate:
+     * the username and password go with every request as `Authorization: Basic` ([ProxyHeaders])
+     * and the app does not log in to Frigate itself.
+     */
+    val basicAuth: Boolean? = null,
+    /**
+     * Signs in on the login page of a proxy in front of Frigate (Authentik, Authelia, Cloudflare
+     * Access) in the app; its cookies go with every request ([nl.wiebenieuwenhuis.tender.api.ProxyLogin])
+     * and the app does not log in to Frigate itself.
+     */
+    val webLogin: Boolean? = null,
 ) {
+    /** The app logs in to Frigate itself, not at a proxy in front of it. */
+    val signsInAtFrigate: Boolean get() = basicAuth != true
+
     val initial: String get() = (name.trim().firstOrNull() ?: 'F').uppercase()
 
     var password: String?

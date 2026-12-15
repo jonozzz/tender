@@ -55,32 +55,62 @@ enum PushShared {
     static let pauseCategory = "camera-pause"
     static let pauseMinutes = [30, 60, 480]
 
-    private static var query: [String: Any] {
+    private static func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "nl.wiebenieuwenhuis.frigate.push",
-            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccount as String: account,
             kSecAttrAccessGroup as String: keychainGroup,
         ]
     }
 
-    static func load() -> [Subscription] {
-        var q = query
+    private static func read(_ account: String) -> Data? {
+        var q = query(account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return [] }
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess else { return nil }
+        return out as? Data
+    }
+
+    private static func write(_ data: Data, _ account: String) {
+        // Readable by the extension after the first unlock, when pushes arrive on a locked phone.
+        let update: [String: Any] = [kSecValueData as String: data,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        if SecItemUpdate(query(account) as CFDictionary, update as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(query(account).merging(update) { $1 } as CFDictionary, nil)
+        }
+    }
+
+    static func load() -> [Subscription] {
+        guard let data = read(keychainAccount) else { return [] }
         return (try? JSONDecoder().decode([Subscription].self, from: data)) ?? []
     }
 
     static func save(_ subs: [Subscription]) {
         guard let data = try? JSONEncoder().encode(subs) else { return }
-        // Readable by the extension after the first unlock, when pushes arrive on a locked phone.
-        let update: [String: Any] = [kSecValueData as String: data,
-                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        if SecItemUpdate(query as CFDictionary, update as CFDictionary) == errSecItemNotFound {
-            SecItemAdd(query.merging(update) { $1 } as CFDictionary, nil)
+        write(data, keychainAccount)
+    }
+
+    /// The sound Frigate's notifications play on this device. The files are in the app
+    /// (Resources/Sounds, from scripts/notification-sounds.py), where iOS finds them for the
+    /// extension too.
+    enum Sound: String, CaseIterable {
+        case standard = "default", soft, chime, doorbell, ping, pulse, siren, none
+
+        /// The sound file, for the ones that are not the system's.
+        var file: String? {
+            switch self {
+            case .standard, .none: nil
+            default: rawValue + ".caf"
+            }
         }
+    }
+
+    /// Kept with the subscriptions, in the keychain the extension shares.
+    static var sound: Sound {
+        get { read("push-sound").flatMap { Sound(rawValue: String(decoding: $0, as: UTF8.self)) } ?? .standard }
+        set { write(Data(newValue.rawValue.utf8), "push-sound") }
     }
 
     /// What Frigate puts in a notification.

@@ -111,4 +111,9 @@
     <string name="tile_size_wide">Breit</string>
     <string name="tile_size_tall">Hoch</string>
     <string name="tile_size_large">Groß</string>
+    <string name="tile_unmute">Ton an</string>
+    <string name="tile_mute">Ton aus</string>
+    <string name="unmute_all_cameras">Ton an für alle Kameras</string>
+    <string name="mute_all_cameras">Ton aus für alle Kameras</string>
+    <string name="sound_on">Ton an</string>
 </resources>

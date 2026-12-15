@@ -6,6 +6,15 @@
     <string name="push_intro">Frigate sends its notifications through the relay to Google, encrypted for this device.</string>
     <string name="push_unavailable">Push notifications are not available in this version of the app.</string>
     <string name="push_servers">Servers</string>
+    <string name="push_sound">Sound</string>
+    <string name="sound_default">Default</string>
+    <string name="sound_soft">Soft</string>
+    <string name="sound_chime">Chime</string>
+    <string name="sound_doorbell">Doorbell</string>
+    <string name="sound_ping">Ping</string>
+    <string name="sound_pulse">Pulse</string>
+    <string name="sound_siren">Siren</string>
+    <string name="sound_none">No sound</string>
     <string name="push_server_offline">The server is offline.</string>
     <string name="push_denied">Notifications are turned off for Tender in the system settings.</string>
     <string name="push_no_token">Google did not give this device a push address. Push notifications need Google Play services.</string>

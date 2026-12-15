@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of the faces feature. -->
+<resources>
+    <string name="faces_unknown">Неизвестно</string>
+    <string name="faces_select">Выбрать</string>
+    <string name="faces_add_face">Добавить лицо</string>
+    <plurals name="faces_n_faces">
+        <item quantity="one">%1$d лицо</item>
+        <item quantity="few">%1$d лица</item>
+        <item quantity="many">%1$d лиц</item>
+        <item quantity="other">%1$d лица</item>
+    </plurals>
+    <string name="faces_off">Распознавание лиц отключено на ваших серверах.</string>
+    <string name="faces_recent">Распознавания</string>
+    <string name="faces_faces">Лица</string>
+    <string name="faces_all">Все</string>
+    <string name="faces_add_first">Чтобы распознавание лиц работало, добавьте в библиотеку хотя бы одно лицо.</string>
+    <string name="faces_no_faces">Нет доступных лиц</string>
+    <string name="faces_upload_image">Загрузить изображение</string>
+    <string name="faces_photo_library">Галерея</string>
+    <string name="faces_files">Файлы</string>
+    <string name="faces_no_attempts">Недавних попыток распознавания лиц нет</string>
+    <string name="faces_no_recent_result">Нет новых изображений с этим результатом.</string>
+    <string name="faces_name">Имя</string>
+    <string name="faces_rename_face">Переименовать лицо</string>
+    <string name="faces_delete_name">Удалить %1$s?</string>
+    <string name="faces_delete_name_message">Все связанные лица будут удалены безвозвратно.</string>
+    <plurals name="faces_delete_n_faces_q">
+        <item quantity="one">Удалить %1$d лицо?</item>
+        <item quantity="few">Удалить %1$d лица?</item>
+        <item quantity="many">Удалить %1$d лиц?</item>
+        <item quantity="other">Удалить %1$d лица?</item>
+    </plurals>
+    <string name="faces_cannot_undo">Это действие нельзя отменить.</string>
+    <string name="faces_name_taken">Лицо с таким именем уже есть.</string>
+    <string name="faces_not_a_picture">Этот файл — не изображение.</string>
+    <string name="faces_uploaded">Изображение загружено.</string>
+    <string name="faces_trained">Лицо обучено.</string>
+    <string name="faces_reclassified">Лицо переклассифицировано.</string>
+    <string name="faces_tries_hint">Попытки для этого объекта; отмеченные используются.</string>
+    <string name="faces_not_recognized">Frigate не распознал это лицо.</string>
+    <string name="faces_frigate_thought">Frigate считает: %1$s, %2$s</string>
+    <string name="faces_train_as">Обучить лицо как:</string>
+    <string name="faces_reclassify_as">Переклассифицировать лицо как:</string>
+    <string name="faces_new_face">Новое лицо</string>
+    <string name="faces_reprocess">Обработать лицо заново</string>
+    <plurals name="faces_delete_n_faces">
+        <item quantity="one">Удалить %1$d лицо</item>
+        <item quantity="few">Удалить %1$d лица</item>
+        <item quantity="many">Удалить %1$d лиц</item>
+        <item quantity="other">Удалить %1$d лица</item>
+    </plurals>
+    <string name="faces_delete_face">Удалить лицо</string>
+</resources>

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storage
@@ -194,7 +195,7 @@ fun PlaybackScreen(route: PlaybackRoute) {
 
     val client = state.client
     // Again once the server is connected: opened from a link at launch, it is not yet.
-    LaunchedEffect(state.camera, state.day, client == null) { state.load() }
+    LaunchedEffect(state.camera, state.day, client == null, state.reloadToken) { state.load() }
     LaunchedEffect(player.finishedCount) { if (player.finishedCount > 0) state.hourFinished() }
     LaunchedEffect(Unit) { state.watchStalls() }
     LaunchedEffect(player.wantsToPlay) {
@@ -644,6 +645,12 @@ private fun VideoStatus(state: PlaybackState, large: Boolean) {
     val player = state.player
     when {
         state.loading -> VideoSpinner(large)
+        // Frigate did not answer: not "no recordings", which read as if the camera had none.
+        state.loadFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Outlined.WifiOff, null, tint = Color.White.copy(alpha = 0.85f))
+            Text(stringResource(R.string.playback_unreachable), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, textAlign = TextAlign.Center)
+            OutlinedButton(onClick = { state.retry() }) { Text(stringResource(R.string.try_again), color = Color.White) }
+        }
         state.map.isEmpty -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.VideoLibrary, null, tint = Color.White.copy(alpha = 0.8f))
             Text(stringResource(R.string.playback_no_recordings_for, Format.dayTitle(Date(state.day)).lowercase()),
@@ -836,10 +843,10 @@ private fun EventsList(state: PlaybackState, actions: PlaybackActions, modifier:
     LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(start = edge, end = edge, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "header") {
-            // No count while loading: "0 events" read as if the day were empty.
+            // No count while loading or after a failed load: "0 events" read as if the day were empty.
             SectionLabel(
                 when {
-                    state.loading && state.reviews.isEmpty() -> day
+                    (state.loading || state.loadFailed) && state.reviews.isEmpty() -> day
                     state.filter.isActive -> pluralStringResource(R.plurals.playback_n_of_m_events, state.reviews.size, day, shown.size, state.reviews.size)
                     else -> pluralStringResource(R.plurals.playback_n_events, shown.size, day, shown.size)
                 },
@@ -849,6 +856,11 @@ private fun EventsList(state: PlaybackState, actions: PlaybackActions, modifier:
         when {
             state.loading && state.reviews.isEmpty() -> item(key = "loading") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            state.loadFailed && state.reviews.isEmpty() -> item(key = "failed") {
+                Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.playback_unreachable), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             state.reviews.isEmpty() -> item(key = "none") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {

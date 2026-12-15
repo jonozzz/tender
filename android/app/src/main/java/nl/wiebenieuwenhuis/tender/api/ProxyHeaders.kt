@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import nl.wiebenieuwenhuis.tender.app.Secrets
 import nl.wiebenieuwenhuis.tender.app.ServerConfig
+import android.util.Base64
+import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -42,6 +44,32 @@ object ProxyHeaders {
     fun map(headers: List<ProxyHeader>): Map<String, String> =
         headers.filter { it.name.isNotBlank() }.associate { it.name.trim() to it.value.trim() }
 
+    /**
+     * `headers` with `Authorization: Basic` for `user` and `password` in place of any Authorization
+     * header among them, when `basic` (the server signs in at its proxy).
+     */
+    fun with(headers: Map<String, String>, basic: Boolean, user: String?, password: String?): Map<String, String> {
+        if (!basic || user.isNullOrEmpty()) return headers
+        return headers.filterKeys { !it.equals("Authorization", ignoreCase = true) } +
+            ("Authorization" to Credentials.basic(user, password ?: "", Charsets.UTF_8))
+    }
+
+    /** Everything a request to `server` carries: its headers and, with Basic auth, its sign-in. */
+    fun all(server: ServerConfig): Map<String, String> =
+        with(map(stored(server.id)), server.basicAuth == true, server.username, server.password)
+
+    /**
+     * The user name and password in a `Basic` Authorization header, for a page's own requests that
+     * the proxy challenges (web views cannot add headers to those).
+     */
+    fun basicCredential(headers: Map<String, String>): Pair<String, String>? {
+        val value = headers.entries.firstOrNull { it.key.equals("Authorization", ignoreCase = true) }?.value ?: return null
+        if (!value.startsWith("Basic ", ignoreCase = true)) return null
+        val pair = runCatching { String(Base64.decode(value.substring(6).trim(), Base64.DEFAULT), Charsets.UTF_8) }.getOrNull() ?: return null
+        val colon = pair.indexOf(':').takeIf { it >= 0 } ?: return null
+        return pair.substring(0, colon) to pair.substring(colon + 1)
+    }
+
     // MARK: Stored per server
 
     private fun account(id: String) = "$id.headers"
@@ -67,7 +95,7 @@ object ProxyHeaders {
     fun update(servers: List<ServerConfig>) {
         val map = HashMap<String, Map<String, String>>()
         for (s in servers) {
-            val headers = map(stored(s.id))
+            val headers = all(s)
             if (headers.isEmpty()) continue
             for (raw in listOfNotNull(s.url, s.remoteUrl)) {
                 ServerConfig.normalizedUrl(raw)?.toHttpUrlOrNull()?.host?.lowercase()?.let { map[it] = headers }

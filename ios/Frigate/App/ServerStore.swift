@@ -9,9 +9,20 @@ struct ServerConfig: Codable, Identifiable, Hashable {
     var url: String
     var remoteURL: String?
     var username: String?
+    /// Signs in at a proxy in front of Frigate (Authentik, nginx basic auth) instead of at Frigate:
+    /// the username and password go with every request as `Authorization: Basic` (`ProxyHeaders`)
+    /// and the app does not log in to Frigate itself.
+    var basicAuth: Bool?
+    /// Signs in on the login page of a proxy in front of Frigate (Authentik, Authelia, Cloudflare
+    /// Access) in the app; its cookies go with every request (`ProxyLogin`) and the app does not log
+    /// in to Frigate itself.
+    var webLogin: Bool?
     var tintIndex: Int = 0
     /// SHA-256 fingerprints of the server certificates the user trusted for this server (`ServerTrust`).
     var trustedCertificates: [String]?
+
+    /// The app logs in to Frigate itself, not at a proxy in front of it.
+    var signsInAtFrigate: Bool { basicAuth != true }
 
     var initial: String { String(name.trimmingCharacters(in: .whitespaces).first ?? "F").uppercased() }
     var tint: Color { Theme.tint(tintIndex) }

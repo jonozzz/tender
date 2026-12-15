@@ -17,7 +17,7 @@ android {
         // Every commit on main counts up, so each upload has a higher version code.
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.getOrElse(1)
-        versionName = "1.1.1"
+        versionName = "1.2.2"
         // The commit the app was built from, shown in Settings next to the version.
         val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim() }.getOrElse("")
@@ -54,7 +54,7 @@ android {
         buildConfig = true
     }
     androidResources {
-        localeFilters += listOf("en", "nl", "de", "hu")
+        localeFilters += listOf("en", "nl", "de", "hu", "ru")
     }
 }
 
@@ -129,5 +129,6 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.androidx.fragment)
+    implementation(libs.androidx.biometric)
     testImplementation(libs.junit)
 }

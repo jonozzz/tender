@@ -307,7 +307,7 @@ class RecordingPlayer(private val scope: CoroutineScope) {
     }
 
     companion object {
-        val rates = listOf(0.5f, 1f, 2f)
+        val rates = listOf(0.5f, 1f, 2f, 4f, 8f, 16f)
         fun rateTitle(r: Float): String = if (r == 0.5f) "½x" else "${r.toInt()}x"
     }
 }

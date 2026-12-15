@@ -6,6 +6,15 @@
     <string name="push_intro">A Frigate az értesítéseit a továbbítón keresztül küldi a Google-nek, ehhez az eszközhöz titkosítva.</string>
     <string name="push_unavailable">Az alkalmazás ezen verziójában nem érhetők el push-értesítések.</string>
     <string name="push_servers">Szerverek</string>
+    <string name="push_sound">Hang</string>
+    <string name="sound_default">Alapértelmezett</string>
+    <string name="sound_soft">Lágy</string>
+    <string name="sound_chime">Csilingelés</string>
+    <string name="sound_doorbell">Ajtócsengő</string>
+    <string name="sound_ping">Ping</string>
+    <string name="sound_pulse">Pulzus</string>
+    <string name="sound_siren">Sziréna</string>
+    <string name="sound_none">Nincs hang</string>
     <string name="push_server_offline">A szerver offline.</string>
     <string name="push_denied">A rendszerbeállításokban ki vannak kapcsolva a Tender értesítései.</string>
     <string name="push_no_token">A Google nem adott push-címet ennek az eszköznek. A push-értesítésekhez Google Play-szolgáltatások szükségesek.</string>

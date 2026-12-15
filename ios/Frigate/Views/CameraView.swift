@@ -140,6 +140,12 @@ struct CameraView: View {
         .task(id: player.stream) {
             guard let client = conn?.client else { return }
             let stream = player.stream.isEmpty ? route.camera : player.stream
+            // go2rtc reaches the camera to answer this, and while a slow camera answers, Frigate
+            // can hold every other request too. Today's events first, at most 2 s, like Frigate's
+            // web view defers it.
+            let deadline = Date().addingTimeInterval(2)
+            while loadingReviews && Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+            if Task.isCancelled { return }
             canTalk = await client.supportsTwoWayAudio(stream: stream)
             if !canTalk { player.talking = false }
         }

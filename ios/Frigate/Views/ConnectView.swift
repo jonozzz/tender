@@ -12,6 +12,18 @@ struct ConnectView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var showPassword = false
+    /// Where the app signs in: at Frigate, at a proxy in front of it with Basic auth, or on the
+    /// proxy's login page (`ProxyLogin`). Found by Test and save, from what the server answers.
+    @State private var signIn: SignIn = .frigate
+    /// The client certificate and headers, folded away until needed.
+    @State private var showAdvanced = false
+    private var basicAuth: Bool { signIn == .basic }
+    /// The new server's ID, the same for every test: the login page keeps its own store per server.
+    @State private var draftID = UUID()
+    /// The proxy's login page, open for this address.
+    @State private var loginPage: LoginPage?
+    /// Bumped after signing in or out, to read the cookie store again.
+    @State private var loginChanged = 0
     @State private var useRemote = false
     @State private var remoteURL = ""
     @State private var testing = false
@@ -42,6 +54,18 @@ struct ConnectView: View {
     @FocusState private var focus: Field?
 
     enum Field { case name, url, user, password, remote }
+
+    enum SignIn: Hashable { case frigate, basic, page }
+
+    struct LoginPage: Identifiable {
+        let id = UUID()
+        let address: URL
+        let choice: ClientCertificate.Choice
+        /// Test and save again once signed in.
+        let thenSave: Bool
+        /// The ways of signing in tried for this press of Test and save.
+        var tried: Set<SignIn> = []
+    }
 
     enum AddressResult: Equatable {
         case works
@@ -78,6 +102,8 @@ struct ConnectView: View {
                     field("Name", text: $name, placeholder: L("Home NVR"), field: .name)
                     field("Server URL", text: $url, placeholder: "192.168.1.20", field: .url, keyboard: .URL)
                     resultLine(.url)
+                    if signIn == .page { loginRow }
+                    // With a proxy's login page too, for Frigate's own login behind it.
                     field("Username", text: $username, placeholder: L("Optional"), field: .user)
                     field("Password", text: $password, placeholder: L("Optional"), field: .password, secure: true)
                     ToggleRow(title: L("Remote address"), subtitle: L("Fallback when not on home Wi-Fi"), isOn: useRemote) { on in
@@ -87,8 +113,11 @@ struct ConnectView: View {
                         field("Remote URL", text: $remoteURL, placeholder: "nvr.example.com", field: .remote, keyboard: .URL)
                         resultLine(.remote)
                     }
-                    certificateRow
-                    headersSection
+                    advancedRow
+                    if showAdvanced {
+                        certificateRow
+                        headersSection
+                    }
                 }
 
                 if let error {
@@ -200,8 +229,92 @@ struct ConnectView: View {
         .onChange(of: [url, remoteURL, username, password]) { resetResults() }
         .onChange(of: headers) { resetResults() }
         .onChange(of: useRemote) { resetResults() }
+        .sheet(item: $loginPage) { page in
+            ProxyLoginView(serverID: existing?.id ?? draftID, address: page.address, choice: page.choice) { ok in
+                loginChanged += 1
+                if ok { signIn = .page }
+                // Kept past a restart now, also when the edit is cancelled.
+                if ok, var server = existing { server.webLogin = true; ProxyLogin.save(server) }
+                if ok && page.thenSave { Task { await testAndSave(tried: page.tried) } }
+            }
+        }
         .onAppear(perform: populate)
         .task { if existing == nil { await scanner.scan() } }
+    }
+
+    /// The hosts typed here, for the sign-in they hold.
+    private var typedHosts: [String] {
+        _ = loginChanged
+        return [url, useRemote ? remoteURL : nil].compactMap { $0.flatMap(ServerConfig.normalizedURL)?.host?.lowercased() }
+    }
+
+    /// Folds the client certificate and headers away; open when one is set.
+    private var advancedRow: some View {
+        Button {
+            withAnimation { showAdvanced.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Advanced").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.text)
+                    Text("Client certificate and headers").font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .rotationEffect(.degrees(showAdvanced ? 90 : 0))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Signed in on the login page, and a button to sign out; the proxy's login page is found by
+    /// Test and save, which opens it.
+    @ViewBuilder
+    private var loginRow: some View {
+        let signedIn = !ProxyLogin.cookies(hosts: typedHosts).isEmpty
+        HStack(spacing: 12) {
+            if signedIn {
+                Label("Signed in", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.online)
+            } else {
+                Text("Not signed in").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.textSecondary)
+            }
+            Spacer()
+            Button(signedIn ? L("Sign out") : L("Sign in")) {
+                if signedIn {
+                    Task {
+                        for cookie in ProxyLogin.cookies(hosts: typedHosts) { HTTPCookieStorage.shared.deleteCookie(cookie) }
+                        if let existing { await ProxyLogin.signOut(existing) }
+                        await ProxyLogin.clearStore(draftID)
+                        loginChanged += 1
+                        // Test and save finds out again how to sign in.
+                        signIn = .frigate
+                    }
+                } else if let address = loginAddress {
+                    loginPage = LoginPage(address: address, choice: testChoice(for: [address]), thenSave: false)
+                }
+            }
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(Theme.accent)
+            .disabled(!signedIn && loginAddress == nil)
+        }
+        .frame(minHeight: 44)
+    }
+
+    /// The address whose login page opens: the remote one, which is the one behind a proxy as a rule.
+    private var loginAddress: URL? {
+        let remote = useRemote ? ServerConfig.normalizedURL(remoteURL) : nil
+        return remote ?? ServerConfig.normalizedURL(url)
+    }
+
+    /// The certificate, trusted certificates and headers chosen here, for a test of `urls`.
+    private func testChoice(for urls: [URL]) -> ClientCertificate.Choice {
+        let sent = ProxyHeaders.with(ProxyHeaders.dictionary(headers), basic: basicAuth, user: username, password: password)
+        return ClientCertificate.Choice(certificateIdentity, trusted: trusted, headers: sent, for: urls)
     }
 
     private var title: String {
@@ -452,6 +565,8 @@ struct ConnectView: View {
         name = s.name
         url = s.url
         username = s.username ?? ""
+        signIn = s.webLogin == true ? .page : s.basicAuth == true ? .basic : .frigate
+        showAdvanced = certificateIdentity != nil || !ProxyHeaders.stored(for: s.id).isEmpty
         password = s.password ?? ""
         remoteURL = s.remoteURL ?? ""
         useRemote = !(s.remoteURL ?? "").isEmpty
@@ -467,7 +582,10 @@ struct ConnectView: View {
         return await (local, remote)
     }
 
-    private func testAndSave() async {
+    private func testAndSave(tried: Set<SignIn> = []) async {
+        // The login page counts as tried once it opened in this press, not because it was in use.
+        var tried = tried
+        if signIn != .page { tried.insert(signIn) }
         focus = nil
         error = nil
         let guesses = ServerAddress.candidates(url)
@@ -481,7 +599,8 @@ struct ConnectView: View {
         let remoteGuesses = wantsRemote ? ServerAddress.candidates(remoteURL) : []
         if wantsRemote && remoteGuesses.isEmpty { error = FrigateError.invalidURL.localizedDescription; return }
         // The test uses the certificates chosen here (or none), before anything is saved.
-        let choice = ClientCertificate.Choice(certificateIdentity, trusted: trusted, headers: ProxyHeaders.dictionary(headers),
+        let sent = ProxyHeaders.with(ProxyHeaders.dictionary(headers), basic: basicAuth, user: username, password: password)
+        let choice = ClientCertificate.Choice(certificateIdentity, trusted: trusted, headers: sent,
                                               for: guesses + remoteGuesses)
         var (localReach, remoteReach) = await reach(guesses, remoteGuesses, timeout: 4, certificate: choice)
         // Nothing replied at all (each try timed out): often a slow or new connection, such as the
@@ -519,10 +638,12 @@ struct ConnectView: View {
                 : L("No Frigate server answered at \(host). Check the address and port.")
             return
         }
-        var server = existing ?? ServerConfig(name: "", url: "")
+        var server = existing ?? ServerConfig(id: draftID, name: "", url: "")
         server.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? (base.host ?? "Frigate") : name.trimmingCharacters(in: .whitespaces)
         server.url = base.absoluteString
         server.username = username.isEmpty ? nil : username
+        server.basicAuth = basicAuth ? true : nil
+        server.webLogin = signIn == .page ? true : nil
         server.remoteURL = remoteBase?.absoluteString
         server.trustedCertificates = trusted.isEmpty ? nil : trusted.sorted()
 
@@ -531,7 +652,26 @@ struct ConnectView: View {
         let tested = server
         async let localLogin = login(at: found, server: tested, choice: choice)
         async let remoteLogin = login(at: remoteFound, server: tested, choice: choice)
-        let localError = await localLogin, remoteError = await remoteLogin
+        let localFailure = await localLogin, remoteFailure = await remoteLogin
+        // How to sign in follows from the answer: a proxy's login page opens here, and a proxy's
+        // Basic sign-in or Frigate's own takes the username and password. Test again with that.
+        let failures = [(remoteFailure, remoteFound), (localFailure, found)].compactMap { f, a in (f as? FrigateError).map { ($0, a) } }
+        if let (_, address) = failures.first(where: { ServerConnection.isProxyLogin($0.0) }), let address, !tried.contains(.page) {
+            loginPage = LoginPage(address: address, choice: choice, thenSave: true, tried: tried.union([.page]))
+            return
+        }
+        let wants: SignIn? = failures.contains { if case .proxyBasic = $0.0 { true } else { false } } ? .basic
+            : failures.contains { if case .unauthorized = $0.0 { true } else { false } } && signIn == .basic ? .frigate : nil
+        if let wants, !tried.contains(wants), !username.isEmpty {
+            signIn = wants
+            return await testAndSave(tried: tried)
+        }
+        if failures.contains(where: { if case .proxyBasic = $0.0 { true } else { false } }) && username.isEmpty {
+            results = [:]
+            error = L("The proxy in front of Frigate asks for a username and password. Enter them and try again.")
+            return
+        }
+        let localError = localFailure.map(Self.message), remoteError = remoteFailure.map(Self.message)
         let localWorks = found != nil && localError == nil
         let remoteWorks = remoteFound != nil && remoteError == nil
         guard localWorks || remoteWorks else {
@@ -564,6 +704,8 @@ struct ConnectView: View {
         }
         certificate = .keep
         ProxyHeaders.save(headers, for: server.id)
+        if signIn == .page { ProxyLogin.save(server) }
+        else if existing?.webLogin == true, let existing { Task { await ProxyLogin.signOut(existing) } }
         model.save(server, password: password.isEmpty ? nil : password)
         // The notification extension fetches thumbnails with the server's headers too.
         Task { await PushManager.shared.sync(model) }
@@ -571,7 +713,7 @@ struct ConnectView: View {
     }
 
     /// Logs in at one address; nil when that worked, else what went wrong.
-    private func login(at address: URL?, server: ServerConfig, choice: ClientCertificate.Choice) async -> String? {
+    private func login(at address: URL?, server: ServerConfig, choice: ClientCertificate.Choice) async -> Error? {
         guard let address else { return nil }
         let client = FrigateClient(baseURL: address, certificate: choice)
         defer { client.session.finishTasksAndInvalidate() }
@@ -579,8 +721,12 @@ struct ConnectView: View {
             _ = try await ServerConnection.authenticate(client: client, server: server, password: password)
             return nil
         } catch {
-            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return error
         }
+    }
+
+    private static func message(_ error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 }
 

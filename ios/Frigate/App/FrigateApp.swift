@@ -10,6 +10,7 @@ struct FrigateApp: App {
     init() {
         TextViewSafety.install()
         AppAudio.start()
+        _ = AppLock.shared  // locks before the first window shows, when it is on
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
         tab.backgroundColor = UIColor {
@@ -153,7 +154,11 @@ struct RootView: View {
                 }
             }
             // The activity feed reopens on the next refresh.
-            if phase == .background { model.orderedConnections.forEach { $0.stopActivityFeed() } }
+            if phase == .background {
+                model.orderedConnections.forEach { $0.stopActivityFeed() }
+                // A proxy may have renewed its sign-in cookies; keep the new ones past a restart.
+                ProxyLogin.saveAll(model.servers)
+            }
         }
         // The Mac stays active behind other windows: the same once its window has been out of
         // sight for a minute, where each motion and object update would redraw Live for nobody.

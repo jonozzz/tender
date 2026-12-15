@@ -5,6 +5,7 @@ import android.os.Looper
 import android.security.KeyChain
 import android.net.http.SslError
 import android.webkit.ClientCertRequest
+import android.webkit.HttpAuthHandler
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -53,6 +54,7 @@ object ClientCertificate {
     /** Call when the servers change. */
     fun update(servers: List<ServerConfig>) {
         ProxyHeaders.update(servers)
+        ProxyLogin.update(servers)
         val map = HashMap<String, String>()
         for (s in servers) {
             val alias = s.certAlias ?: continue
@@ -259,6 +261,13 @@ object ClientCertificate {
  */
 open class CertificateWebViewClient : WebViewClient() {
     override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) = ClientCertificate.answer(request)
+
+    /** A proxy's Basic sign-in, asked by the page's own requests: the server's, once (a second ask means it is wrong). */
+    override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
+        val credential = ProxyHeaders.basicCredential(ProxyHeaders.forHost(host))
+        if (credential != null && handler.useHttpAuthUsernamePassword()) handler.proceed(credential.first, credential.second)
+        else super.onReceivedHttpAuthRequest(view, handler, host, realm)
+    }
 
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         if (ServerTrust.accepts(error)) handler.proceed() else super.onReceivedSslError(view, handler, error)

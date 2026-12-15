@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.FiberManualRecord
@@ -138,6 +139,12 @@ fun CameraTile(conn: ServerConnection, camera: CameraConfig, modifier: Modifier 
                 objects.take(3).forEach { LabelIcon(it) }
             }
             if (AppModel.liveLabels && activity?.motion == true) MotionDot(Modifier.align(Alignment.TopEnd).padding(8.dp))
+            // Sound on for this tile (its menu): shown whenever it is, so a sound is never a mystery.
+            if (!wall && online && AppModel.hasTileSound(conn.id, camera.name)) Box(
+                Modifier.align(Alignment.BottomStart).padding(7.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(5.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.sound_on), tint = Color.White, modifier = Modifier.size(13.dp))
+            }
             if (AppModel.liveLabels && (detectOff || recordOff)) Row(Modifier.align(Alignment.BottomEnd).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (detectOff) SwitchedOffIcon(detect = true)
                 if (recordOff) SwitchedOffIcon(detect = false)
@@ -178,13 +185,16 @@ private fun tileStream(conn: ServerConnection, camera: CameraConfig, widthPx: In
     }
 }
 
-/** Muted live video for a tile; the picture underneath stays visible until the video plays. */
+/** Live video for a tile, muted unless its sound was turned on in the tile menu; the picture underneath
+ *  stays visible until the video plays. */
 @Composable
 fun TileLivePlayer(conn: ServerConnection, client: FrigateClient, camera: CameraConfig, stream: String, modifier: Modifier = Modifier, fill: Boolean = true) {
     // MSE, unless another type was picked for the camera in its live view (an H.265 stream that
     // only plays over WebRTC, say).
     val mode = LiveMode.saved(conn.id, camera.name).takeIf { it != LiveMode.Auto } ?: LiveMode.Mse
-    val state = remember(stream, mode) { LivePlayerState(stream, mode) }
+    val sound = AppModel.hasTileSound(conn.id, camera.name)
+    val state = remember(stream, mode) { LivePlayerState(stream, mode, muted = !sound) }
+    LaunchedEffect(state, sound) { if (state.muted == sound) state.setMutedNow(!sound) }
     // A stream this device cannot decode is remembered; the tile then picks another one (tileStream).
     LaunchedEffect(state.mseInfo) { state.mseInfo?.let { StreamSupport.check(conn.id, stream, it) } }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()

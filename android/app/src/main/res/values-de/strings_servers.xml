@@ -94,4 +94,25 @@
     <string name="error_untrusted_certificate">Dem Zertifikat des Servers wird nicht vertraut. Bearbeite den Server und wähle „Testen und speichern“, um es zu prüfen.</string>
     <string name="save_anyway">Trotzdem speichern</string>
     <string name="trust_certificate_message">%1$s verwendet ein Zertifikat, dem dieses Gerät nicht vertraut. Frigate erstellt selbst eins für Port 8971. Vertraue ihm nur, wenn das dein Server ist.\n\nSHA-256: %2$s</string>
+    <string name="app_lock">App-Sperre</string>
+    <string name="app_lock_subtitle">Fingerabdruck, Gesicht oder Displaysperre beim Öffnen von Tender</string>
+    <string name="app_lock_unavailable">Richte auf diesem Gerät eine Displaysperre ein, um die App-Sperre zu nutzen.</string>
+    <string name="app_lock_require">Anfordern</string>
+    <string name="lock_immediately">Sofort</string>
+    <string name="lock_after_1_minute">Nach 1 Minute</string>
+    <string name="lock_after_15_minutes">Nach 15 Minuten</string>
+    <string name="tender_is_locked">Tender ist gesperrt</string>
+    <string name="unlock">Entsperren</string>
+    <string name="unlock_tender">Tender entsperren</string>
+    <string name="sign_in">Anmelden</string>
+    <string name="signed_in">Angemeldet</string>
+    <string name="not_signed_in">Nicht angemeldet</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="sign_in_again">Erneut anmelden</string>
+    <string name="login_expired">Deine Anmeldung beim Proxy vor %1$s ist abgelaufen.</string>
+    <string name="advanced">Erweitert</string>
+    <string name="advanced_info">Clientzertifikat und Header</string>
+    <string name="error_proxy_basic">Der Proxy vor Frigate fragt nach Benutzername und Passwort. Bearbeite den Server und gib sie ein.</string>
+    <string name="error_proxy_basic_enter">Der Proxy vor Frigate fragt nach Benutzername und Passwort. Gib sie ein und versuche es erneut.</string>
+    <string name="error_proxy_login">Der Proxy vor Frigate zeigt seine Anmeldeseite. Bearbeite den Server, um dich dort anzumelden.</string>
 </resources>

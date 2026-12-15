@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,14 +24,16 @@ import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.api.Format
+import nl.wiebenieuwenhuis.tender.app.AppLock
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.Appearance
 import nl.wiebenieuwenhuis.tender.app.LocalNetwork
 import nl.wiebenieuwenhuis.tender.push.PushManager
+import nl.wiebenieuwenhuis.tender.ui.AppLockScreen
 import nl.wiebenieuwenhuis.tender.ui.AppRoot
 import nl.wiebenieuwenhuis.tender.ui.theme.TenderTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     /** A frigate:// link to open, picked up by the navigation once it is ready. */
     var pendingUri by mutableStateOf<Uri?>(null)
 
@@ -55,10 +57,17 @@ class MainActivity : ComponentActivity() {
             TenderTheme(dark) {
                 SystemBars(dark)
                 AppRoot(this)
+                AppLockScreen(this)
             }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(foreground)
         LocalNetwork.update(this)
+        AppLock.applyRecentsPreview(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppLock.resumed(this)
     }
 
     /**
@@ -152,6 +161,7 @@ class MainActivity : ComponentActivity() {
     private val foreground = object : DefaultLifecycleObserver {
         private var started = false
         override fun onStart(owner: LifecycleOwner) {
+            AppLock.foreground()
             Format.refreshClock()
             // Back from the app's settings, where local network access may have been switched on.
             current?.let { LocalNetwork.update(it) }
@@ -163,7 +173,10 @@ class MainActivity : ComponentActivity() {
                 PushManager.sync()
             }
         }
-        override fun onStop(owner: LifecycleOwner) { AppModel.stopFeeds() }
+        override fun onStop(owner: LifecycleOwner) {
+            AppLock.background()
+            AppModel.stopFeeds()
+        }
     }
 
     companion object {

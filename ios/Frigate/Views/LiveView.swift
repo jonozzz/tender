@@ -302,42 +302,10 @@ struct LiveView: View {
         return model.tileWholePicture ? cam.tileSpan : TileSpan()
     }
 
-    /// Like resizing a camera on Frigate's dashboard: per camera group, kept on this device.
-    @ViewBuilder
-    private func tileSizeMenu(_ conn: ServerConnection, _ cam: CameraConfig) -> some View {
-        if canSizeTiles {
-            let current = model.tileSize(server: conn.server.id, group: group, camera: cam.name)
-            Menu {
-                Picker("Tile size", selection: Binding(get: { current }, set: { size in
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        model.setTileSize(size, server: conn.server.id, group: group, camera: cam.name)
-                    }
-                })) {
-                    Label("Automatic", systemImage: "wand.and.stars").tag(TileSize?.none)
-                    ForEach(TileSize.allCases, id: \.self) { size in
-                        Label(size.title, systemImage: size.icon).tag(TileSize?.some(size))
-                    }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Label("Tile size", systemImage: "square.resize")
-            }
-        }
-    }
-
-    /// Long press on a tile (right click on the Mac).
-    @ViewBuilder
+    /// Long press on a tile (right click on the Mac). Its own view with fixed inputs: built inline,
+    /// every redraw of Live (activity, "3 min ago") rebuilt the open menu, which made it flash.
     private func tileMenu(_ conn: ServerConnection, _ cam: CameraConfig) -> some View {
-        Button { model.livePath.append(CameraRoute(serverID: conn.server.id, camera: cam.name)) } label: {
-            Label("Open live", systemImage: "video")
-        }
-        Button {
-            model.livePath.append(PlaybackRoute(serverID: conn.server.id, camera: cam.name, day: Calendar.current.startOfDay(for: Date())))
-        } label: {
-            Label("Playback", systemImage: "clock.arrow.circlepath")
-        }
-        tileSizeMenu(conn, cam)
-        CameraSwitches(conn: conn, camera: cam)
+        TileMenu(conn: conn, cam: cam, group: group, canSizeTiles: canSizeTiles, shown: cameras(for: conn).map(\.name))
     }
 
     @ViewBuilder
@@ -374,6 +342,15 @@ struct LiveView: View {
 
     @ViewBuilder
     private func serverGrid(_ conn: ServerConnection) -> some View {
+        if conn.loginExpired {
+            ProxyLoginExpiredCard(conn: conn)
+        } else {
+            serverContent(conn)
+        }
+    }
+
+    @ViewBuilder
+    private func serverContent(_ conn: ServerConnection) -> some View {
         switch conn.status {
         case .connecting where conn.config == nil:
             HStack { Spacer(); ProgressView().padding(40); Spacer() }
@@ -521,6 +498,19 @@ struct CameraTile: View {
             .overlay(alignment: .topTrailing) {
                 if model.liveLabels && activity?.motion == true { MotionDot().padding(8) }
             }
+            .overlay(alignment: .bottomLeading) {
+                // Sound on for this tile (its menu): shown whenever it is, so a sound is never a mystery.
+                if online && model.hasTileSound(server: conn.id, camera: camera.name) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .onPicture()
+                        .padding(7)
+                        .accessibilityLabel("Sound on")
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if model.liveLabels && (detectOff || recordOff) {
                     HStack(spacing: 4) {
@@ -586,9 +576,11 @@ struct CameraTile: View {
     }
 }
 
-/// Muted live video of a camera for the overview grid (the stream `CameraTile` picks).
-/// The snapshot underneath stays visible until the video plays.
+/// Live video of a camera for the overview grid (the stream `CameraTile` picks), muted unless
+/// its sound was turned on in the tile menu. The snapshot underneath stays visible until the
+/// video plays.
 struct TileLivePlayer: View {
+    @Environment(AppModel.self) private var model
     let client: FrigateClient
     let server: UUID
     let camera: CameraConfig
@@ -613,6 +605,8 @@ struct TileLivePlayer: View {
         _state = State(initialValue: state)
     }
 
+    private var sound: Bool { model.hasTileSound(server: server, camera: camera.name) }
+
     /// MSE, unless another type was picked for the camera in its live view (an H.265 stream
     /// that only plays over WebRTC, say).
     private static func mode(server: UUID, camera: String) -> LivePlayerState.Mode {
@@ -630,10 +624,12 @@ struct TileLivePlayer: View {
                 state.stream = stream
                 state.preferred = Self.mode(server: server, camera: camera.name)
                 state.suspended = !AppVisibility.shared.isVisible
+                state.setMuted(!sound)
             }
             // The stream's connection is shared (LiveConnection): a camera opened from this tile
-            // keeps it, so the tile can stop at once.
-            .onDisappear { visible = false; state.suspended = true }
+            // keeps it, so the tile can stop at once. Its sound stops with it.
+            .onDisappear { visible = false; state.suspended = true; state.setMuted(true) }
+            .onChange(of: sound) { _, on in if visible { state.setMuted(!on) } }
             // Also on the Mac while another app is in front, as long as the window can be seen
             // (a second screen, windows side by side).
             .onChange(of: AppVisibility.shared.isVisible) { _, seen in if visible { state.suspended = !seen } }
@@ -797,6 +793,76 @@ struct CameraSwitches: View {
     }
 }
 
+
+/// The menu of a Live tile: open, playback, its size, sound, and Frigate's switches.
+private struct TileMenu: View {
+    @Environment(AppModel.self) private var model
+    let conn: ServerConnection
+    let cam: CameraConfig
+    let group: String?
+    let canSizeTiles: Bool
+    /// The cameras shown in Live now, for "Unmute all cameras".
+    let shown: [String]
+
+    var body: some View {
+        Button { model.livePath.append(CameraRoute(serverID: conn.server.id, camera: cam.name)) } label: {
+            Label("Open live", systemImage: "video")
+        }
+        Button {
+            model.livePath.append(PlaybackRoute(serverID: conn.server.id, camera: cam.name, day: Calendar.current.startOfDay(for: Date())))
+        } label: {
+            Label("Playback", systemImage: "clock.arrow.circlepath")
+        }
+        tileSizeMenu
+        tileSoundMenu
+        CameraSwitches(conn: conn, camera: cam)
+    }
+
+    /// Like resizing a camera on Frigate's dashboard: per camera group, kept on this device.
+    @ViewBuilder
+    private var tileSizeMenu: some View {
+        if canSizeTiles {
+            let current = model.tileSize(server: conn.server.id, group: group, camera: cam.name)
+            Menu {
+                Picker("Tile size", selection: Binding(get: { current }, set: { size in
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        model.setTileSize(size, server: conn.server.id, group: group, camera: cam.name)
+                    }
+                })) {
+                    Label("Automatic", systemImage: "wand.and.stars").tag(TileSize?.none)
+                    ForEach(TileSize.allCases, id: \.self) { size in
+                        Label(size.title, systemImage: size.icon).tag(TileSize?.some(size))
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Tile size", systemImage: "square.resize")
+            }
+        }
+    }
+
+    /// Like the tile menu on Frigate's dashboard: this camera's sound, and all cameras shown.
+    @ViewBuilder
+    private var tileSoundMenu: some View {
+        let server = conn.server.id
+        let sound = model.hasTileSound(server: server, camera: cam.name)
+        Button { model.setTileSound(!sound, server: server, cameras: [cam.name]) } label: {
+            Label(sound ? "Mute" : "Unmute", systemImage: sound ? "speaker.slash" : "speaker.wave.2")
+        }
+        if shown.count > 1 {
+            if shown.contains(where: { !model.hasTileSound(server: server, camera: $0) }) {
+                Button { model.setTileSound(true, server: server, cameras: shown) } label: {
+                    Label("Unmute all cameras", systemImage: "speaker.wave.2")
+                }
+            }
+            if shown.contains(where: { model.hasTileSound(server: server, camera: $0) }) {
+                Button { model.setTileSound(false, server: server, cameras: shown) } label: {
+                    Label("Mute all cameras", systemImage: "speaker.slash")
+                }
+            }
+        }
+    }
+}
 
 /// "Pause notifications" for 30 minutes, an hour, 8 hours or a day, or "Resume", as Frigate's
 /// camera menu offers.
@@ -968,5 +1034,45 @@ private struct ServerProblemsSheet: View {
         .navigationTitle(conn.server.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { closePresented(dismiss) }.plainBarButton() } }
+    }
+}
+
+/// The sign-in on the proxy's login page has expired (`ProxyLogin`): sign in again right here.
+private struct ProxyLoginExpiredCard: View {
+    let conn: ServerConnection
+    @State private var signingIn = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sign in again").font(.system(size: 15, weight: .semibold))
+            Text("Your sign-in at the proxy in front of \(conn.server.name) has expired.")
+                .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+            Button { signingIn = true } label: {
+                Text("Sign in")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.onColor)
+                    .padding(.horizontal, 16).frame(height: 34)
+                    .background(Theme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(address == nil)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.controlBorder, style: StrokeStyle(lineWidth: 1, dash: [4])))
+        .sheet(isPresented: $signingIn) {
+            if let address {
+                ProxyLoginView(serverID: conn.server.id, address: address) { ok in
+                    guard ok else { return }
+                    ProxyLogin.save(conn.server)
+                    Task { await conn.connect() }
+                }
+            }
+        }
+    }
+
+    /// The remote address, which is the one behind a proxy as a rule.
+    private var address: URL? {
+        conn.server.remoteURL.flatMap(ServerConfig.normalizedURL) ?? ServerConfig.normalizedURL(conn.server.url)
     }
 }

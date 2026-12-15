@@ -785,6 +785,7 @@ enum MacWindow {
     /// Posted by AppKit when a window leaves full screen (green button, Esc, the menu).
     static let didExitFullScreen = Notification.Name("NSWindowDidExitFullScreenNotification")
     static let willEnterFullScreen = Notification.Name("NSWindowWillEnterFullScreenNotification")
+    static let didEnterFullScreen = Notification.Name("NSWindowDidEnterFullScreenNotification")
 
     /// The top inset of the root view. In a window the hidden title bar keeps 28 pt; 18 of it is
     /// given back so screens start 10 pt down. In full screen there is no title bar: a video that

@@ -76,7 +76,7 @@ final class LivePlayerState {
     }
 
     func setMuted(_ value: Bool) {
-        if value != muted { if value { AppAudio.soundOff() } else { AppAudio.sound() } }
+        if value != muted { if value { AppAudio.soundOff(self) } else { AppAudio.sound(self) } }
         muted = value
         webView?.evaluateJavaScript("setMuted(\(value ? "true" : "false"))")
     }
@@ -209,6 +209,8 @@ struct WebLivePlayerView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        // Its sound ends with it, or other apps' audio would stay paused.
+        if !coordinator.state.muted { AppAudio.soundOff(coordinator.state) }
         coordinator.closeSignal()
         Coordinator.endTalkAudio()
         web.evaluateJavaScript("stopAll()")

@@ -94,4 +94,25 @@
     <string name="error_untrusted_certificate">A szerver tanúsítványa nem megbízható. Ellenőrzéshez szerkeszd a szervert, és válaszd a Tesztelés és mentés lehetőséget.</string>
     <string name="save_anyway">Mentés mindenképp</string>
     <string name="trust_certificate_message">%1$s olyan tanúsítványt használ, amelyben ez az eszköz nem bízik meg. A Frigate a 8971-es porthoz maga készít egyet. Csak akkor bízz meg benne, ha ez a te szervered.\n\nSHA-256: %2$s</string>
+    <string name="app_lock">Alkalmazászár</string>
+    <string name="app_lock_subtitle">Ujjlenyomat, arc vagy képernyőzár a Tender megnyitásakor</string>
+    <string name="app_lock_unavailable">Állíts be képernyőzárat ezen az eszközön az alkalmazászár használatához.</string>
+    <string name="app_lock_require">Kérés</string>
+    <string name="lock_immediately">Azonnal</string>
+    <string name="lock_after_1_minute">1 perc után</string>
+    <string name="lock_after_15_minutes">15 perc után</string>
+    <string name="tender_is_locked">A Tender zárolva van</string>
+    <string name="unlock">Feloldás</string>
+    <string name="unlock_tender">Tender feloldása</string>
+    <string name="sign_in">Bejelentkezés</string>
+    <string name="signed_in">Bejelentkezve</string>
+    <string name="not_signed_in">Nincs bejelentkezve</string>
+    <string name="sign_out">Kijelentkezés</string>
+    <string name="sign_in_again">Jelentkezz be újra</string>
+    <string name="login_expired">A bejelentkezésed a(z) %1$s előtti proxynál lejárt.</string>
+    <string name="advanced">Speciális</string>
+    <string name="advanced_info">Kliens-tanúsítvány és fejlécek</string>
+    <string name="error_proxy_basic">A Frigate előtti proxy felhasználónevet és jelszót kér. Szerkeszd a szervert, és add meg őket.</string>
+    <string name="error_proxy_basic_enter">A Frigate előtti proxy felhasználónevet és jelszót kér. Add meg őket, és próbáld újra.</string>
+    <string name="error_proxy_login">A Frigate előtti proxy a bejelentkezési oldalát mutatja. Szerkeszd a szervert, hogy ott bejelentkezz.</string>
 </resources>

@@ -1,9 +1,11 @@
 package nl.wiebenieuwenhuis.tender.ui.live
 
+import android.graphics.SurfaceTexture
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,8 +113,8 @@ fun NativeLivePlayer(client: FrigateClient, stream: String, state: LivePlayerSta
     // The view on screen sets the sound: a tile stays silent, the camera's own screen follows its button.
     LaunchedEffect(entry, state.muted) { entry.setMuted(state.muted) }
     Box(modifier) {
-        bridge?.let { LiveTexture(it.exo, it.aspect, fill, Modifier.fillMaxSize()) }
-        LiveTexture(entry.exo, entry.aspect, fill, Modifier.fillMaxSize())
+        bridge?.let { LiveTexture(it, fill, Modifier.fillMaxSize()) }
+        LiveTexture(entry, fill, Modifier.fillMaxSize())
     }
 }
 
@@ -214,6 +217,49 @@ class LiveEntry internal constructor(internal val key: String, context: android.
     private val main = Handler(Looper.getMainLooper())
     private var retries = 0
     private var stopped = false
+
+    /*
+     * The picture's surface. When a view goes away the player keeps drawing on its surface
+     * (whose frames then go nowhere) until the next view or the end of the player, rather than
+     * being told to let go of it: ExoPlayer waits on the main thread for that, up to 2 s per
+     * player, and a screen of tiles leaving at once made Android report the app as not responding.
+     */
+    private var output: Surface? = null
+    private var outputTexture: SurfaceTexture? = null
+    /** [outputTexture]'s view went away, so it is ours to release. */
+    private var ownsTexture = false
+
+    internal val textureListener = object : TextureView.SurfaceTextureListener {
+        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = attach(texture)
+        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+            if (texture !== outputTexture || stopped) return true
+            ownsTexture = true
+            return false
+        }
+    }
+
+    /** Draws on this view's surface from now on; a surface left by an earlier view is released. */
+    internal fun attach(texture: SurfaceTexture) {
+        if (stopped || texture === outputTexture) return
+        val oldSurface = output
+        val oldTexture = outputTexture.takeIf { ownsTexture }
+        output = Surface(texture)
+        outputTexture = texture
+        ownsTexture = false
+        exo.setVideoSurface(output)
+        oldSurface?.release()
+        oldTexture?.release()
+    }
+
+    private fun releaseOutput() {
+        output?.release()
+        if (ownsTexture) outputTexture?.release()
+        output = null
+        outputTexture = null
+        ownsTexture = false
+    }
     private var started = 0L
     private var stalledSince = 0L
 
@@ -314,6 +360,7 @@ class LiveEntry internal constructor(internal val key: String, context: android.
         main.removeCallbacksAndMessages(null)
         exo.removeListener(listener)
         exo.release()
+        releaseOutput()
     }
 
     companion object {
@@ -347,18 +394,21 @@ class LiveEntry internal constructor(internal val key: String, context: android.
 
 /** The video: fitted inside the frame, or (`fill`) covering it, cropped. */
 @Composable
-private fun LiveTexture(exo: ExoPlayer, aspect: Float, fill: Boolean, modifier: Modifier) {
+private fun LiveTexture(entry: LiveEntry, fill: Boolean, modifier: Modifier) {
+    val aspect = entry.aspect
     Box(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { c -> TextureView(c).also { exo.setVideoTextureView(it) } },
-            update = { exo.setVideoTextureView(it) },
-            onRelease = { exo.clearVideoTextureView(it) },
-            modifier = when {
-                aspect <= 0f -> Modifier.fillMaxSize()
-                fill -> Modifier.cover(aspect)
-                else -> Modifier.aspectRatio(aspect)
-            },
-        )
+        // A view of its own per player: a surface takes the pictures of one player only.
+        key(entry) {
+            // A view back on screen gets a new surface, and with it the picture again.
+            AndroidView(
+                factory = { c -> TextureView(c).also { it.surfaceTextureListener = entry.textureListener } },
+                modifier = when {
+                    aspect <= 0f -> Modifier.fillMaxSize()
+                    fill -> Modifier.cover(aspect)
+                    else -> Modifier.aspectRatio(aspect)
+                },
+            )
+        }
     }
 }
 

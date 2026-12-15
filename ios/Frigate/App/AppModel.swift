@@ -45,11 +45,15 @@ final class ServerConnection: Identifiable {
 
     var server: ServerConfig
     var status: Status = .connecting
+    /// The sign-in on the proxy's login page has expired (`ProxyLogin`): Live asks to sign in again.
+    var loginExpired = false
     var client: FrigateClient?
     var usingRemote = false
     var version: String?
     /// The signed-in user's role; nil when Frigate runs without authentication.
     var role: String?
+    /// Cameras the signed-in user may see; nil when unrestricted or unknown. Frigate's /api/config lists every camera.
+    var allowedCameras: Set<String>?
     /// As Frigate's web UI: without authentication everyone is an admin. Viewers watch and
     /// mark reviewed, but switch, delete and change nothing.
     var isAdmin: Bool { (role ?? "admin") == "admin" }
@@ -60,6 +64,9 @@ final class ServerConnection: Identifiable {
     /// for cameras without a restream. Nil until loaded.
     var go2rtcStreams: Set<String>?
     var stats: FrigateStats?
+    /// Detection on or off per camera, as the last stats said. Kept apart from `stats` and only set
+    /// when it changes: an open tile menu reads it, and every stats refresh would redraw (flash) it.
+    private(set) var statsDetect: [String: Bool] = [:]
     var summary: ReviewSummary?
     /// What Frigate noticed needs attention (Frigate 0.19, admins); nil on older servers.
     var notices: [FrigateNotice]?
@@ -117,7 +124,12 @@ final class ServerConnection: Identifiable {
     }
 
     var isOnline: Bool { status == .online }
-    var cameras: [CameraConfig] { config?.orderedCameras ?? [] }
+    var cameras: [CameraConfig] {
+        let all = config?.orderedCameras ?? []
+        // Admins and viewers see every camera; any other role is limited to its own list.
+        guard let allowed = allowedCameras, let role = role, role != "admin", role != "viewer" else { return all }
+        return all.filter { allowed.contains($0.name) }
+    }
 
     /// A camera's key in a camera filter that spans servers, "server/camera": two servers can each
     /// have a camera of the same name.
@@ -167,7 +179,7 @@ final class ServerConnection: Identifiable {
     }
 
     func isDetectEnabled(_ cam: CameraConfig) -> Bool {
-        cameraDetect[cam.name] ?? stats?.cameras[cam.name]?.detectionEnabled ?? cam.detect?.enabled ?? true
+        cameraDetect[cam.name] ?? statsDetect[cam.name] ?? cam.detect?.enabled ?? true
     }
 
     /// Switches object detection on or off, as Frigate's camera toolbar does.
@@ -353,7 +365,7 @@ final class ServerConnection: Identifiable {
         guard !candidates.isEmpty else { status = .offline(FrigateError.invalidURL.localizedDescription); return }
 
         let server = self.server
-        var lastError: Error = FrigateError.notFrigate
+        var homeError: Error?, remoteError: Error?
         let picked: Attempt? = await withTaskGroup(of: Outcome.self) { group in
             for (url, remote) in candidates {
                 group.addTask {
@@ -379,7 +391,7 @@ final class ServerConnection: Identifiable {
                     }
                 case .failed(let remote, let error):
                     pending -= 1
-                    lastError = error
+                    if remote { remoteError = error } else { homeError = error }
                     if !remote {
                         homeFailed = true
                         if let remoteHit { group.cancelAll(); return remoteHit }
@@ -393,9 +405,11 @@ final class ServerConnection: Identifiable {
         }
         if Task.isCancelled { return }
         guard let a = picked else {
-            status = .offline(lastError.localizedDescription)
+            loginExpired = server.webLogin == true && [homeError, remoteError].contains { ($0 as? FrigateError).map(Self.isProxyLogin) == true }
+            status = .offline(Self.shownError(home: homeError, remote: remoteError).localizedDescription)
             return
         }
+        loginExpired = false
         // Another address than before: the event feed must follow it.
         if let old = client, old.baseURL != a.client.baseURL { stopActivityFeed() }
         client = a.client
@@ -404,12 +418,29 @@ final class ServerConnection: Identifiable {
         config = a.config
         configLoaded = Date()
         async let streams = try? a.client.go2rtcStreams()
-        async let profileRole = a.client.role()
+        async let profileReq = a.client.profile()
         go2rtcStreams = await streams
-        role = await profileRole
+        let profile = await profileReq
+        role = profile?.role
+        allowedCameras = profile?.allowedCameras
         status = .online
         lastSeen = Date()
         await refresh()
+    }
+
+    nonisolated static func isProxyLogin(_ e: FrigateError) -> Bool {
+        if case .proxyLogin = e { return true }
+        return false
+    }
+
+    /// Which error to show when neither address worked. An answer from a server (a refusal, a
+    /// sign-in page, a wrong password) says more than one that never came; between two of the
+    /// same kind the remote one, since away from home the home address only times out.
+    nonisolated static func shownError(home: Error?, remote: Error?) -> Error {
+        guard let remote else { return home ?? FrigateError.notFrigate }
+        guard let home else { return remote }
+        if home is FrigateError && !(remote is FrigateError) { return home }
+        return remote
     }
 
     private nonisolated static func attempt(_ url: URL, remote: Bool, server: ServerConfig) async throws -> Attempt {
@@ -422,7 +453,9 @@ final class ServerConnection: Identifiable {
 
     /// Checks the server responds, logging in first when credentials are set. Returns the version.
     nonisolated static func authenticate(client: FrigateClient, server: ServerConfig, password: String?) async throws -> String {
-        if let user = server.username, !user.isEmpty {
+        // With Basic auth or a login page the proxy signs in, on every request (`ProxyHeaders`,
+        // `ProxyLogin`), and Frigate trusts it.
+        if server.signsInAtFrigate, let user = server.username, !user.isEmpty {
             // Probe first: an unauthenticated port answers without a login.
             if let v = try? await client.version(timeout: 5) { return v }
             try await client.login(user: user, password: password ?? "")
@@ -504,12 +537,15 @@ final class ServerConnection: Identifiable {
             var next: [String: CameraActivity] = [:]
             for (cam, info) in cams {
                 // The first message after connecting carries each camera's switches.
+                // Set only on a change: the camera menus read these, and a write of the same value
+                // would still redraw an open menu (it flashes on every activity message).
                 if let config = info["config"] as? [String: Any] {
-                    if let on = config["enabled"] as? Bool { cameraEnabled[cam] = on }
-                    if let on = config["detect"] as? Bool { cameraDetect[cam] = on }
-                    if let on = config["record"] as? Bool { cameraRecord[cam] = on }
+                    if let on = config["enabled"] as? Bool, cameraEnabled[cam] != on { cameraEnabled[cam] = on }
+                    if let on = config["detect"] as? Bool, cameraDetect[cam] != on { cameraDetect[cam] = on }
+                    if let on = config["record"] as? Bool, cameraRecord[cam] != on { cameraRecord[cam] = on }
                     if let until = (config["notifications_suspended"] as? NSNumber)?.doubleValue {
-                        notificationsPausedUntil[cam] = until > 0 ? Date(timeIntervalSince1970: until) : nil
+                        let paused = until > 0 ? Date(timeIntervalSince1970: until) : nil
+                        if notificationsPausedUntil[cam] != paused { notificationsPausedUntil[cam] = paused }
                     }
                 }
                 let objects = info["objects"] as? [[String: Any]] ?? []
@@ -587,16 +623,25 @@ final class ServerConnection: Identifiable {
 
         if s == nil && sum == nil {
             // Lost the server; try to reconnect next time.
-            if (try? await client.version(timeout: 4)) == nil {
+            do { _ = try await client.version(timeout: 4) } catch {
                 if Task.isCancelled { return }
-                status = .offline(L("Not reachable"))
+                if server.webLogin == true, let e = error as? FrigateError, Self.isProxyLogin(e) {
+                    loginExpired = true
+                    status = .offline(e.localizedDescription)
+                } else {
+                    status = .offline(L("Not reachable"))
+                }
                 return
             }
         }
         status = .online
         lastSeen = Date()
         startActivityFeed()
-        if let s { stats = s }
+        if let s {
+            stats = s
+            let detect = s.cameras.compactMapValues(\.detectionEnabled)
+            if detect != statsDetect { statsDetect = detect }
+        }
         if let sum { summary = sum }
         if let ntc, ntc != notices { notices = ntc }
         if let active {
@@ -706,6 +751,22 @@ final class AppModel {
     }
     func setTileSize(_ size: TileSize?, server: UUID, group: String?, camera: String) {
         tileSizes["\(server.uuidString)|\(group ?? "")|\(camera)"] = size?.rawValue
+    }
+    /// Live tiles that play with sound, as on Frigate's dashboard (its tile menu and "Unmute
+    /// all cameras"): per camera, kept on this device. All tiles are muted by default.
+    var tileSound: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "tileSound") ?? []) {
+        didSet { UserDefaults.standard.set(Array(tileSound).sorted(), forKey: "tileSound") }
+    }
+    func hasTileSound(server: UUID, camera: String) -> Bool {
+        tileSound.contains("\(server.uuidString)|\(camera)")
+    }
+    func setTileSound(_ on: Bool, server: UUID, cameras: [String]) {
+        var sound = tileSound
+        for camera in cameras {
+            let key = "\(server.uuidString)|\(camera)"
+            if on { sound.insert(key) } else { sound.remove(key) }
+        }
+        tileSound = sound
     }
     /// What the app draws over live video: on the tiles object icons, the motion dot and
     /// switched-off icons; in a camera's live view the clock, recording status, switched-off chips
@@ -858,6 +919,8 @@ final class AppModel {
 
     func save(_ server: ServerConfig, password: String?) {
         var server = server
+        // Before the list changes, which builds the server's Basic header from it (`ProxyHeaders`).
+        server.password = password
         if let i = servers.firstIndex(where: { $0.id == server.id }) {
             servers[i] = server
         } else {
@@ -865,7 +928,6 @@ final class AppModel {
             server.tintIndex = (0..<Theme.serverTints.count).first { !used.contains($0) } ?? servers.count
             servers.append(server)
         }
-        server.password = password
         let conn = ServerConnection(server: server)
         connections[server.id] = conn
         if servers.count == 1 { scope = .server(server.id) }
@@ -881,6 +943,7 @@ final class AppModel {
         server.password = nil
         ClientCertificate.remove(for: server.id)
         ProxyHeaders.remove(for: server.id)
+        if server.webLogin == true { Task { await ProxyLogin.signOut(server) } }
         servers.removeAll { $0.id == server.id }
         connections[server.id] = nil
         if scope == .server(server.id) { scope = .all }

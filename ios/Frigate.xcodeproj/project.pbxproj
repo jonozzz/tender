@@ -194,6 +194,7 @@
 				hu,
 				en,
 				nl,
+				ru,
 				Base,
 			);
 			mainGroup = A10000000000000000000003;
@@ -319,6 +320,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Frigate/Support/Frigate-Mac.entitlements";
 				INFOPLIST_KEY_CFBundleDisplayName = Tender;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock Tender with Face ID when the app lock is on.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Tender looks for Frigate NVR servers on your local network and connects to them.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Talk through cameras that have a speaker.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save camera snapshots and video clips to your photo library.";
@@ -358,6 +360,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Frigate/Support/Frigate-Mac.entitlements";
 				INFOPLIST_KEY_CFBundleDisplayName = Tender;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock Tender with Face ID when the app lock is on.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Tender looks for Frigate NVR servers on your local network and connects to them.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Talk through cameras that have a speaker.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save camera snapshots and video clips to your photo library.";

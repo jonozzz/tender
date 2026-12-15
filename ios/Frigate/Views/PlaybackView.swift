@@ -154,7 +154,12 @@ struct PlaybackView: View {
     /// Moment to start at once the recordings are loaded (only on the first load).
     @State private var pendingStartTime: Double?
     /// The playhead's time when another camera was picked: that camera starts at the same moment.
+    /// It stays the playhead while that camera loads, and after, when it has nothing to play.
     @State private var switchTime: Double?
+    /// The recordings could not be loaded (Frigate did not answer in time): the video says so.
+    @State private var loadFailed = false
+    /// Raised by "Try again" to load the day once more.
+    @State private var reloadToken = 0
 
     init(route: PlaybackRoute) {
         self.route = route
@@ -194,7 +199,7 @@ struct PlaybackView: View {
     private var dayEnd: Double { min(Calendar.current.date(byAdding: .day, value: 1, to: day)!.timeIntervalSince1970, Date().timeIntervalSince1970) }
 
     /// Wall-clock time at the playhead.
-    private var wallTime: Double { scrubTime ?? gapTime ?? heldTime ?? playerWallTime }
+    private var wallTime: Double { scrubTime ?? gapTime ?? heldTime ?? switchTime ?? playerWallTime }
     private var playerWallTime: Double { chunkMap.isEmpty ? dayStart : chunkMap.wallTime(for: player.currentTime) }
 
     /// Ends a scrub: keep showing `t` until the player reports a position near it.
@@ -285,7 +290,7 @@ struct PlaybackView: View {
             RecordingCalendarSheet(day: $day, sources: client.map { [(client: $0, cameras: Optional([camera]))] } ?? [])
         }
         // Again once the server is connected: opened from a link at launch, it is not yet.
-        .task(id: "\(camera)|\(day.timeIntervalSince1970)|\(client == nil)") { await load() }
+        .task(id: "\(camera)|\(day.timeIntervalSince1970)|\(client == nil)|\(reloadToken)") { await load() }
         .task { await watchStalls() }
         .onChange(of: player.wantsToPlay) { _, playing in
             guard !playing else { return }
@@ -712,7 +717,9 @@ struct PlaybackView: View {
 
     /// Plays another camera, at the moment the playhead is on.
     private func selectCamera(_ name: String) {
-        if name != camera && !loading && !map.isEmpty { switchTime = wallTime }
+        guard name != camera else { return }
+        // While a camera still loads, or has nothing to play, the moment picked before stays.
+        if !loading && !map.isEmpty { switchTime = wallTime }
         camera = name
     }
 
@@ -742,6 +749,8 @@ struct PlaybackView: View {
                 .onTapGesture { toggleOverlay() }
             if loading {
                 VideoSpinner()
+            } else if loadFailed {
+                loadFailedMessage
             } else if map.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "film.stack").font(.title2)
@@ -938,16 +947,19 @@ struct PlaybackView: View {
                 let shown = visibleReviews
                 let playingID = currentReview?.id
                 Stable(key: EventsListKey(ids: shown.map(\.id), total: reviews.count, playing: playingID,
-                                          loading: loading, recorded: map.spans.count, filtered: filter.isActive, day: day)) {
+                                          loading: loading, failed: loadFailed, recorded: map.spans.count, filtered: filter.isActive, day: day)) {
                 LazyVStack(alignment: .leading, spacing: 8) {
-                    // No count while loading: "0 events" read as if the day were empty.
-                    SectionLabel(text: loading && reviews.isEmpty ? FrigateFormat.dayTitle(day)
+                    // No count while loading or after a failed load: "0 events" read as if the day were empty.
+                    SectionLabel(text: (loading || loadFailed) && reviews.isEmpty ? FrigateFormat.dayTitle(day)
                                  : filter.isActive
                                  ? L("\(FrigateFormat.dayTitle(day)) · \(shown.count) of \(reviews.count) events")
                                  : L("\(FrigateFormat.dayTitle(day)) · \(shown.count) events"))
                         .padding(.top, 2)
                     if loading && reviews.isEmpty {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                    } else if loadFailed && reviews.isEmpty {
+                        Text("Could not reach the server.").font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 80)
                     } else if reviews.isEmpty {
                         Text("No events on this day.").font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 80)
@@ -1016,18 +1028,29 @@ struct PlaybackView: View {
     private func load() async {
         guard let client else { loading = false; return }
         loading = true
+        loadFailed = false
+        let start = dayStart, end = dayEnd
+        // The moment watched on the other camera stays the playhead while this one loads.
+        if let t = switchTime, t < start || t >= end { switchTime = nil }
         let keepTime = switchTime
-        switchTime = nil
+        heldTime = nil
+        gapTime = nil
         player.stop()
         map = RecordingMap()
-        let start = dayStart, end = dayEnd
+        // The previous camera's events and motion do not belong under this one.
+        reviews = []
+        motion = []
+        // The preview list loads alongside: after the rest it added its own wait when Frigate was slow.
+        async let prep: Void = preview.prepare(client: client, camera: camera, start: start, end: end)
         async let segs = try? client.recordings(camera: camera, after: Date(timeIntervalSince1970: start), before: Date(timeIntervalSince1970: end))
         async let revs = try? client.reviews(cameras: [camera], after: Date(timeIntervalSince1970: start),
                                              before: ScreenshotMode.before ?? Date(timeIntervalSince1970: end), limit: 500)
         async let mot = try? client.motionActivity(cameras: [camera], after: Date(timeIntervalSince1970: start), before: Date(timeIntervalSince1970: end), scale: 30)
         let subStream = hasSubStream
         async let cov = subStream ? try? client.recordingCoverage(camera: camera, after: start, before: end) : nil
-        let (s, r, m, c) = await (segs, revs, mot, cov)
+        let (s, r, m, c, _) = await (segs, revs, mot, cov, prep)
+        // Another camera or day was picked meanwhile: that load owns the screen now.
+        if Task.isCancelled { return }
         reviews = (r ?? []).sorted { $0.startTime > $1.startTime }
         motion = (m ?? []).sorted { $0.startTime < $1.startTime }
         segments = (s ?? []).sorted { $0.startTime < $1.startTime }
@@ -1035,13 +1058,17 @@ struct PlaybackView: View {
         autoLow = false
         mainMap = c?.subOnly.isEmpty == false ? RecordingMap(segments: segments, from: start, to: end) : nil
         map = RecordingMap(segments: playSegments, from: start, to: end)
-        await preview.prepare(client: client, camera: camera, start: start, end: end)
         // Fill the calendar's cache now, so the day picker opens without waiting.
         Task { [camera] in _ = await DayAvailability.load([(client: client, cameras: [camera])]) }
         chunkStart = nil
         chunkMap = RecordingMap()
+        // A timeout or lost connection (nil, where an empty day is []) is not an empty day: say
+        // so, and keep the moment for "Try again".
+        loadFailed = s == nil
         loading = false
+        // Nothing to play: the playhead stays on the moment watched before (not midnight).
         guard let last = map.spans.last else { return }
+        switchTime = nil
 
         // Start playing right away: at the time watched on the other camera (or the recording
         // closest to it), at the requested review item, else the latest event, else near the end.
@@ -1093,6 +1120,19 @@ struct PlaybackView: View {
             }
             Text("\(FrigateFormat.dayTitle(Date(timeIntervalSince1970: wallTime))) · \(FrigateFormat.time(Date(timeIntervalSince1970: wallTime), seconds: true))")
         }
+    }
+
+    /// Frigate did not answer: not "no recordings", which read as if the camera had none.
+    private var loadFailedMessage: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "wifi.exclamationmark").font(.title2)
+            Text("Could not reach the server.").font(.system(size: 13))
+            Button("Try again") { reloadToken += 1 }
+                .font(.system(size: 13, weight: .semibold))
+                .buttonStyle(.bordered).tint(.white)
+        }
+        .foregroundStyle(.white.opacity(0.85))
+        .padding()
     }
 
     /// Shown instead of the video when the playhead is on a moment without recordings.
@@ -1616,6 +1656,8 @@ extension PlaybackView {
                 }
             if loading {
                 ProgressView().tint(.white)
+            } else if loadFailed {
+                loadFailedMessage
             } else if map.isEmpty {
                 Text("No recordings for \(FrigateFormat.dayTitle(day).lowercased())")
                     .font(.system(size: 14)).foregroundStyle(.white.opacity(0.8))
@@ -1860,6 +1902,7 @@ private struct EventsListKey: Equatable {
     let total: Int
     let playing: String?
     let loading: Bool
+    let failed: Bool
     let recorded: Int
     let filtered: Bool
     let day: Date

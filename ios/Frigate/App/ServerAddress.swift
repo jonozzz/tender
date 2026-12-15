@@ -64,6 +64,8 @@ enum ServerAddress {
                                certificate: ClientCertificate.Choice? = nil) async -> Reach {
         guard !candidates.isEmpty else { return Reach() }
         let config = URLSessionConfiguration.ephemeral
+        // With the app's cookies: a proxy's sign-in (`ProxyLogin`) lets the probe through to Frigate.
+        config.httpCookieStorage = .shared
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
         // The candidates are one address in several forms (scheme, port): one host, one set of headers.
@@ -139,8 +141,8 @@ enum ServerAddress {
             c.scheme = "https"
             if let secure = c.url { return await answers(secure, session: session) }
         }
-        // A proxy asking for a client certificate: there is something; the login says what.
-        if http.statusCode == 401 || ClientCertificate.isRefusal(http, body: data) { return Tried(answer: .frigate, url: base) }
+        // A proxy asking for a client certificate or a sign-in: there is something; the login says what.
+        if http.statusCode == 401 || ClientCertificate.isRefusal(http, body: data) || FrigateClient.isLoginPage(http, requested: base.appendingPathComponent("api/version")) { return Tried(answer: .frigate, url: base) }
         guard http.statusCode == 200, let text = String(data: data, encoding: .utf8) else { return Tried(answer: .other, url: base) }
         return Tried(answer: text.trimmingCharacters(in: .whitespacesAndNewlines).first?.isNumber == true ? .frigate : .other, url: base)
     }

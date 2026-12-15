@@ -248,6 +248,7 @@ enum ClientCertificate {
     static func update(servers: [ServerConfig]) {
         self.servers.withLock { $0 = servers.map(\.id) }
         ProxyHeaders.update(servers: servers)
+        ProxyLogin.update(servers: servers)
         var map: [String: SecIdentity] = [:]
         for server in servers {
             guard let identity = stored(for: server.id) else { continue }
@@ -309,6 +310,13 @@ enum ClientCertificate {
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
             let testing = choice.flatMap { $0.hosts.contains(host.lowercased()) ? $0.trusted : nil }
             return ServerTrust.answer(challenge, trusted: testing)
+        }
+        // A proxy's Basic sign-in, asked by a web view's own requests: the server's user name and
+        // password, once (a second ask means they are wrong).
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodHTTPBasic {
+            guard challenge.previousFailureCount == 0,
+                  let credential = ProxyHeaders.basicCredential(ProxyHeaders.forHost(host, choice: choice)) else { return (.performDefaultHandling, nil) }
+            return (.useCredential, credential)
         }
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate else { return (.performDefaultHandling, nil) }
         asking.withLock { _ = $0.insert(host.lowercased()) }

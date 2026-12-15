@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_servers_online">%1$d из %2$d в сети</string>
+    <string name="tv_recent_alerts">Недавние тревоги</string>
+    <string name="tv_details">Детали</string>
+    <string name="tv_alert">Тревога</string>
+    <string name="tv_detection">Обнаружение</string>
+    <string name="tv_review_hint">OK: воспроизвести · удерживайте OK — ещё</string>
+    <string name="tv_filter">Фильтр</string>
+    <string name="tv_day">День</string>
+    <string name="tv_playback_hint">◀ ▶ 10 с · удерживайте — быстрее</string>
+    <string name="tv_motion_hint">◀ ▶ 1 мин · OK: воспроизвести · ▲ камеры</string>
+    <string name="tv_explore_hint">OK: открыть · удерживайте OK — ещё</string>
+    <string name="tv_show_all">Показать все</string>
+    <string name="tv_about">О приложении</string>
+</resources>

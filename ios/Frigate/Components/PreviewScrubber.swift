@@ -38,8 +38,13 @@ final class PreviewScrubber {
         return p
     }
 
+    /// Counts prepare() calls, so a list that arrives after another camera was picked is dropped.
+    private var generation = 0
+
     /// Loads the list of preview files for a camera and day.
     func prepare(client: FrigateClient, camera: String, start: Double, end: Double) async {
+        generation += 1
+        let current = generation
         self.client = client
         self.camera = camera
         frames = []
@@ -49,7 +54,8 @@ final class PreviewScrubber {
         players = [:]
         player = AVPlayer()
         let path = "api/preview/\(camera)/start/\(Int(start))/end/\(Int(end))"
-        previews = (try? await client.get([Preview].self, path)) ?? []
+        let list = (try? await client.get([Preview].self, path)) ?? []
+        if current == generation { previews = list }
     }
 
     /// Shows the preview frame nearest to `wall`, or hides the preview when there is none.

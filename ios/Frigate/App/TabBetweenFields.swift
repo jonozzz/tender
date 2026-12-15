@@ -51,7 +51,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let down = UIKeyCommand(title: L("Back 1 second"), action: #selector(downKey(_:)), input: UIKeyCommand.inputDownArrow)
         let up = UIKeyCommand(title: L("Forward 1 second"), action: #selector(upKey(_:)), input: UIKeyCommand.inputUpArrow)
         let mute = UIKeyCommand(title: L("Mute"), action: #selector(muteKey(_:)), input: "m")
-        let keys = editingText ? [back] : [playPause, left, right, down, up, mute, back]
+        // In the Mac window's full screen the system's own Esc leaves it; the app's Esc command
+        // would take the key first and, once the video stopped filling the window, go back.
+        let keys = (editingText ? [] : [playPause, left, right, down, up, mute])
+            + (MacWindow.isFullScreen ? [] : [back])
+        guard !keys.isEmpty else { return }
         for command in keys { command.wantsPriorityOverSystemBehavior = true }
         builder.insertChild(UIMenu(options: .displayInline, children: keys), atEndOfMenu: .view)
     }

@@ -154,6 +154,7 @@ import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionLabel
 import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import nl.wiebenieuwenhuis.tender.ui.components.load
+import nl.wiebenieuwenhuis.tender.ui.playback.ZoomableVideo
 import nl.wiebenieuwenhuis.tender.ui.components.rememberVideoPlayer
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import nl.wiebenieuwenhuis.tender.ui.explore.ObjectDescriptionSection

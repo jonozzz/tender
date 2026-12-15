@@ -1,6 +1,5 @@
 package nl.wiebenieuwenhuis.tender.push
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -120,12 +119,10 @@ class PushService : FirebaseMessagingService() {
     }
 
     companion object {
-        const val CHANNEL = "frigate"
+        /** The channel of the sound chosen in the push settings ([PushSound]). */
+        val channel: String get() = PushSound.current.channel
 
-        fun createChannel(context: Context) {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.push_channel), NotificationManager.IMPORTANCE_HIGH))
-        }
+        fun createChannel(context: Context) = PushSound.createChannel(context)
 
         fun show(
             context: Context, title: String?, text: String?, subText: String?, picture: Bitmap?,
@@ -134,7 +131,7 @@ class PushService : FirebaseMessagingService() {
             createChannel(context)
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
             val open = PendingIntent.getActivity(context, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val builder = NotificationCompat.Builder(context, CHANNEL)
+            val builder = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -156,7 +153,7 @@ class PushService : FirebaseMessagingService() {
                     builder.setGroup(group)
                     manager.notify(tag, 1, builder.build())
                     // The group's summary, so a camera's notifications stack together.
-                    manager.notify("group:$group", 1, NotificationCompat.Builder(context, CHANNEL)
+                    manager.notify("group:$group", 1, NotificationCompat.Builder(context, channel)
                         .setSmallIcon(R.drawable.ic_notification)
                         .setContentTitle(title)
                         .setSubText(subText)

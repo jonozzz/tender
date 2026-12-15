@@ -94,4 +94,25 @@
     <string name="error_untrusted_certificate">The server\'s certificate is not trusted. Edit the server and choose Test and save to check it.</string>
     <string name="save_anyway">Save anyway</string>
     <string name="trust_certificate_message">%1$s uses a certificate that this device does not trust. Frigate makes one itself for port 8971. Trust it only if this is your server.\n\nSHA-256: %2$s</string>
+    <string name="app_lock">App lock</string>
+    <string name="app_lock_subtitle">Fingerprint, face or screen lock when opening Tender</string>
+    <string name="app_lock_unavailable">Set a screen lock on this device to use the app lock.</string>
+    <string name="app_lock_require">Require</string>
+    <string name="lock_immediately">Immediately</string>
+    <string name="lock_after_1_minute">After 1 minute</string>
+    <string name="lock_after_15_minutes">After 15 minutes</string>
+    <string name="tender_is_locked">Tender is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_tender">Unlock Tender</string>
+    <string name="sign_in">Sign in</string>
+    <string name="signed_in">Signed in</string>
+    <string name="not_signed_in">Not signed in</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="login_expired">Your sign-in at the proxy in front of %1$s has expired.</string>
+    <string name="advanced">Advanced</string>
+    <string name="advanced_info">Client certificate and headers</string>
+    <string name="error_proxy_basic">The proxy in front of Frigate asks for a username and password. Edit the server and enter them.</string>
+    <string name="error_proxy_basic_enter">The proxy in front of Frigate asks for a username and password. Enter them and try again.</string>
+    <string name="error_proxy_login">The proxy in front of Frigate shows its login page. Edit the server to sign in there.</string>
 </resources>

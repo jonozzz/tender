@@ -33,6 +33,8 @@ import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.ConnectionStatus
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.push.PushManager
+import nl.wiebenieuwenhuis.tender.push.PushSound
+import nl.wiebenieuwenhuis.tender.ui.components.ChoiceRow
 import nl.wiebenieuwenhuis.tender.ui.components.ConfirmDialog
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionCard
@@ -90,6 +92,11 @@ fun PushSettingsScreen() {
                 if (!PushManager.available) {
                     Text(stringResource(R.string.push_unavailable), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+                // The sound of every notification on this device; choosing one plays it.
+                SectionCard(Modifier.padding(top = 10.dp)) {
+                    ChoiceRow(stringResource(R.string.push_sound), PushSound.entries, PushSound.current,
+                        label = { stringResource(it.title) }, onSelect = { PushSound.select(context, it) })
                 }
                 SectionLabel(stringResource(R.string.push_servers), Modifier.padding(top = 10.dp))
                 for (conn in AppModel.orderedConnections) {

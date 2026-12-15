@@ -44,6 +44,7 @@
         <item quantity="other">%1$s · %2$d von %3$d Ereignissen</item>
     </plurals>
     <string name="playback_no_events_day">Keine Ereignisse an diesem Tag.</string>
+    <string name="playback_unreachable">Der Server ist nicht erreichbar.</string>
     <string name="playback_no_events_filter">Keine Ereignisse passen zu den Filtern.</string>
     <string name="playback_clear_filters">Filter löschen</string>
     <string name="playback_alert">Alarm</string>

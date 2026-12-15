@@ -111,4 +111,9 @@
     <string name="tile_size_wide">Széles</string>
     <string name="tile_size_tall">Magas</string>
     <string name="tile_size_large">Nagy</string>
+    <string name="tile_unmute">Némítás feloldása</string>
+    <string name="tile_mute">Némítás</string>
+    <string name="unmute_all_cameras">Némítás feloldása minden kamerán</string>
+    <string name="mute_all_cameras">Minden kamera némítása</string>
+    <string name="sound_on">Hang bekapcsolva</string>
 </resources>

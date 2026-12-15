@@ -26,6 +26,12 @@
             "state": "translated",
             "value": "Amazon"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amazon"
+          }
         }
       }
     },
@@ -50,6 +56,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Post"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "An Post"
@@ -82,6 +94,12 @@
             "state": "translated",
             "value": "huilende baby"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "плач ребёнка"
+          }
         }
       }
     },
@@ -109,6 +127,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "geblaf"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лай"
           }
         }
       }
@@ -138,6 +162,12 @@
             "state": "translated",
             "value": "fiets"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "велосипед"
+          }
         }
       }
     },
@@ -165,6 +195,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "vogel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "птица"
           }
         }
       }
@@ -194,6 +230,12 @@
             "state": "translated",
             "value": "boot"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лодка"
+          }
         }
       }
     },
@@ -222,6 +264,12 @@
             "state": "translated",
             "value": "bus"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "автобус"
+          }
         }
       }
     },
@@ -246,6 +294,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canada Post"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Canada Post"
@@ -278,6 +332,12 @@
             "state": "translated",
             "value": "auto"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "автомобиль"
+          }
         }
       }
     },
@@ -305,6 +365,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "kat"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "кошка"
           }
         }
       }
@@ -334,6 +400,12 @@
             "state": "translated",
             "value": "hert"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "олень"
+          }
         }
       }
     },
@@ -358,6 +430,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DHL"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "DHL"
@@ -390,6 +468,12 @@
             "state": "translated",
             "value": "hond"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "собака"
+          }
         }
       }
     },
@@ -414,6 +498,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPD"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "DPD"
@@ -446,6 +536,12 @@
             "state": "translated",
             "value": "gezicht"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лицо"
+          }
         }
       }
     },
@@ -470,6 +566,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FedEx"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "FedEx"
@@ -502,6 +604,12 @@
             "state": "translated",
             "value": "brandalarm"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пожарная сигнализация"
+          }
         }
       }
     },
@@ -529,6 +637,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "vos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лиса"
           }
         }
       }
@@ -558,6 +672,12 @@
             "state": "translated",
             "value": "vuilniswagen"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "мусоровоз"
+          }
         }
       }
     },
@@ -586,6 +706,12 @@
             "state": "translated",
             "value": "brekend glas"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "звон стекла"
+          }
         }
       }
     },
@@ -610,6 +736,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GLS"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "GLS"
@@ -642,6 +774,12 @@
             "state": "translated",
             "value": "paard"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лошадь"
+          }
         }
       }
     },
@@ -669,6 +807,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "kenteken"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "номерной знак"
           }
         }
       }
@@ -698,6 +842,12 @@
             "state": "translated",
             "value": "motor"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "мотоцикл"
+          }
         }
       }
     },
@@ -722,6 +872,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NZ Post"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "NZ Post"
@@ -754,6 +910,12 @@
             "state": "translated",
             "value": "handmatig"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по требованию"
+          }
         }
       }
     },
@@ -781,6 +943,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "pakket"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "посылка"
           }
         }
       }
@@ -810,6 +978,12 @@
             "state": "translated",
             "value": "persoon"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "человек"
+          }
         }
       }
     },
@@ -834,6 +1008,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PostNL"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "PostNL"
@@ -866,6 +1046,12 @@
             "state": "translated",
             "value": "PostNord"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PostNord"
+          }
         }
       }
     },
@@ -890,6 +1076,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purolator"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Purolator"
@@ -922,6 +1114,12 @@
             "state": "translated",
             "value": "konijn"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "кролик"
+          }
         }
       }
     },
@@ -946,6 +1144,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Royal Mail"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Royal Mail"
@@ -978,6 +1182,12 @@
             "state": "translated",
             "value": "stinkdier"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скунс"
+          }
         }
       }
     },
@@ -1005,6 +1215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "spraak"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "речь"
           }
         }
       }
@@ -1034,6 +1250,12 @@
             "state": "translated",
             "value": "eekhoorn"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "белка"
+          }
         }
       }
     },
@@ -1062,6 +1284,12 @@
             "state": "translated",
             "value": "vrachtwagen"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "грузовик"
+          }
         }
       }
     },
@@ -1086,6 +1314,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UPS"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "UPS"
@@ -1118,6 +1352,12 @@
             "state": "translated",
             "value": "USPS"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USPS"
+          }
         }
       }
     },
@@ -1146,6 +1386,12 @@
             "state": "translated",
             "value": "afvalbak"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "мусорное ведро"
+          }
         }
       }
     },
@@ -1173,6 +1419,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "geschreeuw"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вопль"
           }
         }
       }

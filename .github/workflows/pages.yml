@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - name: Version the stylesheet and script
-        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" site/index.html
+        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" site/*.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

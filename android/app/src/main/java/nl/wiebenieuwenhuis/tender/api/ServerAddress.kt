@@ -157,6 +157,8 @@ object ServerAddress {
             val peek = if (res.code == 400 || res.code == 403) res.peekBody(4096).bytes() else ByteArray(0)
             val answer = when {
                 res.code == 401 -> Answer.FRIGATE
+                // Cloudflare Access's sign-in page: the address is right, the login says what is wrong.
+                FrigateClient.isLoginPage(res, url) -> Answer.FRIGATE
                 // http:// to Frigate's https port: tried again over https below.
                 base.scheme == "http" && FrigateClient.isHttpsPort(res.code, peek) -> null
                 // A proxy asking for a client certificate: the address is right, the error comes later.

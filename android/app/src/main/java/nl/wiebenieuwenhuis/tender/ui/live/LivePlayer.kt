@@ -190,7 +190,29 @@ private fun WebLivePlayerView(client: FrigateClient, camera: String, state: Live
                 isHorizontalScrollBarEnabled = false
                 isClickable = false
                 isFocusable = false
-                webViewClient = CertificateWebViewClient()
+                webViewClient = object : CertificateWebViewClient() {
+                    // The page cannot send the server's login or proxy headers itself, so a proxy in front of
+                    // the server would answer its requests with a sign-in page. The app makes them instead,
+                    // with its own client.
+                    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+                        if (request.method != "GET" || request.url.host != client.baseUrl.host) return null
+                        return runCatching {
+                            val req = Request.Builder().url(request.url.toString())
+                                .apply { request.requestHeaders["Accept"]?.let { header("Accept", it) } }
+                                .build()
+                            val res = Http.client.newCall(req).execute()
+                            val type = res.header("Content-Type") ?: "application/octet-stream"
+                            val skip = setOf("content-length", "content-encoding", "transfer-encoding", "content-type")
+                            val headers = res.headers.toMultimap().filterKeys { it.lowercase() !in skip }.mapValues { it.value.first() }
+                            android.webkit.WebResourceResponse(
+                                type.substringBefore(';').trim(), type.substringAfter("charset=", "").trim().ifEmpty { null },
+                                res.code, res.message.ifEmpty { "OK" }, headers, res.body.byteStream(),
+                            )
+                        }.getOrElse {
+                            android.webkit.WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+                }
                 webChromeClient = object : WebChromeClient() {
                     // The user already chose to talk; the app holds the microphone permission.
                     override fun onPermissionRequest(request: PermissionRequest) {

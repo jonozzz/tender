@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exports_export">Экспорт</string>
+    <string name="exports_case">Случай</string>
+    <string name="exports_cases">Случаи</string>
+    <string name="exports_not_in_case">Вне случая</string>
+    <string name="exports_none">Нет экспортов</string>
+    <string name="exports_none_message">Клипы, которые вы экспортируете в Frigate или сохраняете туда из воспроизведения, появятся здесь.</string>
+    <string name="exports_none_in_case">В этом случае нет экспортов</string>
+    <string name="exports_none_in_case_message">Нажмите и удерживайте экспорт, чтобы переместить его в этот случай.</string>
+    <string name="exports_exporting">Идёт экспорт…</string>
+    <string name="exports_rename_export">Переименовать экспорт</string>
+    <string name="exports_name">Название</string>
+    <string name="exports_delete_title">Удалить этот экспорт?</string>
+    <string name="exports_delete_message">Видео будет удалено с сервера Frigate.</string>
+    <string name="exports_new_case">Новый случай</string>
+    <string name="exports_new_case_ellipsis">Новый случай…</string>
+    <string name="exports_new_case_on">Новый случай — выберите сервер</string>
+    <string name="exports_case_name">Название случая</string>
+    <string name="exports_goes_into_it">%1$s попадёт в него.</string>
+    <string name="exports_the_export">Этот экспорт</string>
+    <string name="exports_create">Создать</string>
+    <string name="exports_rename_case">Переименовать случай</string>
+    <string name="exports_delete_case">Удалить случай</string>
+    <string name="exports_delete_case_title">Удалить этот случай?</string>
+    <string name="exports_delete_case_only">Удалить только случай</string>
+    <string name="exports_delete_case_and_exports">Удалить случай и экспорты</string>
+    <string name="exports_case_empty">Случай пуст.</string>
+    <plurals name="exports_case_keeps">
+        <item quantity="one">%1$d экспорт останется доступен вне случая, если не удалить и его.</item>
+        <item quantity="few">%1$d экспорта останутся доступны вне случая, если не удалить и их.</item>
+        <item quantity="many">%1$d экспортов останутся доступны вне случая, если не удалить и их.</item>
+        <item quantity="other">%1$d экспорта останутся доступны вне случая, если не удалить и их.</item>
+    </plurals>
+    <plurals name="exports_n_exports">
+        <item quantity="one">%1$d экспорт</item>
+        <item quantity="few">%1$d экспорта</item>
+        <item quantity="many">%1$d экспортов</item>
+        <item quantity="other">%1$d экспорта</item>
+    </plurals>
+    <string name="exports_more_options">Другие действия</string>
+    <string name="exports_move_to_case">Переместить в случай</string>
+    <string name="exports_remove_from_case">Убрать из случая</string>
+    <string name="exports_something_wrong">Что-то пошло не так</string>
+    <string name="exports_share">Поделиться</string>
+    <string name="exports_delete_export">Удалить экспорт</string>
+    <string name="exports_preparing">Подготовка клипа…</string>
+    <string name="exports_downloading">Скачивание…</string>
+    <string name="exports_saved">Сохранено в «Фильмы»</string>
+    <string name="exports_save_to_device">Сохранить на устройство</string>
+    <string name="exports_play">Воспроизвести</string>
+    <string name="exports_pause">Пауза</string>
+    <string name="exports_not_found">Этого экспорта больше нет на сервере.</string>
+    <string name="exports_could_not_load">Не удалось загрузить экспорт</string>
+</resources>

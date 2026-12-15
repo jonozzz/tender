@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
@@ -76,6 +78,8 @@ import nl.wiebenieuwenhuis.tender.ui.LiveTab
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.ServerSettingsRoute
 import nl.wiebenieuwenhuis.tender.ui.components.ChoiceRow
+import nl.wiebenieuwenhuis.tender.ui.components.SwitchRow
+import nl.wiebenieuwenhuis.tender.app.AppLock
 import nl.wiebenieuwenhuis.tender.ui.components.LinkRow
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionCard
@@ -155,6 +159,7 @@ fun ServersScreen(showsBack: Boolean = true) {
                             onSelect = { AppModel.updateBackAnimation(it) },
                             subtitle = stringResource(R.string.back_animation_subtitle), icon = Icons.AutoMirrored.Outlined.ArrowBack,
                         )
+                        if (!nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) AppLockRows()
                     }
                     Text(stringResource(R.string.about_line), Modifier.fillMaxWidth().padding(top = 20.dp),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -235,4 +240,30 @@ private fun ReorderServersDialog(onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) } },
     )
+}
+
+/** App lock: a switch, and once on, how soon coming back asks again. Not on a TV, which has no lock to ask for. */
+@Composable
+private fun AppLockRows() {
+    val available = remember { AppLock.available() }
+    RowDivider()
+    SwitchRow(
+        stringResource(R.string.app_lock), AppLock.enabled,
+        onCheckedChange = { on -> nl.wiebenieuwenhuis.tender.MainActivity.current?.let { AppLock.setEnabled(it, on) } },
+        subtitle = stringResource(if (available) R.string.app_lock_subtitle else R.string.app_lock_unavailable),
+        enabled = (available || AppLock.enabled) && !AppLock.authenticating, icon = Icons.Outlined.Lock,
+    )
+    if (AppLock.enabled) {
+        RowDivider()
+        ChoiceRow(
+            stringResource(R.string.app_lock_require), AppLock.Delay.entries, AppLock.delay,
+            label = { stringResource(when (it) {
+                AppLock.Delay.Immediately -> R.string.lock_immediately
+                AppLock.Delay.OneMinute -> R.string.lock_after_1_minute
+                AppLock.Delay.FifteenMinutes -> R.string.lock_after_15_minutes
+            }) },
+            onSelect = { AppLock.updateDelay(it) },
+            icon = Icons.Outlined.Timer,
+        )
+    }
 }

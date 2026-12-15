@@ -24,6 +24,7 @@ import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.api.FrigateJson
 import nl.wiebenieuwenhuis.tender.ui.live.TileSize
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import nl.wiebenieuwenhuis.tender.ui.theme.ServerTints
 
@@ -108,6 +109,19 @@ object AppModel {
     }
     // A getter: `tileSizes` above reads it while AppModel is still being initialised.
     private val tileSizesSerializer get() = MapSerializer(String.serializer(), String.serializer())
+
+    /** Live tiles that play with sound, as on Frigate's dashboard (its tile menu and "Unmute all cameras"):
+     *  "<server id>|<camera>", kept on this device. All tiles are muted by default. */
+    var tileSound by mutableStateOf(Prefs.string("tileSound")?.let {
+        runCatching { FrigateJson.decodeFromString(tileSoundSerializer, it) }.getOrNull()
+    } ?: emptySet()); private set
+    fun hasTileSound(server: String, camera: String) = "$server|$camera" in tileSound
+    fun setTileSound(on: Boolean, server: String, cameras: List<String>) {
+        val keys = cameras.map { "$server|$it" }
+        tileSound = if (on) tileSound + keys else tileSound - keys.toSet()
+        Prefs.setString("tileSound", FrigateJson.encodeToString(tileSoundSerializer, tileSound))
+    }
+    private val tileSoundSerializer get() = SetSerializer(String.serializer())
     fun updateLiveLabels(v: Boolean) { liveLabels = v; Prefs.setBool("liveLabels", v) }
     fun updateLiveGroup(v: String?) { liveGroup = v; Prefs.setString("liveGroup", v) }
     fun updateTileStream(v: TileStream) { tileStream = v; Prefs.setString("tileStream", v.raw) }
@@ -214,6 +228,7 @@ object AppModel {
     fun delete(server: ServerConfig) {
         server.password = null
         ProxyHeaders.remove(server.id)
+        if (server.webLogin == true) nl.wiebenieuwenhuis.tender.api.ProxyLogin.signOut(server)
         connections[server.id]?.stopActivityFeed()
         servers.removeAll { it.id == server.id }
         connections.remove(server.id)

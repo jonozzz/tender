@@ -100,6 +100,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -147,6 +148,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import nl.wiebenieuwenhuis.tender.MainActivity
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.CameraConfig
@@ -300,6 +303,10 @@ fun CameraScreen(route: CameraRoute) {
     }
 
     LaunchedEffect(player.stream) {
+        // go2rtc reaches the camera to answer this, and while a slow camera answers, Frigate can
+        // hold every other request too. Today's events first, at most 2 s, like Frigate's web
+        // view defers it.
+        withTimeoutOrNull(2000) { snapshotFlow { loadingReviews }.first { !it } }
         canTalk = (!tv || Tv.hasMicrophone) && client.supportsTwoWayAudio(player.stream.ifEmpty { camera.name })
         if (!canTalk) player.talking = false
     }

@@ -253,15 +253,15 @@ struct NativeLivePlayer: UIViewRepresentable {
                 // decoded or played at all. The clock starts again with the first sample after unmuting.
                 if let sync = synchronizer, sync.rate != 0 { sync.setRate(0, time: sync.currentTime()) }
                 audioRenderer?.flush()
-                if wasOn { AppAudio.soundOff() }
+                if wasOn { AppAudio.soundOff(state) }
             } else {
-                AppAudio.sound()
+                AppAudio.sound(state)
             }
         }
 
         /// The camera closes with its sound on: other apps' audio may carry on.
         func endSound() {
-            if appliedMuted == false { AppAudio.soundOff() }
+            if appliedMuted == false { AppAudio.soundOff(state) }
         }
 
         private func enqueueAudio(_ sample: CMSampleBuffer) {

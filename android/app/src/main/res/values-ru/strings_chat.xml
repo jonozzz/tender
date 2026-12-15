@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_new">Новый чат</string>
+    <string name="chat_unavailable">Чат недоступен</string>
+    <string name="chat_unavailable_message">Настройте в Frigate провайдера GenAI с ролью чата, чтобы задавать вопросы о камерах.</string>
+    <string name="chat_ask">Спросить</string>
+    <string name="chat_asking">Запрос к %1$s, серверу с чатом.</string>
+    <string name="chat_intro_title">Спросите о своих камерах</string>
+    <string name="chat_intro_message">ИИ-помощник Frigate смотрит ваши события, камеры и записи, чтобы ответить.</string>
+    <string name="chat_suggest_events">Показать недавние события</string>
+    <string name="chat_suggest_status">Показать состояние камер</string>
+    <string name="chat_suggest_away">Что произошло, пока меня не было?</string>
+    <string name="chat_thinking">Думает…</string>
+    <string name="chat_placeholder">Задайте вопрос…</string>
+    <string name="chat_stop">Остановить</string>
+    <string name="chat_send">Отправить</string>
+    <string name="chat_used">Использовано %1$s</string>
+    <string name="chat_something_wrong">Что-то пошло не так</string>
+    <string name="chat_approve_title">Одобрить %1$s?</string>
+    <string name="chat_approve_message">Это действие что-то меняет в Frigate. Проверьте подробности перед одобрением.</string>
+    <string name="chat_approve">Одобрить</string>
+    <string name="chat_reject">Отклонить</string>
+    <string name="chat_approved">Одобрено</string>
+    <string name="chat_rejected">Отклонено</string>
+    <string name="chat_pending_placeholder">Одобрите или отклоните ожидающее действие, чтобы продолжить</string>
+</resources>

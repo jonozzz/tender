@@ -41,7 +41,7 @@ import nl.wiebenieuwenhuis.tender.api.CameraConfig
 import nl.wiebenieuwenhuis.tender.api.Format
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.components.LabelIcon
-import nl.wiebenieuwenhuis.tender.ui.components.RemoteImage
+import nl.wiebenieuwenhuis.tender.ui.components.RefreshingImage
 
 /**
  * The controls over a camera on a TV: its name at the top, the other cameras in a strip at the
@@ -82,7 +82,8 @@ fun BoxScope.TvCameraOverlay(
                     val current = name == camera.name
                     TvCard(Modifier.size(104.dp, 58.dp).then(if (current) Modifier.border(2.dp, TvColors.accent, RoundedCornerShape(9.dp)) else Modifier),
                         onClick = { if (!current) onSwitchTo(name) }) {
-                        RemoteImage(client?.latestImageUrl(name, 180), Modifier.fillMaxSize())
+                        // Fetched fresh each time the strip appears, not on a timer (an interval of 0 loads once).
+                        if (client != null) RefreshingImage(client.latestImageUrl(name, 180), 0L, Modifier.fillMaxSize())
                         Text(conn.camera(name)?.displayName ?: Format.prettyName(name),
                             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))

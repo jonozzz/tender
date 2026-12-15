@@ -94,4 +94,25 @@
     <string name="error_untrusted_certificate">Het certificaat van de server wordt niet vertrouwd. Bewerk de server en kies Test en bewaar om het te controleren.</string>
     <string name="save_anyway">Toch bewaren</string>
     <string name="trust_certificate_message">%1$s gebruikt een certificaat dat dit apparaat niet vertrouwt. Frigate maakt er zelf een voor poort 8971. Vertrouw het alleen als dit je eigen server is.\n\nSHA-256: %2$s</string>
+    <string name="app_lock">App-vergrendeling</string>
+    <string name="app_lock_subtitle">Vingerafdruk, gezicht of schermvergrendeling bij het openen van Tender</string>
+    <string name="app_lock_unavailable">Stel een schermvergrendeling in op dit apparaat om de app-vergrendeling te gebruiken.</string>
+    <string name="app_lock_require">Vragen</string>
+    <string name="lock_immediately">Meteen</string>
+    <string name="lock_after_1_minute">Na 1 minuut</string>
+    <string name="lock_after_15_minutes">Na 15 minuten</string>
+    <string name="tender_is_locked">Tender is vergrendeld</string>
+    <string name="unlock">Ontgrendel</string>
+    <string name="unlock_tender">Ontgrendel Tender</string>
+    <string name="sign_in">Inloggen</string>
+    <string name="signed_in">Ingelogd</string>
+    <string name="not_signed_in">Niet ingelogd</string>
+    <string name="sign_out">Uitloggen</string>
+    <string name="sign_in_again">Opnieuw inloggen</string>
+    <string name="login_expired">Je login bij de proxy voor %1$s is verlopen.</string>
+    <string name="advanced">Geavanceerd</string>
+    <string name="advanced_info">Clientcertificaat en headers</string>
+    <string name="error_proxy_basic">De proxy voor Frigate vraagt om een gebruikersnaam en wachtwoord. Bewerk de server en vul ze in.</string>
+    <string name="error_proxy_basic_enter">De proxy voor Frigate vraagt om een gebruikersnaam en wachtwoord. Vul ze in en probeer het opnieuw.</string>
+    <string name="error_proxy_login">De proxy voor Frigate toont zijn loginpagina. Bewerk de server om daar in te loggen.</string>
 </resources>

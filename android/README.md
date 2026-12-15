@@ -39,6 +39,9 @@ emulator -avd tender_phone
 The emulator is behind NAT, so the network scan on the first screen finds nothing there; type
 the server's address (e.g. `192.168.1.20` or `frigate.local:8971`) instead.
 
+Test builds go to a closed test track in Google Play with `scripts/play-upload.py`; see
+[docs/android-testing.md](../docs/android-testing.md).
+
 ## Deep links
 
 Useful for testing (`adb shell am start -a android.intent.action.VIEW -d "<link>"`):

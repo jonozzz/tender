@@ -40,6 +40,7 @@ fun SwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
+    icon: ImageVector? = null,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -47,6 +48,7 @@ fun SwitchRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

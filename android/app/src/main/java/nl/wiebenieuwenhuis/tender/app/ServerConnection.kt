@@ -91,6 +91,8 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
     var server by mutableStateOf(server)
     val id: String get() = server.id
     var status by mutableStateOf<ConnectionStatus>(ConnectionStatus.Connecting)
+    /** The sign-in on the proxy's login page has expired: Live asks to sign in again. */
+    var loginExpired by mutableStateOf(false)
     var client by mutableStateOf<FrigateClient?>(null)
     var usingRemote by mutableStateOf(false)
     /** Offline while an address of the server is on the local network and Android 17 blocks it. */
@@ -101,6 +103,8 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         private set
     /** The signed-in user's role; null when Frigate runs without authentication (everyone is admin). */
     var role by mutableStateOf<String?>(null)
+    /** Cameras the signed-in user may see; null when unrestricted or unknown. Frigate's /api/config lists every camera. */
+    var allowedCameras by mutableStateOf<Set<String>?>(null)
     /** go2rtc stream names; null until loaded. */
     var go2rtcStreams by mutableStateOf<Set<String>?>(null)
     var stats by mutableStateOf<FrigateStats?>(null)
@@ -135,7 +139,12 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
 
     val isOnline: Boolean get() = status == ConnectionStatus.Online
     val isAdmin: Boolean get() = role == null || role == "admin"
-    val cameras: List<CameraConfig> get() = config?.orderedCameras ?: emptyList()
+    val cameras: List<CameraConfig> get() {
+        val all = config?.orderedCameras ?: return emptyList()
+        val allowed = allowedCameras
+        // admin and viewer see every camera; any other role is limited to its own list.
+        return if (allowed == null || role == null || role == "admin" || role == "viewer") all else all.filter { it.name in allowed }
+    }
 
     fun camera(name: String): CameraConfig? = config?.cameras?.get(name)
 
@@ -311,7 +320,8 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         if (candidates.isEmpty()) { status = ConnectionStatus.Offline(FrigateException.InvalidUrl().message ?: ""); return }
         val srv = server
         val password = srv.password
-        var lastError: Throwable = FrigateException.NotFrigate()
+        var homeError: Throwable? = null
+        var remoteError: Throwable? = null
         val picked: Attempt? = coroutineScope {
             val jobs = candidates.map { (url, remote) ->
                 async(Dispatchers.IO) { runCatching { attempt(url, remote, srv, password) } }
@@ -320,9 +330,9 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
             val remoteJob = candidates.indexOfFirst { it.second }.takeIf { it >= 0 }?.let { jobs[it] }
             var result: Attempt? = null
             if (homeJob != null && remoteJob == null) {
-                homeJob.await().onSuccess { result = it }.onFailure { lastError = it }
+                homeJob.await().onSuccess { result = it }.onFailure { homeError = it }
             } else if (homeJob == null && remoteJob != null) {
-                remoteJob.await().onSuccess { result = it }.onFailure { lastError = it }
+                remoteJob.await().onSuccess { result = it }.onFailure { remoteError = it }
             } else if (homeJob != null && remoteJob != null) {
                 // Whichever finishes first.
                 val first = select<Pair<Boolean, Result<Attempt>>> {
@@ -330,13 +340,13 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
                     remoteJob.onAwait { true to it }
                 }
                 if (!first.first) {
-                    first.second.onSuccess { result = it }.onFailure { lastError = it }
-                    if (result == null) remoteJob.await().onSuccess { result = it }.onFailure { lastError = it }
+                    first.second.onSuccess { result = it }.onFailure { homeError = it }
+                    if (result == null) remoteJob.await().onSuccess { result = it }.onFailure { remoteError = it }
                 } else {
                     val remote = first.second.getOrNull()
-                    first.second.exceptionOrNull()?.let { lastError = it }
+                    first.second.exceptionOrNull()?.let { remoteError = it }
                     if (remote == null) {
-                        homeJob.await().onSuccess { result = it }.onFailure { lastError = it }
+                        homeJob.await().onSuccess { result = it }.onFailure { homeError = it }
                     } else {
                         // Give the home address a moment more; it wins when it answers.
                         val home = kotlinx.coroutines.withTimeoutOrNull(1500) { homeJob.await() }
@@ -348,11 +358,14 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
             result
         }
         val a = picked ?: run {
-            status = ConnectionStatus.Offline(lastError.message ?: L(R.string.not_reachable))
-            checkLocalNetwork(candidates.map { it.first }, lastError)
+            loginExpired = server.webLogin == true && (homeError is FrigateException.ProxyLogin || remoteError is FrigateException.ProxyLogin)
+            val shown = shownError(homeError, remoteError)
+            status = ConnectionStatus.Offline(shown.message ?: L(R.string.not_reachable))
+            checkLocalNetwork(candidates.map { it.first }, homeError ?: shown)
             return
         }
         localNetworkBlocked = false
+        loginExpired = false
         if (client != null && client?.baseUrl != a.client.baseUrl) stopActivityFeed()
         client = a.client
         usingRemote = a.remote
@@ -360,11 +373,25 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         applyConfig(a.config)
         configLoaded = System.currentTimeMillis()
         go2rtcStreams = runCatching { a.client.go2rtcStreams() }.getOrNull()
-        role = a.client.role()
+        val profile = a.client.profile()
+        role = profile?.role
+        allowedCameras = profile?.allowedCameras
         checkReviewDescriptions(a.client)
         status = ConnectionStatus.Online
         lastSeen = Date()
         refresh()
+    }
+
+    /**
+     * Which error to show when neither address worked. An answer from a server (a refusal, a
+     * sign-in page, a wrong password) says more than one that never came; between two of the same
+     * kind the remote one, since away from home the home address only times out.
+     */
+    private fun shownError(home: Throwable?, remote: Throwable?): Throwable = when {
+        remote == null -> home ?: FrigateException.NotFrigate()
+        home == null -> remote
+        home is FrigateException && remote !is FrigateException -> home
+        else -> remote
     }
 
     /**
@@ -426,7 +453,12 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         }
         coroutineContextEnsureActive()
         if (s == null && sum == null) {
-            if (runCatching { c.version(4) }.isFailure) { status = ConnectionStatus.Offline(L(R.string.not_reachable)); return }
+            val lost = runCatching { c.version(4) }.exceptionOrNull()
+            if (lost != null) {
+                if (server.webLogin == true && lost is FrigateException.ProxyLogin) loginExpired = true
+                status = ConnectionStatus.Offline(if (loginExpired) lost.message ?: "" else L(R.string.not_reachable))
+                return
+            }
         }
         status = ConnectionStatus.Online
         lastSeen = Date()
@@ -570,7 +602,9 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         /** Checks the server responds, logging in first when credentials are set. Returns the version. */
         suspend fun authenticate(client: FrigateClient, server: ServerConfig, password: String?): String {
             val user = server.username
-            if (!user.isNullOrEmpty()) {
+            // With Basic auth or a login page the proxy signs in, on every request ([ProxyHeaders],
+            // [nl.wiebenieuwenhuis.tender.api.ProxyLogin]), and Frigate trusts it.
+            if (server.signsInAtFrigate && !user.isNullOrEmpty()) {
                 // Probe first: an unauthenticated port answers without a login.
                 runCatching { return client.version(5) }
                 client.login(user, password ?: "")

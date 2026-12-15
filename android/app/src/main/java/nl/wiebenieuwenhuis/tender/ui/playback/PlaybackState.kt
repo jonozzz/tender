@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.R
@@ -77,8 +79,15 @@ class PlaybackState(
     var loading by mutableStateOf(true); private set
     var pendingReviewId by mutableStateOf(route.reviewId)
     private var pendingStartTime: Double? = route.startTime
-    /** The playhead's time when another camera was picked: that camera starts at the same moment. */
-    private var switchTime: Double? = null
+    /**
+     * The playhead's time when another camera was picked: that camera starts at the same moment.
+     * It stays the playhead while that camera loads, and after, when it has nothing to play.
+     */
+    private var switchTime by mutableStateOf<Double?>(null)
+    /** The recordings could not be loaded (Frigate did not answer in time): the video says so. */
+    var loadFailed by mutableStateOf(false); private set
+    /** Raised by "Try again" to load the day once more. */
+    var reloadToken by mutableIntStateOf(0); private set
 
     /** Wall-clock time shown while dragging a timeline. */
     var scrubTime by mutableStateOf<Double?>(null)
@@ -137,7 +146,7 @@ class PlaybackState(
 
     private val playerWallTime: Double get() = if (chunkMap.isEmpty) dayStart else chunkMap.wallTime(player.currentTime)
     /** Wall-clock time at the playhead. */
-    val wallTime: Double get() = scrubTime ?: gapTime ?: heldTime ?: playerWallTime
+    val wallTime: Double get() = scrubTime ?: gapTime ?: heldTime ?: switchTime ?: playerWallTime
 
     /** Review items that pass the type, label and zone filters. */
     val visibleReviews: List<ReviewItem> by derivedStateOf { reviews.filter { filter.matches(it) } }
@@ -377,46 +386,65 @@ class PlaybackState(
     }
 
     fun switchCamera(name: String) {
-        if (name != camera && !loading && !map.isEmpty) switchTime = wallTime
+        if (name == camera) return
+        // While a camera still loads, or has nothing to play, the moment picked before stays.
+        if (!loading && !map.isEmpty) switchTime = wallTime
         camera = name
     }
+
+    /** Loads the day again, after Frigate did not answer. */
+    fun retry() { reloadToken++ }
 
     // MARK: Loading
 
     suspend fun load() {
         val client = client ?: run { loading = false; return }
         loading = true
-        val keepTime = switchTime
-        switchTime = null
-        player.stop()
-        map = RecordingMap()
+        loadFailed = false
         val start = dayStart
         val end = dayEnd
+        // The moment watched on the other camera stays the playhead while this one loads.
+        switchTime?.let { if (it < start || it >= end) switchTime = null }
+        val keepTime = switchTime
+        gapTime = null
+        heldTime = null
+        player.stop()
+        map = RecordingMap()
+        // The previous camera's events and motion do not belong under this one.
+        reviews = emptyList()
+        motion = emptyList()
         val cam = camera
         val subStream = hasSubStream
         val (s, r, m) = coroutineScope {
+            // The preview list loads alongside: after the rest it added its own wait when Frigate was slow.
+            val prep = async { preview.prepare(client, cam, start, end) }
             val segs = async { runCatching { client.recordings(cam, start, end) }.getOrNull() }
             val revs = async { runCatching { client.reviews(cameras = listOf(cam), after = start, before = end, limit = 500) }.getOrNull() }
             val mot = async { runCatching { client.motionActivity(listOf(cam), start, end, 30) }.getOrNull() }
             val cov = async { if (subStream) runCatching { client.recordingCoverage(cam, start, end) }.getOrNull() else null }
             coverage = cov.await()
+            prep.await()
             Triple(segs.await(), revs.await(), mot.await())
         }
+        // Another camera or day was picked meanwhile: that load owns the screen now.
+        currentCoroutineContext().ensureActive()
         reviews = (r ?: emptyList()).sortedByDescending { it.startTime }
         motion = (m ?: emptyList()).sortedBy { it.startTime }
         segments = (s ?: emptyList()).sortedBy { it.startTime }
         autoLow = false
         mainMap = if (coverage?.subOnly?.isNotEmpty() == true) RecordingMap.of(segments, start, end) else null
         map = RecordingMap.of(playSegments, start, end)
-        preview.prepare(client, cam, start, end)
         // Fill the calendar's cache now, so the day picker opens without waiting.
         scope.launch { DayAvailability.load(listOf(DaySource(client, listOf(cam)))) }
         chunkStart = null
         chunkMap = RecordingMap()
-        gapTime = null
-        heldTime = null
+        // A timeout or lost connection (null, where an empty day is an empty list) is not an
+        // empty day: say so, and keep the moment for "Try again".
+        loadFailed = s == null
         loading = false
+        // Nothing to play: the playhead stays on the moment watched before (not midnight).
         val last = map.spans.lastOrNull() ?: return
+        switchTime = null
 
         // Start playing right away: at the time watched on the other camera (or the recording
         // closest to it), at the requested moment or review item, else the latest event, else near the end.

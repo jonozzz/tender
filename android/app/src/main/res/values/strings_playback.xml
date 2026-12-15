@@ -45,6 +45,7 @@
         <item quantity="other">%1$s · %2$d of %3$d events</item>
     </plurals>
     <string name="playback_no_events_day">No events on this day.</string>
+    <string name="playback_unreachable">Could not reach the server.</string>
     <string name="playback_no_events_filter">No events match the filters.</string>
     <string name="playback_clear_filters">Clear filters</string>
     <string name="playback_alert">Alert</string>

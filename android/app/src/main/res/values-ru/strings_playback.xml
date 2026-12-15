@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Playback (recordings of a camera) and Review's Motion view. -->
+<resources>
+    <string name="playback_events">События</string>
+    <string name="playback_timeline">Хронология</string>
+    <string name="playback_detail">Детали</string>
+    <string name="playback_pick_date">Выбрать дату</string>
+    <string name="playback_pick_a_day">Выбрать день</string>
+    <string name="playback_previous_month">Предыдущий месяц</string>
+    <string name="playback_next_month">Следующий месяц</string>
+    <string name="playback_recordings">Записи</string>
+    <string name="playback_alerts">Тревоги</string>
+    <string name="playback_detections">Обнаружения</string>
+    <string name="playback_a11y_recordings">записи</string>
+    <string name="playback_a11y_no_recordings">нет записей</string>
+    <string name="playback_a11y_alerts">тревог: %1$d</string>
+    <string name="playback_a11y_detections">обнаружений: %1$d</string>
+
+    <string name="playback_back_10">Назад на 10 секунд</string>
+    <string name="playback_forward_10">Вперёд на 10 секунд</string>
+    <string name="playback_play">Воспроизвести</string>
+    <string name="playback_pause">Пауза</string>
+    <string name="playback_playing">Идёт воспроизведение</string>
+    <string name="playback_speed">Скорость воспроизведения</string>
+    <string name="playback_mute">Без звука</string>
+    <string name="playback_unmute">Со звуком</string>
+    <string name="playback_fullscreen">Полноэкранный режим</string>
+    <string name="playback_exit_fullscreen">Выйти из полноэкранного режима</string>
+    <string name="playback_zoom_in">Приблизить</string>
+    <string name="playback_zoom_out">Отдалить</string>
+    <string name="playback_failed">Не удалось воспроизвести</string>
+    <string name="playback_no_recordings_for">Нет записей за %1$s</string>
+    <string name="playback_no_recording_now">В это время записи нет</string>
+    <string name="playback_press_play_next">Нажмите «Воспроизвести», чтобы продолжить со следующей записи</string>
+    <string name="playback_no_video">Нет видео</string>
+    <string name="playback_no_preview">Нет предпросмотра</string>
+
+    <plurals name="playback_n_events">
+        <item quantity="one">%1$s · %2$d событие</item>
+        <item quantity="few">%1$s · %2$d события</item>
+        <item quantity="many">%1$s · %2$d событий</item>
+        <item quantity="other">%1$s · %2$d события</item>
+    </plurals>
+    <plurals name="playback_n_of_m_events">
+        <item quantity="one">%1$s · %2$d из %3$d события</item>
+        <item quantity="few">%1$s · %2$d из %3$d событий</item>
+        <item quantity="many">%1$s · %2$d из %3$d событий</item>
+        <item quantity="other">%1$s · %2$d из %3$d события</item>
+    </plurals>
+    <string name="playback_no_events_day">В этот день событий нет.</string>
+    <string name="playback_unreachable">Не удалось связаться с сервером.</string>
+    <string name="playback_no_events_filter">Ни одно событие не подходит под фильтры.</string>
+    <string name="playback_clear_filters">Сбросить фильтры</string>
+    <string name="playback_alert">Тревога</string>
+    <string name="playback_detection">Обнаружение</string>
+    <string name="playback_zone">Зона: %1$s</string>
+    <string name="playback_event">Событие</string>
+    <string name="playback_event_at">%1$s в %2$s</string>
+    <plurals name="playback_objects">
+        <item quantity="one">%1$d объект</item>
+        <item quantity="few">%1$d объекта</item>
+        <item quantity="many">%1$d объектов</item>
+        <item quantity="other">%1$d объекта</item>
+    </plurals>
+
+    <string name="playback_filter_type">Тип</string>
+    <string name="playback_filter_labels">Метки</string>
+    <string name="playback_filter_zones">Зоны</string>
+    <string name="playback_all_types">Все типы</string>
+    <string name="playback_all_labels">Все метки</string>
+    <string name="playback_all_zones">Все зоны</string>
+
+    <string name="playback_life_detected">Обнаружение: %1$s</string>
+    <string name="playback_life_entered_zone">Вход в зону: %1$s</string>
+    <string name="playback_life_entered">Вход в %2$s: %1$s</string>
+    <string name="playback_life_active">Активность: %1$s</string>
+    <string name="playback_life_stationary">Остановка: %1$s</string>
+    <string name="playback_life_attribute">Распознано как %2$s: %1$s</string>
+    <string name="playback_life_attribute_word">атрибут</string>
+    <string name="playback_life_gone">Уход из кадра: %1$s</string>
+    <string name="playback_life_heard">Услышано: %1$s</string>
+    <string name="playback_life_external">%1$s (внешнее)</string>
+
+    <string name="playback_save_video">Сохранить видео</string>
+    <string name="playback_export_ellipsis">Экспорт…</string>
+    <string name="playback_save_event_gallery">Сохранить событие в галерею</string>
+    <string name="playback_save_event_frigate">Сохранить событие в Frigate</string>
+    <string name="playback_share_event">Поделиться событием</string>
+    <string name="playback_delete_event">Удалить событие</string>
+    <string name="playback_save_picture_gallery">Сохранить изображение в галерею</string>
+    <string name="playback_saving_picture">Сохранение изображения…</string>
+    <string name="playback_from_playhead">От позиции воспроизведения</string>
+    <string name="playback_save_seconds">Сохранить %1$d сек</string>
+    <plurals name="playback_save_minutes">
+        <item quantity="one">Сохранить %1$d минуту</item>
+        <item quantity="few">Сохранить %1$d минуты</item>
+        <item quantity="many">Сохранить %1$d минут</item>
+        <item quantity="other">Сохранить %1$d минуты</item>
+    </plurals>
+    <string name="playback_to_gallery">В галерею</string>
+    <string name="playback_to_frigate_exports">В экспорты Frigate</string>
+    <string name="playback_delete_title">Удалить этот элемент обзора и его записи?</string>
+    <string name="playback_deleting">Удаление…</string>
+    <string name="playback_something_wrong">Что-то пошло не так</string>
+    <string name="playback_preparing_video">Подготовка видео…</string>
+    <string name="playback_saving_clip">Сохранение клипа %1$s…</string>
+    <string name="playback_saved_to_gallery">Сохранено в галерее</string>
+    <string name="playback_not_saved_gallery">Не удалось сохранить в галерею</string>
+    <string name="playback_saving_to_frigate">Сохранение в Frigate…</string>
+    <string name="playback_saved_to_frigate">Сохранено в экспорты Frigate</string>
+    <string name="playback_some_saved">Сохранено %1$d из %2$d; у остальных нет записей</string>
+
+    <string name="playback_export_recordings">Экспорт записей</string>
+    <string name="playback_save_to_frigate">Сохранить в Frigate</string>
+    <string name="playback_export_n">Экспорт %1$d</string>
+    <string name="playback_this_camera">Эта камера</string>
+    <string name="playback_several_cameras">Несколько камер</string>
+    <string name="playback_time_span">Период времени</string>
+    <string name="playback_from">С</string>
+    <string name="playback_to">По</string>
+    <string name="playback_end_after_start">Конец должен быть позже начала.</string>
+    <string name="playback_cameras">Камеры</string>
+    <string name="playback_n_selected">Выбрано %1$d / %2$d</string>
+    <string name="playback_cameras_footer">Сначала выбираются камеры с отслеживаемыми объектами в этом периоде.</string>
+    <plurals name="playback_tracked_objects">
+        <item quantity="one">%1$d отслеживаемый объект</item>
+        <item quantity="few">%1$d отслеживаемых объекта</item>
+        <item quantity="many">%1$d отслеживаемых объектов</item>
+        <item quantity="other">%1$d отслеживаемого объекта</item>
+    </plurals>
+    <string name="playback_name">Название</string>
+    <string name="playback_optional_base_name">Базовое название (необязательно)</string>
+    <string name="playback_base_name_footer">К каждому экспорту добавляется имя камеры.</string>
+    <string name="playback_case">Случай</string>
+    <string name="playback_no_case">Без случая</string>
+    <string name="playback_new_case">Новый случай</string>
+    <string name="playback_case_name">Название случая</string>
+    <string name="playback_case_footer">Случаи объединяют экспорты, как в разделе «Экспорт» Frigate.</string>
+    <string name="quality_auto">Авто</string>
+    <string name="quality_original">Оригинал</string>
+    <string name="quality_low">Низкое</string>
+    <string name="playback_quality">Качество</string>
+    <string name="playback_quality_auto_detail">Оригинал, низкое качество при медленном соединении</string>
+    <string name="playback_low_quality_note">Низкое качество (слабая связь)</string>
+    <string name="playback_no_audio">Нет звука</string>
+    <string name="playback_audio">Звук</string>
+    <string name="playback_audio_codec_rate">%1$s %2$s кГц</string>
+    <string name="playback_audio_rate">Звук %1$s кГц</string>
+    <string name="playback_export_quality_auto">Использует основной поток и переключается на дополнительный поток более низкого качества там, где основной недоступен.</string>
+    <string name="playback_export_quality_main">Экспортирует только основной поток в оригинальном качестве. Периоды, где основной поток недоступен, будут пропущены.</string>
+    <string name="playback_export_quality_sub">Экспортирует только дополнительный поток более низкого качества. Периоды, где дополнительный поток недоступен, будут пропущены.</string>
+</resources>

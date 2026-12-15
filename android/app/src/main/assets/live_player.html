@@ -39,6 +39,7 @@ function cleanupTransport(){
   if (timer) { clearTimeout(timer); timer = null; }
   video.removeAttribute('src'); video.srcObject = null;
 }
+const WEBRTC_WAIT = 12000;
 let idx = -1;
 function next(reason){
   if (stopped) return;
@@ -48,11 +49,12 @@ function next(reason){
   if (!mode) { post({status: 'Stream unavailable' + (reason ? ': ' + reason : ''), playing:false}); return; }
   post({status: 'Connecting', mode: mode});
   // Give each transport a few seconds to produce frames.
-  timer = setTimeout(() => { if (!playingNow) next(mode + ' timed out'); }, mode === 'mse' ? 10000 : 8000);
+  timer = setTimeout(() => { if (!playingNow) next(mode + ' timed out'); }, mode === 'mse' ? 10000 : mode === 'webrtc' ? WEBRTC_WAIT : 8000);
   if (mode === 'mse') startMSE(); else if (mode === 'webrtc') startWebRTC(); else startMJPEG();
 }
 let playingNow = false;
 function markPlaying(mode){
+  if (mode === 'webrtc' && transport === 'udp') store(failKey(), 0);
   if (timer) { clearTimeout(timer); timer = null; }
   playingNow = true;
   if (mode !== 'mjpeg') stopSnapshots();
@@ -138,15 +140,66 @@ function startMSE(){
   video.play().catch(()=>{});
 }
 
+// WebRTC goes over UDP first, for the lowest latency. A device whose UDP socket buffer is smaller than
+// the stream's keyframe bursts loses packets; the handshake is then redone over TCP. A stream is
+// remembered as TCP after two such failures in a row (a day apart at most), for a week.
+const DAY = 864e5;
+let transport = 'udp', tcpOnly = false, heldUdp = [], seenTcp = false, relaxTimer = 0;
+const tcpKey = () => 'tenderRtc.tcp.' + P.webrtc, failKey = () => 'tenderRtc.fail.' + P.webrtc;
+function stored(key, ttl){
+  try { const f = (localStorage.getItem(key) || '').split(':'); return Date.now() - Number(f[1]) < ttl ? Number(f[0]) : 0; } catch(e) { return 0; }
+}
+function store(key, n){
+  try { n ? localStorage.setItem(key, n + ':' + Date.now()) : localStorage.removeItem(key); } catch(e) {}
+}
+// With TCP only, the server's UDP candidates wait; they are used when it offers no TCP one.
+function relax(){ if (!tcpOnly) return; tcpOnly = false; heldUdp.splice(0).forEach(f => f()); }
+function switchToTcp(){
+  const n = stored(failKey(), DAY) + 1;
+  store(failKey(), n);
+  if (n >= 2) store(tcpKey(), 1);
+  cleanupTransport();
+  timer = setTimeout(() => { if (!playingNow) next('webrtc timed out'); }, WEBRTC_WAIT);
+  startWebRTC(true);
+}
+async function inboundVideo(p){
+  let v = null;
+  (await p.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') v = r; });
+  return v;
+}
 async function onSignal(msg){
   if (!pc) return;
-  if (msg.type === 'webrtc/answer') await pc.setRemoteDescription({type: 'answer', sdp: msg.value});
-  else if (msg.type === 'webrtc/candidate' && msg.value) { try { await pc.addIceCandidate({candidate: msg.value, sdpMid: '0'}); } catch(e) {} }
+  if (msg.type === 'webrtc/answer') {
+    await pc.setRemoteDescription({type: 'answer', sdp: msg.value});
+    relaxTimer = setTimeout(() => { if (!seenTcp) relax(); }, 1500);
+  }
+  else if (msg.type === 'webrtc/candidate' && msg.value) {
+    const p = pc, add = async () => { try { await p.addIceCandidate({candidate: msg.value, sdpMid: '0'}); } catch(e) {} };
+    if (/ tcp /i.test(msg.value)) seenTcp = true;
+    if (tcpOnly && / udp /i.test(msg.value)) heldUdp.push(add); else await add();
+  }
   else if (msg.type === 'error') next(msg.value);
 }
-async function startWebRTC(){
+async function startWebRTC(forceTcp){
   if (!window.RTCPeerConnection) { next('WebRTC not supported'); return; }
   pc = new RTCPeerConnection({bundlePolicy: 'max-bundle', iceServers: [{urls: 'stun:stun.l.google.com:19302'}]});
+  const p = pc;
+  clearTimeout(relaxTimer); heldUdp = []; seenTcp = false;
+  tcpOnly = !!forceTcp || stored(tcpKey(), 7 * DAY) > 0;
+  transport = tcpOnly ? 'tcp' : 'udp';
+  if (!tcpOnly) {
+    // UDP that loses packets or shows nothing within seconds is not going to work on this device.
+    let samples = 0, since = 0;
+    const watch = setInterval(async () => {
+      if (stopped || pc !== p || playingNow || ++samples > 10) { clearInterval(watch); return; }
+      const v = await inboundVideo(p).catch(() => null);
+      if (!v) return;
+      if (!since && v.packetsReceived > 0) since = Date.now();
+      const lost = v.packetsLost > 30 && v.packetsLost / (v.packetsReceived + v.packetsLost) > 0.03;
+      const idle = since && Date.now() - since > 6000 && !v.framesDecoded;
+      if (lost || idle) { clearInterval(watch); switchToTcp(); }
+    }, 2000);
+  }
   // Talking: the microphone goes out first, like Frigate's web UI does.
   if (P.talk) {
     try {
@@ -164,21 +217,18 @@ async function startWebRTC(){
     if (e.track.kind === 'audio') post({audio: true});
     video.play().catch(()=>{});
   };
-  const send = (o) => {
-    if (P.talk) post({signal: o});
-    else if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
+  // The handshake goes through the app, which holds the server's login; the page cannot send it.
+  const send = (o) => post({signal: o});
+  pc.onicecandidate = (e) => {
+    const send1 = () => send({type: 'webrtc/candidate', value: e.candidate ? e.candidate.candidate : ''});
+    if (tcpOnly && e.candidate && / udp /i.test(e.candidate.candidate)) heldUdp.push(send1); else send1();
   };
-  pc.onicecandidate = (e) => send({type: 'webrtc/candidate', value: e.candidate ? e.candidate.candidate : ''});
   const offer = async () => {
     const o = await pc.createOffer();
     await pc.setLocalDescription(o);
     send({type: 'webrtc/offer', value: o.sdp});
   };
-  if (P.talk) { offer(); return; }
-  ws = new WebSocket(P.webrtc);
-  ws.onopen = offer;
-  ws.onmessage = (ev) => onSignal(JSON.parse(ev.data));
-  ws.onerror = () => next('websocket error');
+  offer();
 }
 
 // Last resort: refresh a still image every second. A failed request keeps the previous

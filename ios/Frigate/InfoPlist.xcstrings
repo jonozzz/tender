@@ -26,6 +26,12 @@
             "state": "translated",
             "value": "Tender"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tender"
+          }
         }
       }
     },
@@ -52,6 +58,12 @@
           }
         },
         "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tender"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Tender"
@@ -84,6 +96,12 @@
             "state": "translated",
             "value": "Tender zoekt Frigate NVR-servers op je lokale netwerk en maakt er verbinding mee."
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tender ищет серверы Frigate NVR в вашей локальной сети и подключается к ним."
+          }
         }
       }
     },
@@ -112,6 +130,12 @@
             "state": "translated",
             "value": "Praat via camera's met een speaker."
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Говорите через камеры с динамиком."
+          }
         }
       }
     },
@@ -139,6 +163,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewaar momentopnames en videoclips van je camera's in je fotobibliotheek."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняйте снимки и видеоклипы с камер в медиатеку."
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre Tender mit Face ID, wenn die App-Sperre aktiv ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Tender with Face ID when the app lock is on."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oldd fel a Tendert Face ID-val, ha be van kapcsolva az alkalmazászár."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ontgrendel Tender met Face ID als de app-vergrendeling aan staat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокируйте Tender с помощью Face ID, когда включена блокировка приложения."
           }
         }
       }

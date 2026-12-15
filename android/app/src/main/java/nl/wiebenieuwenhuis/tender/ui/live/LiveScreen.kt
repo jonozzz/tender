@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
@@ -266,6 +268,8 @@ fun LiveScreen() {
                     }
                     val status = conn.status
                     when {
+                        conn.loginExpired ->
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "x-${conn.id}") { LoginExpiredCard(conn) }
                         conn.config == null && status is ConnectionStatus.Offline ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "o-${conn.id}") { OfflineCard(conn, status.message) }
                         conn.config == null ->
@@ -282,6 +286,7 @@ fun LiveScreen() {
                             }
                             // A size chosen in the tile menu, else the camera's shape with whole picture on, else one cell.
                             val sizeGroup = group.takeIf { canSizeTiles }
+                            val shown = cams.map { it.name }
                             val spans = cams.map { cam ->
                                 (if (canSizeTiles) AppModel.tileSize(conn.id, sizeGroup, cam.name)?.span else null)
                                     ?: if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
@@ -294,13 +299,13 @@ fun LiveScreen() {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "b-${conn.id}|${cams[band.first()].name}") {
                                         TileBand(columns, 10.dp, 12.dp, band.map { cells[it].copy(row = cells[it].row - top) }) {
                                             for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true,
-                                                sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null)
+                                                sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
                                         }
                                     }
                                 }
                             } else {
                                 items(cams, key = { "${conn.id}|${it.name}" }) { cam ->
-                                    TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null)
+                                    TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
                                 }
                             }
                         }
@@ -367,7 +372,8 @@ private fun GroupChip(name: String, selected: Boolean, busy: Boolean, icon: Stri
 /** A tile that opens the camera; a long press offers live, playback, the tile's size and Frigate's switches.
  *  `sizeGroup`: the camera group its size is kept for ("" for all cameras), null where sizes do not apply. */
 @Composable
-private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture: Boolean, fill: Boolean = false, sizeGroup: String? = null) {
+private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture: Boolean, fill: Boolean = false, sizeGroup: String? = null,
+                         shown: List<String> = emptyList()) {
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
     // The menu shows the sizes instead of its items, as a submenu.
@@ -397,6 +403,21 @@ private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture
                 if (sizeGroup != null) DropdownMenuItem(text = { Text(stringResource(R.string.tile_size)) },
                     trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
                     onClick = { sizing = true })
+                // Like the tile menu on Frigate's dashboard: this camera's sound, and all cameras shown.
+                val sound = AppModel.hasTileSound(conn.id, cam.name)
+                DropdownMenuItem(text = { Text(stringResource(if (sound) R.string.tile_mute else R.string.tile_unmute)) },
+                    leadingIcon = { Icon(if (sound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, null) },
+                    onClick = { menu = false; AppModel.setTileSound(!sound, conn.id, listOf(cam.name)) })
+                if (shown.size > 1) {
+                    if (shown.any { !AppModel.hasTileSound(conn.id, it) }) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.unmute_all_cameras)) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, null) },
+                        onClick = { menu = false; AppModel.setTileSound(true, conn.id, shown) })
+                    if (shown.any { AppModel.hasTileSound(conn.id, it) }) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.mute_all_cameras)) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeOff, null) },
+                        onClick = { menu = false; AppModel.setTileSound(false, conn.id, shown) })
+                }
                 CameraSwitchItems(conn, cam) { menu = false }
             }
         }
@@ -412,6 +433,31 @@ private fun OfflineCard(conn: ServerConnection, message: String) {
             Text(stringResource(R.string.server_is_offline, conn.server.name), style = MaterialTheme.typography.titleSmall)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ProgressButton(stringResource(R.string.try_again), busy, { scope.launch { busy = true; conn.connect(); busy = false } }, filled = false)
+        }
+    }
+}
+
+/** The sign-in on the proxy's login page has expired ([nl.wiebenieuwenhuis.tender.api.ProxyLogin]): sign in again here. */
+@Composable
+private fun LoginExpiredCard(conn: ServerConnection) {
+    val scope = rememberCoroutineScope()
+    var signingIn by remember { mutableStateOf(false) }
+    // The remote address, which is the one behind a proxy as a rule.
+    val address = (conn.server.remoteUrl ?: conn.server.url).let { nl.wiebenieuwenhuis.tender.api.ServerAddress.candidates(it).firstOrNull() }
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.sign_in_again), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.login_expired, conn.server.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Button(onClick = { signingIn = true }, enabled = address != null) { Text(stringResource(R.string.sign_in)) }
+        }
+    }
+    if (signingIn && address != null) {
+        nl.wiebenieuwenhuis.tender.ui.servers.ProxyLoginDialog(address) { visited ->
+            signingIn = false
+            if (visited != null) {
+                nl.wiebenieuwenhuis.tender.api.ProxyLogin.save(conn.server, visited)
+                scope.launch { conn.connect() }
+            }
         }
     }
 }

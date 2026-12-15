@@ -19,6 +19,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
@@ -32,12 +33,17 @@ sealed class FrigateException(message: String) : IOException(message) {
     class Http(val code: Int, val detail: String?) :
         FrigateException(L(R.string.error_http, code, detail?.let { ": $it" } ?: ""))
     class Unauthorized : FrigateException(L(R.string.error_unauthorized))
+    /** A proxy in front of Frigate asks for a Basic sign-in that the app did not send. */
+    class ProxyBasic : FrigateException(L(R.string.error_proxy_basic))
     class NotFrigate : FrigateException(L(R.string.error_not_frigate))
     class ProxyRefused : FrigateException(L(R.string.error_proxy_refused))
     /** Plain http to Frigate's https port (8971 with TLS on). */
     class HttpsPort : FrigateException(L(R.string.error_https_port))
     /** A server certificate the system does not trust, and the user did not trust either. */
     class UntrustedCertificate : FrigateException(L(R.string.error_untrusted_certificate))
+    /** Cloudflare Access sent the request to its sign-in page, which an app cannot pass. */
+    /** A proxy in front of Frigate sent the request to its login page ([ProxyLogin]). */
+    class ProxyLogin : FrigateException(L(R.string.error_proxy_login))
 }
 
 private val JSON_TYPE = "application/json".toMediaType()
@@ -48,6 +54,9 @@ enum class EventSort(val raw: String) { Newest("date_desc"), Oldest("date_asc"),
 enum class SearchSource(val raw: String) { Thumbnail("thumbnail"), Description("description") }
 
 data class ExportItem(val camera: String, val start: Double, val end: Double, val name: String)
+
+/** What `api/profile` says about the signed-in user; each part is null when the server does not say. */
+data class ProfileInfo(val role: String?, val allowedCameras: Set<String>?)
 
 /** Thin client for the Frigate HTTP API of one server, as `FrigateClient.swift`. */
 /** `base`: a client of its own (the connect screen's test), else the app's shared one. */
@@ -116,8 +125,12 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
         }
         response.use { res ->
             val bytes = withContext(Dispatchers.IO) { res.body.bytes() }
+            if (isLoginPage(res, req.url)) {
+                // A server that signs in on the login page: its sign-in has expired.
+                throw FrigateException.ProxyLogin()
+            }
             if (ClientCertificate.isRefusal(res, bytes)) throw FrigateException.ProxyRefused()
-            if (res.code == 401 || res.code == 403) throw FrigateException.Unauthorized()
+            if (res.code == 401 || res.code == 403) throw unauthorized(res)
             if (isHttpsPort(res.code, bytes)) throw FrigateException.HttpsPort()
             if (!res.isSuccessful) {
                 val obj = runCatching { FrigateJson.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
@@ -125,6 +138,13 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
             }
             return bytes
         }
+    }
+
+    /** A refused sign-in: a proxy's Basic challenge without one sent is not about Frigate's login. */
+    private fun unauthorized(res: Response): FrigateException {
+        val basicAsked = res.header("WWW-Authenticate")?.startsWith("Basic", ignoreCase = true) == true
+        val basicSent = res.request.header("Authorization")?.startsWith("Basic ", ignoreCase = true) == true
+        return if (basicAsked && !basicSent) FrigateException.ProxyBasic() else FrigateException.Unauthorized()
     }
 
     private fun successOrThrow(bytes: ByteArray) {
@@ -292,6 +312,12 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     /** The signed-in user's role; nil when Frigate runs without authentication. */
     suspend fun role(): String? = runCatching { json("api/profile")["role"].str() }.getOrNull()
+
+    /** The signed-in user's role and, from Frigate 0.16, the cameras they may see; one request for both. */
+    suspend fun profile(): ProfileInfo? = runCatching {
+        val profile = json("api/profile")
+        ProfileInfo(profile["role"].str(), profile["allowed_cameras"].strings()?.toSet())
+    }.getOrNull()
 
     /** Changes Frigate's config as its own settings pages do (PUT /api/config/set). Admin only. */
     suspend fun setConfig(data: Map<String, Any?>, requiresRestart: Boolean, updateTopic: String?) {
@@ -524,7 +550,7 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
             if (!res.isSuccessful) {
                 val text = res.body.string()
                 val obj = runCatching { FrigateJson.parseToJsonElement(text) }.getOrNull()
-                if (res.code == 401) throw FrigateException.Unauthorized()
+                if (res.code == 401) throw unauthorized(res)
                 throw FrigateException.Http(res.code, obj["error"].str() ?: obj["message"].str() ?: obj["detail"].str())
             }
             val source = res.body.source()
@@ -538,6 +564,32 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     companion object {
         fun of(url: String): FrigateClient? = runCatching { FrigateClient(url.toHttpUrl()) }.getOrNull()
+
+        /**
+         * A proxy's login page instead of Frigate's answer: an API request sent on to another host
+         * or page (Authentik, Authelia, Cloudflare Access), or a 401 or 403 page in HTML
+         * (oauth2-proxy). Frigate answers its API in JSON, also with an error.
+         */
+        fun isLoginPage(res: okhttp3.Response, requested: HttpUrl): Boolean {
+            if (isAccessLogin(res)) return true
+            val got = res.request.url
+            if (!got.host.equals(requested.host, ignoreCase = true)) return true
+            val html = res.header("Content-Type")?.lowercase()?.startsWith("text/html") == true
+            if (!html || "/api/" !in requested.encodedPath) return false
+            if (res.code == 401) return res.header("WWW-Authenticate")?.startsWith("Basic", ignoreCase = true) != true
+            if (res.code == 403) return true
+            // Sent on to a page of the same host (oauth2-proxy's /oauth2/sign_in).
+            return got.encodedPath != requested.encodedPath
+        }
+
+        /**
+         * Cloudflare Access without a valid token: the request was sent on to its sign-in page
+         * (`<team>.cloudflareaccess.com/cdn-cgi/access/login/…`), which answers with HTML.
+         */
+        fun isAccessLogin(res: okhttp3.Response): Boolean {
+            val url = res.request.url
+            return url.host.lowercase().endsWith("cloudflareaccess.com") || url.encodedPath.startsWith("/cdn-cgi/access/login")
+        }
 
         /** nginx's answer to plain http on an https port: Frigate's 8971 with TLS on. */
         fun isHttpsPort(code: Int, body: ByteArray): Boolean =

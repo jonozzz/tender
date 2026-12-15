@@ -10,6 +10,10 @@ enum FrigateError: LocalizedError {
     case httpsPort
     /// The server's certificate is not one the system or the user trusts.
     case untrustedCertificate
+    /// A proxy in front of Frigate asks for a Basic sign-in that the app did not send.
+    case proxyBasic
+    /// A proxy in front of Frigate sent the request to its login page (`ProxyLogin`).
+    case proxyLogin
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +24,8 @@ enum FrigateError: LocalizedError {
         case .proxyRefused: return L("The proxy in front of Frigate refused the connection. If it asks for a client certificate, add one.")
         case .httpsPort: return L("This port uses https. Use https:// in the address.")
         case .untrustedCertificate: return L("The server's certificate is not trusted. Edit the server and choose Test and save to check it.")
+        case .proxyBasic: return L("The proxy in front of Frigate asks for a username and password. Edit the server and enter them.")
+        case .proxyLogin: return L("The proxy in front of Frigate shows its login page. Edit the server to sign in there.")
         }
     }
 }
@@ -31,6 +37,8 @@ final class FrigateClient: @unchecked Sendable {
     /// The server's version ("0.18.2-cfa08c5"), once connected.
     var version: String?
     private let decoder = JSONDecoder()
+    /// Requests carry a proxy's Basic sign-in (`ProxyHeaders`).
+    private let sendsBasic: Bool
 
     /// `certificate`: the connect screen's choice while it tests, else the saved servers'.
     init(baseURL: URL, certificate: ClientCertificate.Choice? = nil) {
@@ -43,6 +51,7 @@ final class FrigateClient: @unchecked Sendable {
         // Extra headers for a proxy in front of the server (`ProxyHeaders`), on every request and socket.
         let headers = ProxyHeaders.forHost(baseURL.host, choice: certificate)
         if !headers.isEmpty { config.httpAdditionalHeaders = headers }
+        sendsBasic = ProxyHeaders.basicCredential(headers) != nil
         // The delegate presents a client certificate when the server (its proxy) asks for one.
         let delegate = certificate.map { ClientCertificateDelegate(choice: $0) } ?? .shared
         self.session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
@@ -105,7 +114,7 @@ final class FrigateClient: @unchecked Sendable {
                         for try await b in bytes { body.append(b) }
                         let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
                         let detail = (json?["error"] ?? json?["message"] ?? json?["detail"]) as? String
-                        throw http.statusCode == 401 ? FrigateError.unauthorized : FrigateError.http(http.statusCode, detail)
+                        throw http.statusCode == 401 ? unauthorized(http) : FrigateError.http(http.statusCode, detail)
                     }
                     for try await line in bytes.lines {
                         guard let data = line.data(using: .utf8),
@@ -131,15 +140,47 @@ final class FrigateClient: @unchecked Sendable {
             throw error
         }
         guard let http = response as? HTTPURLResponse else { return data }
+        if Self.isLoginPage(http, requested: req.url) {
+            // A server that signs in on the login page: its sign-in has expired.
+            throw FrigateError.proxyLogin
+        }
         if ClientCertificate.isRefusal(http, body: data) { throw FrigateError.proxyRefused }
         if Self.isHTTPSPort(http, body: data) { throw FrigateError.httpsPort }
-        if http.statusCode == 401 || http.statusCode == 403 { throw FrigateError.unauthorized }
+        if http.statusCode == 401 || http.statusCode == 403 { throw unauthorized(http) }
         guard (200..<300).contains(http.statusCode) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
                 ?? (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
             throw FrigateError.http(http.statusCode, detail)
         }
         return data
+    }
+
+    /// A refused sign-in: a proxy's Basic challenge without one sent is not about Frigate's login.
+    private func unauthorized(_ http: HTTPURLResponse) -> FrigateError {
+        let challenge = http.value(forHTTPHeaderField: "WWW-Authenticate")?.lowercased() ?? ""
+        return challenge.hasPrefix("basic") && !sendsBasic ? .proxyBasic : .unauthorized
+    }
+
+    /// A proxy's login page instead of Frigate's answer: an API request sent on to another host or
+    /// another page (Authentik, Authelia, Cloudflare Access), or a 401 or 403 page in HTML
+    /// (oauth2-proxy). Frigate answers its API in JSON, also with an error.
+    static func isLoginPage(_ http: HTTPURLResponse, requested: URL?) -> Bool {
+        if isAccessLogin(http) { return true }
+        guard let requested, let got = http.url else { return false }
+        if got.host?.lowercased() != requested.host?.lowercased() { return true }
+        let html = (http.mimeType ?? "").lowercased() == "text/html"
+        guard html, requested.path.contains("/api/") else { return false }
+        if http.statusCode == 401 { return !(http.value(forHTTPHeaderField: "WWW-Authenticate") ?? "").lowercased().hasPrefix("basic") }
+        if http.statusCode == 403 { return !ClientCertificate.isRefusal(http, body: Data()) }
+        // Sent on to a page of the same host (oauth2-proxy's /oauth2/sign_in).
+        return got.path != requested.path
+    }
+
+    /// Cloudflare Access without a valid token: the request was sent on to its sign-in page
+    /// (`<team>.cloudflareaccess.com/cdn-cgi/access/login/…`), which answers with HTML.
+    static func isAccessLogin(_ http: HTTPURLResponse) -> Bool {
+        guard let url = http.url else { return false }
+        return (url.host?.lowercased() ?? "").hasSuffix("cloudflareaccess.com") || url.path.hasPrefix("/cdn-cgi/access/login")
     }
 
     /// nginx's answer to http:// on a port that serves https, as Frigate's port 8971 does by default.
@@ -384,6 +425,14 @@ final class FrigateClient: @unchecked Sendable {
         guard let data = try? await data("api/profile"),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return obj["role"] as? String
+    }
+
+    /// The signed-in user's role and, from Frigate 0.16, the cameras they may see; one request for
+    /// both. Each part is nil when the server does not say; the whole is nil when the request fails.
+    func profile() async -> (role: String?, allowedCameras: Set<String>?)? {
+        guard let data = try? await data("api/profile"),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (obj["role"] as? String, (obj["allowed_cameras"] as? [String]).map { Set($0) })
     }
 
     /// Changes Frigate's config file as its own settings pages do (PUT /api/config/set): `data`

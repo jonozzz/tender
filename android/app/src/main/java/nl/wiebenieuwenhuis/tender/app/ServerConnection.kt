@@ -84,7 +84,8 @@ sealed class ConnectionStatus {
     data class Offline(val message: String) : ConnectionStatus()
 }
 
-data class ServerProblem(val isError: Boolean, val text: String)
+/** key names the problem apart from its numbers (which change), so a dismissed one stays dismissed. */
+data class ServerProblem(val isError: Boolean, val text: String, val key: String)
 
 /** Live state of one configured server, as `ServerConnection` in the iOS app. */
 class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) {
@@ -241,25 +242,35 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         return ws.send(jsonOf(mapOf("topic" to topic, "payload" to payload, "retain" to false)).toString())
     }
 
-    /** What is wrong with the server, as Frigate's status bar lists it: errors first; empty when all is well. */
+    /** Problems the user dismissed (by key). One that goes away comes back when it happens again. */
+    var dismissedProblems by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** What is wrong with the server, as Frigate's status bar lists it, minus what was dismissed; errors first; empty when all is well. */
     val problems: List<ServerProblem>
+        get() = allProblems.filter { it.key !in dismissedProblems }
+
+    /** Hides the problems shown now, until they go away and happen again. */
+    fun dismissProblems() { dismissedProblems = dismissedProblems + problems.map { it.key } }
+
+    private val allProblems: List<ServerProblem>
         get() {
             val stats = stats ?: return emptyList()
             val config = config ?: return emptyList()
             if (!isOnline) return emptyList()
             if ((stats.uptime ?: 1000.0) < 120) return emptyList()
             val out = mutableListOf<ServerProblem>()
-            if (stats.retentionUnmet) out.add(ServerProblem(true, L(R.string.problem_disk_small)))
+            if (stats.retentionUnmet) out.add(ServerProblem(true, L(R.string.problem_disk_small), "disk"))
             for ((name, speed) in stats.detectors.entries.sortedBy { it.key }) {
                 speed ?: continue
-                if (speed > 100) out.add(ServerProblem(true, L(R.string.problem_detector_very_slow, name, speed.roundToInt())))
-                else if (speed > 50) out.add(ServerProblem(false, L(R.string.problem_detector_slow, name, speed.roundToInt())))
+                if (speed > 100) out.add(ServerProblem(true, L(R.string.problem_detector_very_slow, name, speed.roundToInt()), "detector:$name"))
+                else if (speed > 50) out.add(ServerProblem(false, L(R.string.problem_detector_slow, name, speed.roundToInt()), "detector:$name"))
             }
             for (cam in config.orderedCameras) {
                 if (!isCameraEnabled(cam)) continue
                 val s = stats.cameras[cam.name] ?: continue
-                if (s.cameraFps == 0.0) out.add(ServerProblem(true, L(R.string.problem_camera_offline, cam.displayName)))
-                else if ((s.skippedPct ?: 0.0) >= 5) out.add(ServerProblem(false, L(R.string.problem_camera_skips, cam.displayName, s.skippedPct!!.roundToInt())))
+                if (s.cameraFps == 0.0) out.add(ServerProblem(true, L(R.string.problem_camera_offline, cam.displayName), "offline:${cam.name}"))
+                else if ((s.skippedPct ?: 0.0) >= 5) out.add(ServerProblem(false, L(R.string.problem_camera_skips, cam.displayName, s.skippedPct!!.roundToInt()), "skips:${cam.name}"))
             }
             return out.sortedBy { if (it.isError) 0 else 1 }
         }
@@ -463,7 +474,12 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         status = ConnectionStatus.Online
         lastSeen = Date()
         startActivityFeed()
-        (s as? FrigateStats)?.let { stats = it }
+        (s as? FrigateStats)?.let {
+            stats = it
+            // A problem that is gone is forgotten, so it shows again if it comes back.
+            val now = allProblems.map { p -> p.key }.toSet()
+            if (!now.containsAll(dismissedProblems)) dismissedProblems = dismissedProblems intersect now
+        }
         (sum as? DayCounts)?.let { summary = it }
         @Suppress("UNCHECKED_CAST")
         (ntc as? List<nl.wiebenieuwenhuis.tender.api.FrigateNotice>)?.let { if (it != notices) notices = it }

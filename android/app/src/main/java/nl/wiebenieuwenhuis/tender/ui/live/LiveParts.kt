@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -219,7 +221,7 @@ fun ServerProblemsBanner(conn: ServerConnection) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.12f))
             .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).clickable { showing = true }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Warning, null, tint = tint)
@@ -228,6 +230,10 @@ fun ServerProblemsBanner(conn: ServerConnection) {
         if (problems.size > 1) Text(stringResource(R.string.n_more, problems.size - 1), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Hides these problems until they go away and happen again.
+        IconButton(onClick = { conn.dismissProblems() }) {
+            Icon(Icons.Filled.Close, stringResource(R.string.close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     if (showing) ModalBottomSheet(onDismissRequest = { showing = false }) {
         Column(Modifier.closeOnEscape { showing = false }.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -278,7 +284,7 @@ data class AlertEntry(val serverId: String, val item: ReviewItem)
 
 /** Row of recent unreviewed alerts at the top of Live, like Frigate's live dashboard. */
 @Composable
-fun RecentAlertsStrip() {
+fun RecentAlertsStrip(modifier: Modifier = Modifier) {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val entries = rememberRecentAlerts()
@@ -286,7 +292,7 @@ fun RecentAlertsStrip() {
     actions.onDeleted = { e -> entries.removeAll { it.item.id == e.item.id } }
     val shown = entries.filter { AppModel.reviewedIds[it.item.id] != true }
     if (shown.isEmpty()) return
-    nl.wiebenieuwenhuis.tender.ui.review.ReviewActionsHost(actions, Modifier.fillMaxWidth().height(84.dp)) {
+    nl.wiebenieuwenhuis.tender.ui.review.ReviewActionsHost(actions, modifier.fillMaxWidth().height(84.dp)) {
         LazyRow(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(shown, key = { it.serverId + it.item.id }) { e ->
                 ReviewMenuBox(e.serverId, e.item, actions, onClick = {
@@ -297,12 +303,15 @@ fun RecentAlertsStrip() {
     }
 }
 
+/** The last alerts fetched per set of servers, so the strip is there at once when Live comes back (from a camera): one that appears later moves the tiles below it. */
+private val recentAlertsCache = HashMap<String, androidx.compose.runtime.snapshots.SnapshotStateList<AlertEntry>>()
+
 /** The newest unreviewed alerts of the last day across the servers shown, fetched every 30 s. */
 @Composable
 fun rememberRecentAlerts(): androidx.compose.runtime.snapshots.SnapshotStateList<AlertEntry> {
-    val entries = remember { mutableStateListOf<AlertEntry>() }
     val conns = AppModel.scopedConnections.filter { it.isOnline }
     val key = conns.joinToString { it.id }
+    val entries = remember(key) { recentAlertsCache.getOrPut(key) { mutableStateListOf() } }
     LaunchedEffect(key) {
         while (isActive) {
             val all = mutableListOf<AlertEntry>()

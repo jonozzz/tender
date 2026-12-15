@@ -901,7 +901,7 @@ struct PlaybackView: View {
 
     private var speedMenu: some View {
         Menu {
-            ForEach([Float(0.5), 1, 2], id: \.self) { r in
+            ForEach([Float(0.5), 1, 2, 4, 8, 16], id: \.self) { r in
                 Button { player.setRate(r) } label: {
                     if player.rate == r { Label(rateTitle(r), systemImage: "checkmark") } else { Text(rateTitle(r)) }
                 }

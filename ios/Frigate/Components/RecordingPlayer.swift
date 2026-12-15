@@ -407,7 +407,7 @@ struct PlaybackOverlayControls: View {
     /// Called on every use, to keep the controls on screen a while longer.
     var onUse: () -> Void = {}
 
-    static let rates: [Float] = [0.5, 1, 2]
+    static let rates: [Float] = [0.5, 1, 2, 4, 8, 16]
     static func rateTitle(_ r: Float) -> String { r == 0.5 ? "½x" : "\(Int(r))x" }
 
     var body: some View {

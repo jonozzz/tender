@@ -266,31 +266,42 @@ final class ServerConnection: Identifiable {
         enum Severity: Int { case error, warning }
         let severity: Severity
         let text: String
-        var id: String { text }
+        /// Names the problem apart from its numbers (which change), so a dismissed one stays dismissed.
+        let key: String
+        var id: String { key }
     }
 
-    var problems: [Problem] {
+    /// Problems the user dismissed (by key). One that goes away comes back when it happens again.
+    private(set) var dismissedProblems: Set<String> = []
+
+    /// What is wrong, minus what was dismissed.
+    var problems: [Problem] { allProblems.filter { !dismissedProblems.contains($0.key) } }
+
+    /// Hides the problems shown now, until they go away and happen again.
+    func dismissProblems() { dismissedProblems.formUnion(problems.map(\.key)) }
+
+    private var allProblems: [Problem] {
         guard isOnline, let stats, let config else { return [] }
         // Just started: cameras and the detector are still warming up.
         if let uptime = stats.service?.uptime, uptime < 120 { return [] }
         var out: [Problem] = []
         if stats.service?.retentionUnmet == true {
-            out.append(Problem(severity: .error, text: L("The disk is too small to keep recordings as long as set")))
+            out.append(Problem(severity: .error, text: L("The disk is too small to keep recordings as long as set"), key: "disk"))
         }
         for (name, det) in stats.detectors.sorted(by: { $0.key < $1.key }) {
             guard let speed = det.inferenceSpeed else { continue }
             if speed > 100 {
-                out.append(Problem(severity: .error, text: L("Detector \(name) is very slow (\(Int(speed.rounded())) ms)")))
+                out.append(Problem(severity: .error, text: L("Detector \(name) is very slow (\(Int(speed.rounded())) ms)"), key: "detector:\(name)"))
             } else if speed > 50 {
-                out.append(Problem(severity: .warning, text: L("Detector \(name) is slow (\(Int(speed.rounded())) ms)")))
+                out.append(Problem(severity: .warning, text: L("Detector \(name) is slow (\(Int(speed.rounded())) ms)"), key: "detector:\(name)"))
             }
         }
         for cam in config.orderedCameras where isCameraEnabled(cam) {
             guard let s = stats.cameras[cam.name] else { continue }
             if s.cameraFps == 0 {
-                out.append(Problem(severity: .error, text: L("\(cam.displayName) is offline")))
+                out.append(Problem(severity: .error, text: L("\(cam.displayName) is offline"), key: "offline:\(cam.name)"))
             } else if let pct = s.skippedPct, pct >= 5 {
-                out.append(Problem(severity: .warning, text: L("\(cam.displayName) skips \(Int(pct.rounded()))% of detections")))
+                out.append(Problem(severity: .warning, text: L("\(cam.displayName) skips \(Int(pct.rounded()))% of detections"), key: "skips:\(cam.name)"))
             }
         }
         return out.sorted { $0.severity.rawValue < $1.severity.rawValue }
@@ -639,6 +650,9 @@ final class ServerConnection: Identifiable {
         startActivityFeed()
         if let s {
             stats = s
+            // A problem that is gone is forgotten, so it shows again if it comes back.
+            let now = Set(allProblems.map(\.key))
+            if !dismissedProblems.isSubset(of: now) { dismissedProblems.formIntersection(now) }
             let detect = s.cameras.compactMapValues(\.detectionEnabled)
             if detect != statsDetect { statsDetect = detect }
         }

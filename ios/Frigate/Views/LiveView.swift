@@ -23,6 +23,9 @@ struct LiveView: View {
     /// The group being deleted on the server: its chip shows a spinner.
     @State private var busyGroup: String?
     @State private var groupError: String?
+    /// How far a swipe has dragged the tiles sideways, and the width one page takes.
+    @State private var dragX: CGFloat = 0
+    @State private var pageWidth: CGFloat = 0
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Bigger tiles: one column on iPhone, fewer and wider tiles on iPad.
@@ -54,7 +57,7 @@ struct LiveView: View {
                     header
                     if model.showRecentAlerts { RecentAlertsStrip() }
                     if !model.scopedConnections.isEmpty { groupChips }
-                    content
+                    pagedContent
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -161,14 +164,71 @@ struct LiveView: View {
         model.scopedConnections.filter { $0.isOnline && $0.config != nil && (roles[$0.server.id] ?? "") == "admin" }
     }
 
+    /// The chips in order: All, Now active, then the camera groups.
+    private var groupOrder: [String?] { [nil, Self.nowActive] + groupNames }
+
+    /// The group `delta` chips away from the one shown, if there is one.
+    private func neighbor(_ delta: Int) -> String?? {
+        let order = groupOrder
+        guard let i = order.firstIndex(where: { $0 == group }), order.indices.contains(i + delta) else { return nil }
+        return .some(order[i + delta])
+    }
+
+    /// The tiles of the group shown. A swipe drags them sideways with the next or previous
+    /// group's tiles coming in beside them; letting go far enough switches to that group.
+    private var pagedContent: some View {
+        let gap: CGFloat = 16
+        return content(for: group)
+            .offset(x: dragX)
+            .overlay(alignment: .top) {
+                if dragX != 0, let other = neighbor(dragX < 0 ? 1 : -1) {
+                    content(for: other)
+                        .offset(x: dragX + (dragX < 0 ? 1 : -1) * (pageWidth + gap))
+                        .allowsHitTesting(false)
+                }
+            }
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { pageWidth = geo.size.width }
+                    .onChange(of: geo.size.width) { _, w in pageWidth = w }
+            })
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 20)
+                .onChanged { v in
+                    let w = v.translation.width
+                    guard dragX != 0 || abs(w) > 1.5 * abs(v.translation.height) else { return }
+                    // Resists at the first and last group.
+                    dragX = neighbor(w < 0 ? 1 : -1) != nil ? w : w / 4
+                }
+                .onEnded { v in
+                    guard dragX != 0 else { return }
+                    let w = v.translation.width
+                    let delta = w < 0 ? 1 : -1
+                    let far = abs(w) > pageWidth / 3 || abs(v.predictedEndTranslation.width) > pageWidth * 0.6
+                    if far, neighbor(delta) != nil {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            dragX = -CGFloat(delta) * (pageWidth + gap)
+                        } completion: {
+                            var t = Transaction(); t.disablesAnimations = true
+                            withTransaction(t) { group = neighbor(delta) ?? group; dragX = 0 }
+                        }
+                    } else {
+                        withAnimation(.spring(duration: 0.3)) { dragX = 0 }
+                    }
+                })
+    }
+
     private var groupChips: some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Button { group = nil } label: { Chip(title: L("All"), selected: group == nil) }
+                    .id("")
                 let active = activeCount
                 Button { group = Self.nowActive } label: {
                     Chip(title: L("Now active"), selected: group == Self.nowActive, systemImage: "figure.walk.motion")
                 }
+                .id(Self.nowActive)
                 .accessibilityLabel(L("Now active") + (active > 0 ? ", \(active)" : ""))
                 ForEach(groupNames, id: \.self) { name in
                     Button { group = name } label: {
@@ -177,6 +237,7 @@ struct LiveView: View {
                             Chip(title: FrigateFormat.prettyName(name), selected: group == name, lucide: groupIcon(name))
                         }
                     }
+                    .id(name)
                     .contextMenu { groupMenu(name) }
                 }
                 if !groupAdmins.isEmpty {
@@ -185,6 +246,9 @@ struct LiveView: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+        // Keeps the chosen chip in view when a swipe on the tiles changes the group.
+        .onChange(of: storedGroup) { _, g in withAnimation { proxy.scrollTo(g, anchor: .center) } }
         }
         .padding(.horizontal, -16)
         .clipped() // Not under the status bar at the side of a closed iPhone Duo.
@@ -256,7 +320,7 @@ struct LiveView: View {
         }
     }
 
-    private func cameras(for conn: ServerConnection) -> [CameraConfig] {
+    private func cameras(for conn: ServerConnection, group: String?) -> [CameraConfig] {
         if group == Self.nowActive { return conn.cameras.filter { isActive(conn, $0.name) } }
         return Self.cameras(of: conn, group: group)
     }
@@ -282,39 +346,39 @@ struct LiveView: View {
         return names.contains(camera) ? names : conn.cameras.map(\.name)
     }
 
-    private func tileLink(_ conn: ServerConnection, _ cam: CameraConfig, fill: Bool) -> some View {
+    private func tileLink(_ conn: ServerConnection, _ cam: CameraConfig, fill: Bool, group: String?) -> some View {
         NavigationLink(value: CameraRoute(serverID: conn.server.id, camera: cam.name)) {
             CameraTile(conn: conn, camera: cam, wholePicture: largeTiles && sizeClass != .regular, fill: fill,
                        crop: !model.tileWholePicture)
         }
         .buttonStyle(.plain)
-        .contextMenu { tileMenu(conn, cam) }
+        .contextMenu { tileMenu(conn, cam, group) }
     }
 
     /// Tile sizes apply in a camera group or all cameras with more than one column; "Now
     /// active" changes too often to arrange.
-    private var canSizeTiles: Bool { group != Self.nowActive && columns.count > 1 }
+    private func canSizeTiles(_ group: String?) -> Bool { group != Self.nowActive && columns.count > 1 }
 
     /// The size a camera's tile takes: the one chosen in its menu, else the camera's shape with
     /// whole picture on, else one cell.
-    private func tileSpan(_ conn: ServerConnection, _ cam: CameraConfig) -> TileSpan {
-        if canSizeTiles, let size = model.tileSize(server: conn.server.id, group: group, camera: cam.name) { return size.span }
+    private func tileSpan(_ conn: ServerConnection, _ cam: CameraConfig, _ group: String?) -> TileSpan {
+        if canSizeTiles(group), let size = model.tileSize(server: conn.server.id, group: group, camera: cam.name) { return size.span }
         return model.tileWholePicture ? cam.tileSpan : TileSpan()
     }
 
     /// Long press on a tile (right click on the Mac). Its own view with fixed inputs: built inline,
     /// every redraw of Live (activity, "3 min ago") rebuilt the open menu, which made it flash.
-    private func tileMenu(_ conn: ServerConnection, _ cam: CameraConfig) -> some View {
-        TileMenu(conn: conn, cam: cam, group: group, canSizeTiles: canSizeTiles, shown: cameras(for: conn).map(\.name))
+    private func tileMenu(_ conn: ServerConnection, _ cam: CameraConfig, _ group: String?) -> some View {
+        TileMenu(conn: conn, cam: cam, group: group, canSizeTiles: canSizeTiles(group), shown: cameras(for: conn, group: group).map(\.name))
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(for group: String?) -> some View {
         let all = model.scopedConnections
         // With a group chosen, only the servers that have cameras in it (a group is per server).
-        let conns = group == nil ? all : all.filter { !cameras(for: $0).isEmpty }
+        let conns = group == nil ? all : all.filter { !cameras(for: $0, group: group).isEmpty }
         if all.count == 1, let conn = all.first {
-            serverGrid(conn)
+            serverGrid(conn, group)
         } else if conns.isEmpty {
             if group == Self.nowActive {
                 EmptyStateView(systemImage: "figure.walk.motion", title: L("Nothing is moving right now"),
@@ -333,7 +397,7 @@ struct LiveView: View {
                         Text(conn.metaLine).font(.system(size: 12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }
                     .padding(.horizontal, 4)
-                    serverGrid(conn)
+                    serverGrid(conn, group)
                 }
                 .padding(.top, 6)
             }
@@ -341,16 +405,16 @@ struct LiveView: View {
     }
 
     @ViewBuilder
-    private func serverGrid(_ conn: ServerConnection) -> some View {
+    private func serverGrid(_ conn: ServerConnection, _ group: String?) -> some View {
         if conn.loginExpired {
             ProxyLoginExpiredCard(conn: conn)
         } else {
-            serverContent(conn)
+            serverContent(conn, group)
         }
     }
 
     @ViewBuilder
-    private func serverContent(_ conn: ServerConnection) -> some View {
+    private func serverContent(_ conn: ServerConnection, _ group: String?) -> some View {
         switch conn.status {
         case .connecting where conn.config == nil:
             HStack { Spacer(); ProgressView().padding(40); Spacer() }
@@ -365,13 +429,13 @@ struct LiveView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.controlBorder, style: StrokeStyle(lineWidth: 1, dash: [4])))
         default:
-            let cams = cameras(for: conn)
+            let cams = cameras(for: conn, group: group)
             // Only when something is wrong; nothing at all when Frigate is fine.
             if !conn.problems.isEmpty { ServerProblemsBanner(conn: conn) }
             if cams.isEmpty {
                 EmptyStateView(systemImage: "video.slash", title: L("No cameras"), message: group == nil ? nil : L("This group has no cameras on \(conn.server.name)."))
             } else {
-                let spans = cams.map { tileSpan(conn, $0) }
+                let spans = cams.map { tileSpan(conn, $0, group) }
                 if columns.count > 1 && (model.tileWholePicture || spans.contains { $0 != TileSpan() }) {
                     // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
                     let cells = TileGridPlacement.place(spans, columns: columns.count)
@@ -381,7 +445,7 @@ struct LiveView: View {
                             TileBand(columns: columns.count, spacing: sizeClass == .regular ? 12 : 10, rowSpacing: 12,
                                      cells: band.map { cells[$0].moved(rows: -top) }) {
                                 ForEach(band, id: \.self) { i in
-                                    tileLink(conn, cams[i], fill: true)
+                                    tileLink(conn, cams[i], fill: true, group: group)
                                 }
                             }
                         }
@@ -389,7 +453,7 @@ struct LiveView: View {
                 } else {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(cams, id: \.name) { cam in
-                            tileLink(conn, cam, fill: false)
+                            tileLink(conn, cam, fill: false, group: group)
                         }
                     }
                 }
@@ -976,6 +1040,7 @@ struct ServerProblemsBanner: View {
         let problems = conn.problems
         let isError = problems.first?.severity == .error
         let tint = isError ? Theme.destructive : Theme.warning
+        HStack(spacing: 0) {
         Button { showing = true } label: {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(tint)
@@ -987,12 +1052,21 @@ struct ServerProblemsBanner: View {
                 }
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textTertiary)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint.opacity(0.35), lineWidth: 1))
+            .padding(.leading, 14).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Hides these problems until they go away and happen again.
+        Button { withAnimation { conn.dismissProblems() } } label: {
+            Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+        }
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint.opacity(0.35), lineWidth: 1))
         .sheet(isPresented: $showing) {
             NavigationStack { ServerProblemsSheet(conn: conn) }
                 .environment(model)

@@ -18,10 +18,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,6 +103,11 @@ import nl.wiebenieuwenhuis.tender.ui.components.ServerBadge
 import nl.wiebenieuwenhuis.tender.ui.components.onLongPress
 import java.util.Calendar
 
+/** The scroll position of each group's tiles (by group, "" for all cameras), kept while the screen is away. */
+private object LiveScroll {
+    val positions = HashMap<String, Pair<Int, Int>>()
+}
+
 /** The "Now active" chip: cameras where an object moves, across all servers. Frigate group names cannot hold a period, so it never clashes with one. */
 private const val NOW_ACTIVE = ".active"
 
@@ -148,9 +161,6 @@ fun LiveScreen() {
     var wideColumns by remember { mutableIntStateOf(Prefs.prefs.getInt("liveWideColumns", 3).takeIf { it in ColumnChoices } ?: 3) }
     val large = AppModel.largeTiles
     val columns = if (wide) wideColumns else if (large) 1 else 2
-    // Tile sizes apply in a camera group or all cameras with more than one column; "Now active" changes too
-    // often to arrange.
-    val canSizeTiles = group != NOW_ACTIVE && columns > 1
 
     val conns = AppModel.scopedConnections
     val movingNow: Set<String> = conns.flatMap { c -> c.activity.filter { it.value.tracking.isNotEmpty() }.keys.map { "${c.id}|$it" } }.toSet()
@@ -166,9 +176,16 @@ fun LiveScreen() {
         val linger = conn.config?.inactivityThreshold ?: 30.0
         return lastActive[key]?.let { clock - it < linger } ?: false
     }
-    fun cameras(conn: ServerConnection): List<CameraConfig> =
+    fun cameras(conn: ServerConnection, group: String?): List<CameraConfig> =
         if (group == NOW_ACTIVE) conn.cameras.filter { isActive(conn, it.name) } else groupCameras(conn, group)
     val groupNames = conns.flatMap { c -> c.config?.orderedGroups?.map { it.first } ?: emptyList() }.distinct()
+    // The chips' order, for swiping between groups.
+    val groupOrder = listOf<String?>(null, NOW_ACTIVE) + groupNames
+    val chipsState = rememberLazyListState()
+    LaunchedEffect(group) {
+        val i = groupOrder.indexOf(group)
+        if (i >= 0 && chipsState.layoutInfo.visibleItemsInfo.none { it.index == i }) chipsState.animateScrollToItem(i)
+    }
     // Servers where this user may change camera groups (admins, as in Frigate).
     // Not on a TV: the group editor picks and drags cameras by touch.
     val groupAdmins = if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) emptyList()
@@ -186,11 +203,125 @@ fun LiveScreen() {
             groupNames.map { TvGroup(it, Format.prettyName(it), groupIcon(conns, it)) }
         val nowActive = group == NOW_ACTIVE
         TvLiveScreen(groups, group, ::setGroup,
-            cams = conns.filter { it.config != null }.flatMap { c -> cameras(c).map { c to it } },
+            cams = conns.filter { it.config != null }.flatMap { c -> cameras(c, group).map { c to it } },
             loading = conns.any { it.config == null && it.status !is ConnectionStatus.Offline },
             emptyTitle = stringResource(if (nowActive) R.string.nothing_moving else R.string.no_cameras),
             emptyMessage = if (nowActive) stringResource(R.string.nothing_moving_info) else if (group != null) stringResource(R.string.group_has_no_cameras) else null)
         return
+    }
+
+    // One page of tiles for a camera group; the pager shows the neighbouring group beside it while swiping.
+    @Composable
+    fun GroupPage(group: String?) {
+        val canSizeTiles = group != NOW_ACTIVE && columns > 1
+        // Where the user last scrolled to. Opening a camera hides the tab bar, which makes this grid taller and
+        // moves it when it is scrolled to the end; the position the grid is left in would not be the one it was at.
+        val scroll = remember(group) { LiveScroll.positions[group ?: ""]?.let { LazyGridState(it.first, it.second) } ?: LazyGridState() }
+        // Only where the user stops scrolling: when the grid is made taller or shorter it moves by itself, which is not where
+        // the user left it.
+        LaunchedEffect(scroll) {
+            snapshotFlow { scroll.isScrollInProgress }.drop(1).filter { !it }.collect {
+                LiveScroll.positions[group ?: ""] = scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset
+            }
+        }
+        // Coming back from a camera the tab bar is still hidden for a moment, so the grid starts taller and moves to fit; put
+        // it back where the user left it when its height settles.
+        LaunchedEffect(scroll) {
+            snapshotFlow { scroll.layoutInfo.viewportSize.height }.collect {
+                val saved = LiveScroll.positions[group ?: ""] ?: return@collect
+                if (saved != (scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset)) {
+                    scroll.scrollToItem(saved.first, saved.second)
+                }
+            }
+        }
+        LazyVerticalGrid(
+            GridCells.Fixed(columns), Modifier.fillMaxSize(), scroll,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Android 17 blocks servers at home until local network access is allowed.
+            val blocked = if (LocalNetwork.granted) emptyList() else conns.filter { it.localNetworkBlocked }
+            if (blocked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "local-network") {
+                LocalNetworkBanner(blocked.map { it.server.name })
+            }
+            val shown = if (group == null) conns else conns.filter { cameras(it, group).isNotEmpty() }
+            if (conns.size > 1 && shown.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                    if (group == NOW_ACTIVE) EmptyState(Icons.AutoMirrored.Filled.DirectionsRun, stringResource(R.string.nothing_moving), stringResource(R.string.nothing_moving_info))
+                    else EmptyState(Icons.Outlined.VideocamOff, stringResource(R.string.no_cameras), stringResource(R.string.group_has_no_cameras))
+                }
+            }
+            for (conn in if (conns.size == 1) conns else shown) {
+                if (conns.size > 1) item(span = { GridItemSpan(maxLineSpan) }, key = "h-${conn.id}") {
+                    Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ServerBadge(conn.server, 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(conn.server.name.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(conn.metaLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                val status = conn.status
+                when {
+                    conn.loginExpired ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "x-${conn.id}") { LoginExpiredCard(conn) }
+                    conn.config == null && status is ConnectionStatus.Offline ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "o-${conn.id}") { OfflineCard(conn, status.message) }
+                    conn.config == null ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "l-${conn.id}") { LoadingBox() }
+                    else -> {
+                        // Only when something is wrong; nothing at all when Frigate is fine.
+                        if (conn.problems.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "p-${conn.id}") { ServerProblemsBanner(conn) }
+                        val cams = cameras(conn, group)
+                        if (cams.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "e-${conn.id}") {
+                            if (group == NOW_ACTIVE && conns.size == 1)
+                                EmptyState(Icons.AutoMirrored.Filled.DirectionsRun, stringResource(R.string.nothing_moving), stringResource(R.string.nothing_moving_info))
+                            else EmptyState(Icons.Outlined.VideocamOff, stringResource(R.string.no_cameras),
+                                if (group == null) null else stringResource(R.string.group_has_no_cameras_on, conn.server.name))
+                        }
+                        // A size chosen in the tile menu, else the camera's shape with whole picture on, else one cell.
+                        val sizeGroup = group.takeIf { canSizeTiles }
+                        val shown = cams.map { it.name }
+                        val spans = cams.map { cam ->
+                            (if (canSizeTiles) AppModel.tileSize(conn.id, sizeGroup, cam.name)?.span else null)
+                                ?: if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
+                        }
+                        if (columns > 1 && (AppModel.tileWholePicture || spans.any { it != TileSpan() })) {
+                            // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
+                            val cells = placeTiles(spans, columns)
+                            for (band in tileBands(cells)) {
+                                val top = cells[band.first()].row
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "b-${conn.id}|${cams[band.first()].name}") {
+                                    TileBand(columns, 10.dp, 12.dp, band.map { cells[it].copy(row = cells[it].row - top) }) {
+                                        for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true,
+                                            sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
+                                    }
+                                }
+                            }
+                        } else {
+                            items(cams, key = { "${conn.id}|${it.name}" }) { cam ->
+                                TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val pager = rememberPagerState(remember { groupOrder.indexOf(group).coerceAtLeast(0) }) { groupOrder.size }
+    val currentGroup by rememberUpdatedState(group)
+    val currentOrder by rememberUpdatedState(groupOrder)
+    // A swipe that settles on another page picks that group; a group picked elsewhere (a chip) scrolls the pager.
+    LaunchedEffect(Unit) {
+        snapshotFlow { pager.settledPage }.collect { page ->
+            val order = currentOrder
+            if (order.indexOf(currentGroup) >= 0 && order.getOrNull(page) != currentGroup) setGroup(order[page])
+        }
+    }
+    LaunchedEffect(group, groupOrder) {
+        val i = groupOrder.indexOf(group)
+        if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
     }
 
     Scaffold(topBar = {
@@ -214,102 +345,35 @@ fun LiveScreen() {
             },
         )
     }) { pad ->
-        RefreshBox(refreshing, onRefresh = {
-            scope.launch { refreshing = true; AppModel.refreshAll(reloadConfig = true); refreshing = false }
-        }, Modifier.padding(pad).fillMaxSize()) {
-            LazyVerticalGrid(
-                GridCells.Fixed(columns), Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Android 17 blocks servers at home until local network access is allowed.
-                val blocked = if (LocalNetwork.granted) emptyList() else conns.filter { it.localNetworkBlocked }
-                if (blocked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "local-network") {
-                    LocalNetworkBanner(blocked.map { it.server.name })
-                }
-                if (AppModel.showRecentAlerts) item(span = { GridItemSpan(maxLineSpan) }, key = "alerts") { RecentAlertsStrip() }
-                if (conns.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "groups") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        item { Chip(stringResource(R.string.all), group == null, { setGroup(null) }) }
-                        item {
-                            Chip(stringResource(R.string.now_active), group == NOW_ACTIVE, { setGroup(NOW_ACTIVE) },
-                                icon = { Icon(Icons.AutoMirrored.Filled.DirectionsRun, null, Modifier.size(16.dp)) })
-                        }
-                        items(groupNames, key = { it }) { name ->
-                            GroupChip(name, selected = group == name, busy = busyGroup == name, icon = groupIcon(conns, name),
-                                canEdit = groupAdmins.any { it.config?.cameraGroups?.containsKey(name) == true },
-                                onClick = { setGroup(name) },
-                                onEdit = { editingGroup = GroupTarget(name, groupAdmins.map { it.id }) },
-                                onDelete = { deletingGroup = GroupTarget(name, groupAdmins.map { it.id }) })
-                        }
-                        if (groupAdmins.isNotEmpty()) item {
-                            IconButton(onClick = { editingGroup = GroupTarget(null, groupAdmins.map { it.id }) }) {
-                                Icon(Icons.Filled.Add, stringResource(R.string.new_group), tint = MaterialTheme.colorScheme.primary)
-                            }
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (AppModel.showRecentAlerts) RecentAlertsStrip(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+            if (conns.isNotEmpty()) {
+                LazyRow(state = chipsState, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    item { Chip(stringResource(R.string.all), group == null, { setGroup(null) }) }
+                    item {
+                        Chip(stringResource(R.string.now_active), group == NOW_ACTIVE, { setGroup(NOW_ACTIVE) },
+                            icon = { Icon(Icons.AutoMirrored.Filled.DirectionsRun, null, Modifier.size(16.dp)) })
+                    }
+                    items(groupNames, key = { it }) { name ->
+                        GroupChip(name, selected = group == name, busy = busyGroup == name, icon = groupIcon(conns, name),
+                            canEdit = groupAdmins.any { it.config?.cameraGroups?.containsKey(name) == true },
+                            onClick = { setGroup(name) },
+                            onEdit = { editingGroup = GroupTarget(name, groupAdmins.map { it.id }) },
+                            onDelete = { deletingGroup = GroupTarget(name, groupAdmins.map { it.id }) })
+                    }
+                    if (groupAdmins.isNotEmpty()) item {
+                        IconButton(onClick = { editingGroup = GroupTarget(null, groupAdmins.map { it.id }) }) {
+                            Icon(Icons.Filled.Add, stringResource(R.string.new_group), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
-                val shown = if (group == null) conns else conns.filter { cameras(it).isNotEmpty() }
-                if (conns.size > 1 && shown.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                        if (group == NOW_ACTIVE) EmptyState(Icons.AutoMirrored.Filled.DirectionsRun, stringResource(R.string.nothing_moving), stringResource(R.string.nothing_moving_info))
-                        else EmptyState(Icons.Outlined.VideocamOff, stringResource(R.string.no_cameras), stringResource(R.string.group_has_no_cameras))
-                    }
-                }
-                for (conn in if (conns.size == 1) conns else shown) {
-                    if (conns.size > 1) item(span = { GridItemSpan(maxLineSpan) }, key = "h-${conn.id}") {
-                        Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ServerBadge(conn.server, 20.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(conn.server.name.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(8.dp))
-                            Text(conn.metaLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                    val status = conn.status
-                    when {
-                        conn.loginExpired ->
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "x-${conn.id}") { LoginExpiredCard(conn) }
-                        conn.config == null && status is ConnectionStatus.Offline ->
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "o-${conn.id}") { OfflineCard(conn, status.message) }
-                        conn.config == null ->
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "l-${conn.id}") { LoadingBox() }
-                        else -> {
-                            // Only when something is wrong; nothing at all when Frigate is fine.
-                            if (conn.problems.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "p-${conn.id}") { ServerProblemsBanner(conn) }
-                            val cams = cameras(conn)
-                            if (cams.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "e-${conn.id}") {
-                                if (group == NOW_ACTIVE && conns.size == 1)
-                                    EmptyState(Icons.AutoMirrored.Filled.DirectionsRun, stringResource(R.string.nothing_moving), stringResource(R.string.nothing_moving_info))
-                                else EmptyState(Icons.Outlined.VideocamOff, stringResource(R.string.no_cameras),
-                                    if (group == null) null else stringResource(R.string.group_has_no_cameras_on, conn.server.name))
-                            }
-                            // A size chosen in the tile menu, else the camera's shape with whole picture on, else one cell.
-                            val sizeGroup = group.takeIf { canSizeTiles }
-                            val shown = cams.map { it.name }
-                            val spans = cams.map { cam ->
-                                (if (canSizeTiles) AppModel.tileSize(conn.id, sizeGroup, cam.name)?.span else null)
-                                    ?: if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
-                            }
-                            if (columns > 1 && (AppModel.tileWholePicture || spans.any { it != TileSpan() })) {
-                                // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
-                                val cells = placeTiles(spans, columns)
-                                for (band in tileBands(cells)) {
-                                    val top = cells[band.first()].row
-                                    item(span = { GridItemSpan(maxLineSpan) }, key = "b-${conn.id}|${cams[band.first()].name}") {
-                                        TileBand(columns, 10.dp, 12.dp, band.map { cells[it].copy(row = cells[it].row - top) }) {
-                                            for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true,
-                                                sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
-                                        }
-                                    }
-                                }
-                            } else {
-                                items(cams, key = { "${conn.id}|${it.name}" }) { cam ->
-                                    TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
-                                }
-                            }
-                        }
-                    }
+            }
+            RefreshBox(refreshing, onRefresh = {
+                scope.launch { refreshing = true; AppModel.refreshAll(reloadConfig = true); refreshing = false }
+            }, Modifier.fillMaxWidth().weight(1f)) {
+                HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp, key = { groupOrder.getOrNull(it) ?: "all-$it" }) {
+                    // The pager may still ask for a page the (changed) chip list no longer has.
+                    if (it in groupOrder.indices) GroupPage(groupOrder[it])
                 }
             }
         }

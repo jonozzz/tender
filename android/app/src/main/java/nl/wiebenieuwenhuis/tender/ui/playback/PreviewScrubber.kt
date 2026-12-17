@@ -100,6 +100,10 @@ class PreviewScrubber(private val scope: CoroutineScope) {
             }
         }
 
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_READY && seeking) settleSeek()
+        }
+
         override fun onVideoSizeChanged(size: VideoSize) {
             if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
         }
@@ -237,6 +241,15 @@ class PreviewScrubber(private val scope: CoroutineScope) {
         val g = ++seekGeneration
         scope.launch {
             delay(700)
+            if (seeking && g == seekGeneration) { seeking = false; seekNext() }
+        }
+    }
+
+    /** A seek to the frame already on screen renders nothing new: go on soon after it is ready instead of waiting for the watchdog. */
+    private fun settleSeek() {
+        val g = ++seekGeneration
+        scope.launch {
+            delay(80)
             if (seeking && g == seekGeneration) { seeking = false; seekNext() }
         }
     }

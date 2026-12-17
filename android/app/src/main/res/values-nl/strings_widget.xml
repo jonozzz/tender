@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Camera</string>
+    <string name="widget_description">De nieuwste afbeelding van een camera. Tik erop om de camera in Tender te openen.</string>
+    <string name="widget_choose_camera">Kies een camera</string>
+    <string name="widget_no_servers">Voeg eerst een server toe in Tender.</string>
+    <string name="widget_server_removed">Server verwijderd</string>
+</resources>

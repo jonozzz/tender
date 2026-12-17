@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Kamera</string>
+    <string name="widget_description">Egy kamera legfrissebb képe. Koppints rá, hogy megnyisd a kamerát a Tenderben.</string>
+    <string name="widget_choose_camera">Válassz kamerát</string>
+    <string name="widget_no_servers">Előbb adj hozzá egy szervert a Tenderben.</string>
+    <string name="widget_server_removed">Szerver eltávolítva</string>
+</resources>

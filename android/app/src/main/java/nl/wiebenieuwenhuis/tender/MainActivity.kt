@@ -32,6 +32,7 @@ import nl.wiebenieuwenhuis.tender.push.PushManager
 import nl.wiebenieuwenhuis.tender.ui.AppLockScreen
 import nl.wiebenieuwenhuis.tender.ui.AppRoot
 import nl.wiebenieuwenhuis.tender.ui.theme.TenderTheme
+import nl.wiebenieuwenhuis.tender.widget.CameraWidgetProvider
 
 class MainActivity : FragmentActivity() {
     /** A frigate:// link to open, picked up by the navigation once it is ready. */
@@ -165,6 +166,8 @@ class MainActivity : FragmentActivity() {
             Format.refreshClock()
             // Back from the app's settings, where local network access may have been switched on.
             current?.let { LocalNetwork.update(it) }
+            // Android often blocks the network once the app is in the background, so the picture is fetched now, for when the user returns home.
+            CameraWidgetProvider.refresh(applicationContext)
             if (!started) { started = true; return }
             // Back in front: try MSE again where it did not play, as Frigate's dashboard does.
             nl.wiebenieuwenhuis.tender.ui.live.MseFallback.reset()
@@ -176,6 +179,8 @@ class MainActivity : FragmentActivity() {
         override fun onStop(owner: LifecycleOwner) {
             AppLock.background()
             AppModel.stopFeeds()
+            // Widgets follow the app lock.
+            CameraWidgetProvider.refresh(applicationContext)
         }
     }
 

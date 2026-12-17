@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roles_title">Rollen</string>
+    <string name="roles_add">Rol toevoegen</string>
+    <string name="roles_intro">Een kijkersrol bepaalt welke camera\'s iemand mag zien. Geef een gebruiker de rol bij Gebruikers.</string>
+    <string name="roles_none">Nog geen eigen rollen.</string>
+    <string name="roles_name_rule">Alleen letters, cijfers, punten en underscores.</string>
+    <string name="roles_name_taken">Er bestaat al een rol met deze naam.</string>
+    <string name="roles_new">Nieuwe rol</string>
+    <string name="roles_name_placeholder">bijv. familie</string>
+    <string name="roles_cameras_footer">Iemand met deze rol ziet alleen deze camera\'s. Kies er minstens één.</string>
+    <string name="roles_delete">Rol verwijderen</string>
+    <string name="roles_delete_message">Gebruikers met deze rol worden kijkers, die alle camera\'s zien.</string>
+    <string name="triggers_title">Triggers</string>
+    <string name="triggers_add">Trigger toevoegen</string>
+    <string name="triggers_card_footer">Frigate komt in actie als een gevolgd object lijkt op een gekozen beeld of past bij een beschrijving.</string>
+    <string name="triggers_intro">Frigate komt in actie als een gevolgd object op %1$s lijkt op een gekozen beeld of past bij een beschrijving.</string>
+    <string name="triggers_needs_search">Semantisch zoeken moet aan staan om triggers te gebruiken.</string>
+    <string name="triggers_none">Nog geen triggers voor deze camera.</string>
+    <string name="triggers_never">Nooit</string>
+    <string name="triggers_last">Laatst geactiveerd: %1$s</string>
+    <string name="triggers_action_notification">Melding sturen</string>
+    <string name="triggers_action_sub_label">Sublabel toevoegen</string>
+    <string name="triggers_action_attribute">Attribuut toevoegen</string>
+    <string name="triggers_name_short">Minstens 2 tekens.</string>
+    <string name="triggers_name_taken">Deze camera heeft al een trigger met deze naam.</string>
+    <string name="triggers_new">Nieuwe trigger</string>
+    <string name="triggers_trigger">Trigger</string>
+    <string name="triggers_name_placeholder">bijv. Bestelbus</string>
+    <string name="triggers_content">Inhoud</string>
+    <string name="triggers_text_placeholder">bijv. een witte bus op de oprit</string>
+    <string name="triggers_thumbnail_footer">Frigate gaat af als een gevolgd object hierop lijkt. Je ziet de laatste 100 objecten van deze camera; voor een ouder object gebruik je Trigger toevoegen bij het object in Verkennen.</string>
+    <string name="triggers_text_footer">Frigate gaat af als de beschrijving van een gevolgd object op deze tekst lijkt.</string>
+    <string name="triggers_when_fires">Als hij afgaat</string>
+    <string name="triggers_actions_footer">Een hogere drempel vraagt een betere overeenkomst. Frigate stuurt altijd een MQTT-bericht; een sublabel zet de naam van de trigger bij het label van het object, een attribuut bewaart hem bij het object om op te zoeken.</string>
+    <string name="triggers_delete">Trigger verwijderen</string>
+    <string name="triggers_chosen_object">Gekozen object</string>
+    <string name="triggers_search_placeholder">Zoek op object of sublabel</string>
+    <string name="triggers_no_objects">Nog geen gevolgde objecten voor deze camera.</string>
+    <string name="triggers_nothing_found">Niets gevonden.</string>
+</resources>

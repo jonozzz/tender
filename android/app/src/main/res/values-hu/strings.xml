@@ -30,6 +30,14 @@
     <string name="headers_invalid_value">A fejléc értéke nem tartalmazhat sortörést.</string>
     <string name="remove_client_certificate">Eltávolítod a kliens-tanúsítványt?</string>
     <string name="remove_client_certificate_message">Mentéskor törlődik. A tanúsítvány telepítve marad ezen az eszközön.</string>
+    <string name="client_certificate_from_file">Fájlból</string>
+    <string name="client_certificate_installed">Ezen az eszközön telepítve</string>
+    <string name="certificate_password">Tanúsítvány jelszava</string>
+    <string name="certificate_password_message">A jelszó, amely a tanúsítványfájlt védi.</string>
+    <string name="certificate_wrong_password">Hibás jelszó ehhez a tanúsítványhoz.</string>
+    <string name="certificate_invalid">Ez a fájl nem tartalmaz tanúsítványt a privát kulcsával együtt.</string>
+    <string name="certificate_unreadable">A fájlt nem sikerült beolvasni.</string>
+    <string name="remove_client_certificate_file_message">Mentéskor törlődik. A fájl, amelyből hozzáadtad, a helyén marad.</string>
     <string name="no_recordings_in_span">Ebben az időszakban nincs felvétel</string>
     <string name="problem_disk_small">A lemez túl kicsi ahhoz, hogy a beállított ideig megőrizze a felvételeket</string>
     <string name="problem_detector_very_slow">A(z) %1$s detektor nagyon lassú (%2$d ms)</string>
@@ -47,6 +55,7 @@
     <string name="local">Helyi</string>
     <string name="not_reachable">Nem érhető el</string>
     <string name="all_servers">Összes szerver</string>
+    <string name="filter_servers">Szerverek</string>
     <string name="server">Szerver</string>
     <string name="back">Vissza</string>
     <string name="try_again">Újra</string>

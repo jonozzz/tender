@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plates_section">Rendszámok</string>
+    <string name="plates_known">Ismert rendszámok</string>
+    <string name="plates_rules">Csereszabályok</string>
+    <string name="plates_known_intro">Adj nevet a rendszámoknak: a Frigate megjeleníti az autó mellett az Áttekintésben és a Felfedezésben. A rendszám reguláris kifejezés is lehet.</string>
+    <string name="plates_rules_intro">A Frigate ezeket sorrendben alkalmazza minden leolvasott rendszámra, mielőtt összeveti az ismert rendszámokkal. A minta reguláris kifejezés; pl. az O minta 0-val minden O-t nullának olvas.</string>
+    <string name="plates_known_none">Még nincsenek ismert rendszámok.</string>
+    <string name="plates_rules_none">Még nincsenek csereszabályok.</string>
+    <string name="plates_name_placeholder">Név, pl. Az autóm</string>
+    <string name="plates_plate">Rendszám vagy reguláris kifejezés</string>
+    <string name="plates_recognized">Felismert rendszámok</string>
+    <string name="plates_add_plate">Rendszám hozzáadása</string>
+    <string name="plates_remove_plate">%1$s eltávolítása</string>
+    <string name="plates_add_name">Név hozzáadása</string>
+    <string name="plates_pattern">Minta</string>
+    <string name="plates_replace_with">Csere erre</string>
+    <string name="plates_add_rule">Szabály hozzáadása</string>
+</resources>

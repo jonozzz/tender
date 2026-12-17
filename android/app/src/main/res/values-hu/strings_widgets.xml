@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widgets -->
+    <string name="widget_camera">Kamera</string>
+    <string name="widget_cameras">Kamerák</string>
+    <string name="widget_review">Áttekintés</string>
+    <string name="widget_latest_alert">Legutóbbi riasztás</string>
+    <string name="widget_alerts">Riasztások</string>
+    <string name="widget_detections">Észlelések</string>
+    <string name="widget_alert">Riasztás</string>
+    <string name="widget_unreviewed">Nem áttekintett</string>
+    <string name="widget_no_alerts">Nincsenek riasztások</string>
+    <string name="widget_add_server">Adj hozzá egy szervert a Tenderben.</string>
+    <string name="widget_camera_description">Egy kamera legfrissebb képe.</string>
+    <string name="widget_cameras_description">A kameráid legfrissebb képei.</string>
+    <string name="widget_review_description">Riasztások és észlelések, amelyeket még át kell tekintened.</string>
+    <string name="widget_latest_alert_description">A legutóbbi riasztás és amit észlelt.</string>
+    <string name="widget_choose_camera">Válassz kamerát</string>
+    <string name="widget_choose_cameras">Válassz legfeljebb 4 kamerát</string>
+    <string name="widget_choose_server">Válassz szervert</string>
+</resources>

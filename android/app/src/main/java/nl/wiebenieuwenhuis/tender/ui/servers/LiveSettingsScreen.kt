@@ -69,6 +69,9 @@ fun LiveSettingsScreen() {
                 SectionCard {
                     SwitchRow(stringResource(R.string.live_labels), AppModel.liveLabels, { AppModel.updateLiveLabels(it) },
                         subtitle = stringResource(R.string.live_labels_info))
+                    RowDivider()
+                    SwitchRow(stringResource(R.string.keep_screen_on), AppModel.keepScreenOn, { AppModel.updateKeepScreenOn(it) },
+                        subtitle = stringResource(R.string.keep_screen_on_info))
                 }
                 SectionLabel(stringResource(R.string.alerts), Modifier.padding(top = 14.dp))
                 SectionCard {

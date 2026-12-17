@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generative AI settings (ui/settings/GenAIScreens.kt). -->
+<resources>
+    <string name="genai_title">Generatieve AI</string>
+    <string name="genai_intro">Een taalmodel dat beschrijft wat de camera\'s zagen en vragen beantwoordt in Chat.</string>
+    <string name="genai_providers">Providers</string>
+    <string name="genai_add_provider">Provider toevoegen</string>
+    <string name="genai_no_provider">Geen provider ingesteld.</string>
+    <string name="genai_object_descriptions">Beschrijvingen van objecten</string>
+    <string name="genai_describe_objects">Objecten beschrijven</string>
+    <string name="genai_objects">Objecten</string>
+    <string name="genai_none_selected">Niets gekozen: elk object.</string>
+    <string name="genai_prompt">Prompt</string>
+    <string name="genai_prompt_default">Frigates eigen prompt</string>
+    <string name="genai_prompt_for">Prompt voor %1$s</string>
+    <string name="genai_prompt_above">De prompt hierboven</string>
+    <string name="genai_review_summaries">Samenvattingen van reviews</string>
+    <string name="genai_summarize_reviews">Reviews samenvatten</string>
+    <string name="genai_alerts">Meldingen</string>
+    <string name="genai_detections">Detecties</string>
+    <string name="genai_review_footer">Beide gebruiken de provider met de rol Beschrijvingen.</string>
+    <string name="genai_new_provider">Nieuwe provider</string>
+    <string name="genai_name">Naam</string>
+    <string name="genai_provider">Provider</string>
+    <string name="genai_api_key">API-sleutel</string>
+    <string name="genai_saved">Bewaard</string>
+    <string name="genai_base_url">Basis-URL</string>
+    <string name="genai_model">Model</string>
+    <string name="genai_get_models">Modellen ophalen</string>
+    <string name="genai_models_note">↻ vraagt de provider welke modellen er zijn. Een naam typen kan altijd.</string>
+    <string name="genai_models">Modellen</string>
+    <string name="genai_roles">Rollen</string>
+    <string name="genai_role_embeddings">Embedding</string>
+    <string name="genai_role_descriptions">Beschrijvingen</string>
+    <string name="genai_role_chat">Chat</string>
+    <string name="genai_role_transcribe">Transcriptie</string>
+    <string name="genai_roles_note">Beschrijvingen schrijft beschrijvingen van objecten en samenvattingen van reviews, Chat antwoordt in Chat. Elke rol hoort bij één provider.</string>
+    <string name="genai_role_with">%1$s hoort bij %2$s</string>
+    <string name="genai_advanced">Geavanceerd</string>
+    <string name="genai_provider_options">Provideropties</string>
+    <string name="genai_runtime_options">Runtime-opties</string>
+    <string name="genai_options_note">Eén optie per regel, als sleutel: waarde. Provideropties gaan naar de client van de provider, runtime-opties mee met elk verzoek.</string>
+    <string name="genai_delete_provider">Provider verwijderen</string>
+    <string name="genai_delete_title">%1$s verwijderen?</string>
+    <string name="genai_delete_message">Wat de rollen van deze provider gebruikt, werkt niet meer tot een andere provider ze overneemt.</string>
+    <string name="genai_name_pattern">Gebruik alleen letters, cijfers, koppeltekens en underscores (geen spaties)</string>
+    <string name="genai_name_taken">Er is al een provider met de naam %1$s.</string>
+    <string name="genai_choose_model">Kies een model.</string>
+    <string name="genai_options_format">Zet elke optie op een eigen regel, als sleutel: waarde.</string>
+</resources>

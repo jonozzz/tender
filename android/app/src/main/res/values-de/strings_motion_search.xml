@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Motion Search (Frigate 0.18) -->
+    <string name="motion_search">Bewegungssuche</string>
+    <string name="motion_search_new">Neue Suche</string>
+    <string name="motion_search_camera_options">Kameraoptionen</string>
+    <string name="motion_search_description">Zeichne ein Polygon, um den gewünschten Bereich festzulegen, und gib einen Zeitraum an, in dem nach Bewegungsänderungen in diesem Bereich gesucht wird.</string>
+    <string name="motion_search_undo">Letzten Punkt rückgängig machen</string>
+    <string name="motion_search_reset">Polygon zurücksetzen</string>
+    <string name="motion_search_draw_hint">Tippe auf das Bild, um Punkte hinzuzufügen. Tippe auf den ersten Punkt, um das Polygon zu schließen.</string>
+    <string name="motion_search_edit_hint">Ziehe einen Punkt, um ihn zu verschieben; halte einen Punkt gedrückt, um ihn zu entfernen.</string>
+    <string name="motion_search_close_polygon">Polygon schließen</string>
+    <string name="motion_search_point">Punkt %1$d</string>
+    <string name="motion_search_range">Suchbereich</string>
+    <string name="motion_search_start_time">Startzeit</string>
+    <string name="motion_search_end_time">Endzeit</string>
+    <string name="motion_search_invalid_range">Die Endzeit muss nach der Startzeit liegen</string>
+    <string name="motion_search_settings">Sucheinstellungen</string>
+    <string name="motion_search_threshold">Empfindlichkeitsschwelle</string>
+    <string name="motion_search_threshold_desc">Niedrigere Werte erkennen kleinere Änderungen (1–255)</string>
+    <string name="motion_search_min_area">Mindestgröße der Änderung</string>
+    <string name="motion_search_min_area_desc">Mindestgröße eines einzelnen bewegten Bereichs, in Prozent des gewählten Bereichs</string>
+    <string name="motion_search_parallel">Parallelmodus</string>
+    <string name="motion_search_parallel_desc">Mehrere Aufnahmebereiche gleichzeitig durchsuchen (schneller; braucht mehr Dekodierleistung)</string>
+    <string name="motion_search_max_results">Maximale Ergebnisse</string>
+    <string name="motion_search_max_results_desc">Nach so vielen gefundenen Zeitpunkten anhalten</string>
+    <string name="motion_search_start">Suche starten</string>
+    <string name="motion_search_polygon_too_small">Das Polygon muss mindestens 3 Punkte haben</string>
+    <string name="motion_search_close_hint">Tippe auf den ersten Punkt, um das Polygon zu schließen.</string>
+    <string name="motion_search_scanning">Durchsuche %1$s</string>
+    <string name="motion_search_in_progress">Suche läuft.</string>
+    <string name="motion_search_cancelled">Suche abgebrochen</string>
+    <string name="motion_search_complete">Suche abgeschlossen</string>
+    <string name="motion_search_metrics">Suchmetriken</string>
+    <string name="motion_search_segments_scanned">Durchsuchte Segmente</string>
+    <string name="motion_search_processed">Verarbeitet</string>
+    <string name="motion_search_skipped_inactive">Übersprungen (keine Aktivität)</string>
+    <string name="motion_search_skipped_heatmap">Übersprungen (keine Überschneidung mit dem Bereich)</string>
+    <string name="motion_search_fallback">Ausweich-Scan des ganzen Bereichs</string>
+    <string name="motion_search_frames_decoded">Dekodierte Bilder</string>
+    <string name="motion_search_time">Suchzeit</string>
+    <string name="motion_search_segment_errors">Segmentfehler</string>
+    <string name="motion_search_no_changes">Keine Pixeländerungen im gewählten Bereich gefunden</string>
+    <string name="motion_search_jump">Zu diesem Zeitpunkt springen</string>
+    <string name="motion_search_already_running">Du hast bereits eine Bewegungssuche laufen. Warte, bis sie fertig ist, oder brich sie ab.</string>
+    <string name="motion_search_too_many">Es laufen zu viele Bewegungssuchen. Versuch es erneut, wenn eine fertig ist.</string>
+    <string name="motion_search_failed">Suche fehlgeschlagen: %1$s</string>
+    <string name="motion_search_unknown_error">Unbekannter Fehler</string>
+    <plurals name="motion_search_points">
+        <item quantity="one">%1$d Punkt</item>
+        <item quantity="other">%1$d Punkte</item>
+    </plurals>
+    <plurals name="motion_search_found">
+        <item quantity="one">%1$d Bewegungsänderung gefunden</item>
+        <item quantity="other">%1$d Bewegungsänderungen gefunden</item>
+    </plurals>
+</resources>

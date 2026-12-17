@@ -33,6 +33,15 @@ struct ConfigField: Identifiable {
         case labels(options: [String], display: (String) -> String)
         /// An email address, on one line.
         case email(placeholder: String)
+        /// Free text over several lines (a GenAI prompt); left empty, Frigate uses its own.
+        case prompt(placeholder: String)
+        /// One of a few values, picked from a menu: (value in the config, what the menu shows).
+        case choice(options: [(value: String, title: String)])
+        /// Text on one line (a plate format, a language code); left empty, the key is removed.
+        case text(placeholder: String)
+        /// A password Frigate keeps to itself: /api/config gives only `GenAI.savedKey` for a saved one,
+        /// so the field starts empty and sends something only when one is typed.
+        case password
     }
     let path: String
     let title: String
@@ -43,6 +52,7 @@ struct ConfigField: Identifiable {
     /// What Frigate uses when the config does not set it.
     var defaultNumber: Double? = nil
     var defaultBool: Bool? = nil
+    var defaultText: String? = nil
     /// Shown only while the toggle at this path is on (an alert's labels while alerts are on).
     var shownWhen: String? = nil
     var id: String { path }
@@ -61,7 +71,8 @@ enum ConfigTopics {
     /// Sections whose global value is every camera's default: a global change goes to all cameras.
     static let cameraDefaults: Set<String> = ["detect", "objects", "motion", "record", "snapshots", "review", "audio", "notifications", "ffmpeg"]
     static let cameraSections: Set<String> = ["detect", "record", "snapshots", "motion", "objects", "review", "audio", "notifications",
-                                              "live", "birdseye", "face_recognition", "lpr", "semantic_search", "mqtt", "onvif", "zones", "ui"]
+                                              "live", "birdseye", "face_recognition", "lpr", "semantic_search", "audio_transcription",
+                                              "mqtt", "onvif", "zones", "ui", "timestamp_style"]
 
     static func topic(section: String, camera: String?) -> String? {
         if let camera { return cameraSections.contains(section) ? "config/cameras/\(camera)/\(section)" : nil }
@@ -72,13 +83,15 @@ enum ConfigTopics {
 /// A section of the config as a form, for all cameras or one.
 struct ConfigFormView: View {
     let serverID: UUID
-    /// The config section, e.g. "snapshots".
+    /// The config section, e.g. "snapshots"; empty for paths from the root ("objects.genai.enabled").
     let section: String
     let camera: String?
     let title: String
     var intro: String? = nil
     /// Shown below the fields, for what is not a field of this section (a camera's place in the order).
     var extra: AnyView? = nil
+    /// Shown above the fields (GenAI's providers above its descriptions).
+    var header: AnyView? = nil
     /// Built once the config is loaded (options such as labels and zones come from it).
     let groups: ([String: Any]) -> [ConfigGroup]
 
@@ -109,6 +122,7 @@ struct ConfigFormView: View {
                               systemImage: "info.circle")
                             .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
                     }
+                    if let header { header }
                     if config == nil {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                     } else {
@@ -225,12 +239,73 @@ struct ConfigFormView: View {
                     .disabled(!isAdmin)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
+        case .prompt(let placeholder):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(field.title).font(.system(size: 15)).foregroundStyle(isChanged ? Theme.accent : Theme.text)
+                TextField(placeholder, text: Binding(get: { if case .text(let t) = values[field.path] { return t }; return "" },
+                                                     set: { values[field.path] = .text($0) }),
+                          axis: .vertical)
+                    .lineLimit(3...12)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.text)
+                    .disabled(!isAdmin)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+        case .choice(let options):
+            let current: String = { if case .text(let t) = values[field.path] { return t }; return "" }()
+            Menu {
+                ForEach(options, id: \.value) { option in
+                    MenuCheck(option.title, isOn: current == option.value) { values[field.path] = .text(option.value) }
+                }
+            } label: {
+                HStack {
+                    Text(field.title).font(.system(size: 15)).foregroundStyle(isChanged ? Theme.accent : Theme.text)
+                    Spacer(minLength: 8)
+                    // A value the menu does not offer (a provider since removed) shows as it is.
+                    Text(options.first { $0.value == current }?.title ?? current)
+                        .font(.system(size: 15)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textTertiary)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isAdmin)
+        case .text(let placeholder):
+            HStack {
+                Text(field.title).font(.system(size: 15)).foregroundStyle(isChanged ? Theme.accent : Theme.text)
+                Spacer(minLength: 8)
+                // Spaces stay while typing (a time format has them); the ends are trimmed when saving.
+                TextField(placeholder, text: Binding(get: { if case .text(let t) = values[field.path] { return t }; return "" },
+                                                     set: { values[field.path] = .text($0) }))
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(.system(size: 15))
+                    .disabled(!isAdmin)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+        case .password:
+            let saved = original[field.path] == .text(GenAI.savedKey)
+            HStack {
+                Text(field.title).font(.system(size: 15)).foregroundStyle(isChanged ? Theme.accent : Theme.text)
+                Spacer(minLength: 8)
+                RevealableField(text: Binding(get: { if case .text(let t) = values[field.path], t != GenAI.savedKey { return t }; return "" },
+                                              // Emptied again: the saved one stays.
+                                              set: { values[field.path] = .text($0.isEmpty && saved ? GenAI.savedKey : $0) }),
+                                prompt: Text(saved ? L("Saved") : ""))
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 15))
+                    .disabled(!isAdmin)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
         }
     }
 
     // MARK: Loading and saving
 
     private var sectionNode: [String: Any]? {
+        if section.isEmpty { return config }
         if let camera {
             return ((config?["cameras"] as? [String: Any])?[camera] as? [String: Any])?[section] as? [String: Any]
         }
@@ -256,8 +331,9 @@ struct ConfigFormView: View {
         switch field.kind {
         case .toggle: return .bool((raw as? Bool) ?? field.defaultBool ?? false)
         case .number: return .number((raw as? NSNumber)?.doubleValue ?? field.defaultNumber ?? 0)
-        case .labels: return .list(((raw as? [String]) ?? []).sorted())
-        case .email: return .text((raw as? String) ?? "")
+        case .labels: return .list(((raw as? [String]) ?? (raw as? String).map { [$0] } ?? []).sorted())
+        case .email, .prompt, .password: return .text((raw as? String) ?? "")
+        case .choice, .text: return .text((raw as? String) ?? field.defaultText ?? "")
         }
     }
 
@@ -281,8 +357,15 @@ struct ConfigFormView: View {
         saving = true
         defer { saving = false }
         var node: [String: Any] = [:]
-        for field in changed { if let v = values[field.path] { node.setNested(field.path, v.json) } }
-        let data: [String: Any] = camera.map { ["cameras": [$0: [section: node]]] } ?? [section: node]
+        for field in changed {
+            guard let v = values[field.path] else { continue }
+            if case .text(let t) = v, case .text = field.kind {
+                node.setNested(field.path, t.trimmingCharacters(in: .whitespaces))
+            } else {
+                node.setNested(field.path, v.json)
+            }
+        }
+        let data: [String: Any] = section.isEmpty ? node : camera.map { ["cameras": [$0: [section: node]]] } ?? [section: node]
         do {
             try await client.setConfig(data, requiresRestart: needsRestart,
                                        updateTopic: needsRestart ? nil : ConfigTopics.topic(section: section, camera: camera))
@@ -349,7 +432,8 @@ struct SaveBar: View {
     }
 }
 
-/// − value +, for days, seconds and other whole numbers.
+/// − value +, for days, seconds and other whole numbers. A tap on the value lets you type it, for a
+/// jump the buttons would take long for (1000 px to 100).
 struct NumberStepper: View {
     let value: Double
     let unit: String
@@ -360,16 +444,39 @@ struct NumberStepper: View {
     var enabled = true
     let set: (Double) -> Void
 
+    @State private var editing = false
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    /// The value the field last passed on: anything else (Undo, − or +) closes the field.
+    @State private var expected: Double = 0
+
     var body: some View {
         HStack(spacing: 0) {
             Button { set(Swift.max(min, value - step)) } label: {
                 Image(systemName: "minus").frame(width: 36, height: 30).contentShape(Rectangle())
             }
             .disabled(value <= min)
-            Text(label)
-                .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                .foregroundStyle(highlighted ? Theme.accent : Theme.text)
-                .frame(minWidth: 64)
+            Group {
+                if editing {
+                    HStack(spacing: 3) {
+                        // Empty, with the current value as the hint: typing replaces it at once.
+                        TextField(currentText, text: $text)
+                            .keyboardType(.numbersAndPunctuation)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focused)
+                            .onSubmit(commit)
+                            .onChange(of: text) { _, t in typed(t) }
+                            .fixedSize()
+                        if let typedUnit { Text(typedUnit).foregroundStyle(Theme.textSecondary) }
+                    }
+                } else {
+                    Button(action: startEditing) { Text(label) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .font(.system(size: 14, weight: .semibold).monospacedDigit())
+            .foregroundStyle(highlighted ? Theme.accent : Theme.text)
+            .frame(minWidth: 64)
             Button { set(Swift.min(max, value + step)) } label: {
                 Image(systemName: "plus").frame(width: 36, height: 30).contentShape(Rectangle())
             }
@@ -378,9 +485,55 @@ struct NumberStepper: View {
         .font(.system(size: 13, weight: .bold))
         .foregroundStyle(Theme.accent)
         .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.controlBorder, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(editing ? Theme.accent : Theme.controlBorder, lineWidth: 1))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
+        .onChange(of: focused) { _, now in if !now && editing { commit() } }
+        .onChange(of: value) { _, now in
+            if editing && now != expected { editing = false; focused = false }
+        }
+    }
+
+    /// Scores are typed as a percentage, as they are shown.
+    private var scale: Double { unit == "score" ? 100 : 1 }
+
+    /// The unit after the field while typing: "%" for scores, nothing for days (the label says "days").
+    private var typedUnit: String? {
+        switch unit {
+        case "score": return "%"
+        case "", "d": return nil
+        default: return unit
+        }
+    }
+
+    private var currentText: String {
+        let n = value * scale
+        return n.rounded() == n ? String(Int(n)) : String(n)
+    }
+
+    private func startEditing() {
+        text = ""
+        expected = value
+        editing = true
+        focused = true
+    }
+
+    /// A typed number within the limits counts at once, so leaving the field any way keeps it.
+    private func typed(_ t: String) {
+        guard let n = Double(t.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return }
+        let r = step >= 1 ? (n / scale).rounded() : (n / scale * 100).rounded() / 100
+        if r >= min && r <= max && r != value { expected = r; set(r) }
+    }
+
+    private func commit() {
+        editing = false
+        focused = false
+        guard let typed = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) else { return }
+        var n = typed / scale
+        // Whole steps take whole numbers; finer ones keep two decimals.
+        n = step >= 1 ? n.rounded() : (n * 100).rounded() / 100
+        n = Swift.min(max, Swift.max(min, n))
+        if n != value { set(n) }
     }
 
     private var label: String {
@@ -575,47 +728,6 @@ enum ServerSections {
         }
     }
 
-    /// Semantic search, face and plate recognition: global switches, some needing a restart.
-    static func enrichments(serverID: UUID) -> some View {
-        EnrichmentsView(serverID: serverID)
-    }
-}
-
-/// Enrichments live in separate top-level sections; one screen with a form per section.
-struct EnrichmentsView: View {
-    let serverID: UUID
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                ScreenTitle(text: L("Enrichments"), showsBack: true).padding(.top, 8)
-                Text("Extra recognition on top of object detection. Switching one on makes Frigate load a model, which takes memory and a restart.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-                VStack(spacing: 0) {
-                    link(L("Semantic search"), "magnifyingglass", "semantic_search")
-                    Divider().overlay(Theme.cardBorder)
-                    link(L("Face recognition"), "face.smiling", "face_recognition")
-                    Divider().overlay(Theme.cardBorder)
-                    link(L("License plate recognition"), "123.rectangle", "lpr")
-                }
-                .card(radius: 12)
-            }
-            .padding(.horizontal, 16).readableWidth().padding(.bottom, 24)
-        }
-        .screenBackground()
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private func link(_ title: String, _ icon: String, _ section: String) -> some View {
-        NavigationLink {
-            ConfigFormView(serverID: serverID, section: section, camera: nil, title: title) { _ in
-                [ConfigGroup(fields: [ConfigField(path: "enabled", title: title, kind: .toggle,
-                                                  restart: section != "lpr")])]
-            }
-        } label: {
-            SettingsRow(icon: icon, tint: Theme.accent, title: title)
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 /// Where a camera stands in the server's order ("4th of 6"), opening the screen to drag them; Frigate

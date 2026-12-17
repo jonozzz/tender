@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Motion Search (Frigate 0.18) -->
+    <string name="motion_search">Поиск по движению</string>
+    <string name="motion_search_new">Новый поиск</string>
+    <string name="motion_search_camera_options">Параметры камеры</string>
+    <string name="motion_search_description">Нарисуйте полигон области интереса и укажите диапазон времени, чтобы найти изменения движения в этой области.</string>
+    <string name="motion_search_undo">Отменить последнюю точку</string>
+    <string name="motion_search_reset">Сбросить полигон</string>
+    <string name="motion_search_draw_hint">Нажмите на изображение, чтобы добавить точки. Нажмите на первую точку, чтобы замкнуть полигон.</string>
+    <string name="motion_search_edit_hint">Перетащите точку, чтобы переместить её; удерживайте точку, чтобы удалить её.</string>
+    <string name="motion_search_close_polygon">Замкнуть полигон</string>
+    <string name="motion_search_point">Точка %1$d</string>
+    <string name="motion_search_range">Диапазон поиска</string>
+    <string name="motion_search_start_time">Время начала</string>
+    <string name="motion_search_end_time">Время окончания</string>
+    <string name="motion_search_invalid_range">Время окончания должно быть позже времени начала</string>
+    <string name="motion_search_settings">Настройки поиска</string>
+    <string name="motion_search_threshold">Порог чувствительности</string>
+    <string name="motion_search_threshold_desc">Меньшие значения обнаруживают более слабые изменения (1–255)</string>
+    <string name="motion_search_min_area">Минимальная площадь изменения</string>
+    <string name="motion_search_min_area_desc">Минимальный размер одной движущейся области в процентах от области интереса</string>
+    <string name="motion_search_parallel">Параллельный режим</string>
+    <string name="motion_search_parallel_desc">Сканировать несколько диапазонов записи одновременно (быстрее, больше нагрузка на декодирование)</string>
+    <string name="motion_search_max_results">Максимум результатов</string>
+    <string name="motion_search_max_results_desc">Остановить поиск после этого числа совпавших меток времени</string>
+    <string name="motion_search_start">Начать поиск</string>
+    <string name="motion_search_polygon_too_small">В полигоне должно быть не менее 3 точек</string>
+    <string name="motion_search_close_hint">Нажмите на первую точку, чтобы замкнуть полигон.</string>
+    <string name="motion_search_scanning">Сканирование %1$s</string>
+    <string name="motion_search_in_progress">Идёт поиск.</string>
+    <string name="motion_search_cancelled">Поиск отменён</string>
+    <string name="motion_search_complete">Поиск завершён</string>
+    <string name="motion_search_metrics">Метрики поиска</string>
+    <string name="motion_search_segments_scanned">Просканировано сегментов</string>
+    <string name="motion_search_processed">Обработано</string>
+    <string name="motion_search_skipped_inactive">Пропущено (нет активности)</string>
+    <string name="motion_search_skipped_heatmap">Пропущено (нет пересечения с областью)</string>
+    <string name="motion_search_fallback">Резервное сканирование всего диапазона</string>
+    <string name="motion_search_frames_decoded">Декодировано кадров</string>
+    <string name="motion_search_time">Время поиска</string>
+    <string name="motion_search_segment_errors">Ошибки сегментов</string>
+    <string name="motion_search_no_changes">В выбранной области не обнаружено изменений пикселей</string>
+    <string name="motion_search_jump">Перейти к этому времени</string>
+    <string name="motion_search_already_running">У вас уже выполняется поиск по движению. Дождитесь его завершения или отмените его.</string>
+    <string name="motion_search_too_many">Выполняется слишком много поисков по движению. Повторите попытку, когда один из них завершится.</string>
+    <string name="motion_search_failed">Поиск не удался: %1$s</string>
+    <string name="motion_search_unknown_error">Неизвестная ошибка</string>
+    <plurals name="motion_search_points">
+        <item quantity="one">%1$d точка</item>
+        <item quantity="few">%1$d точки</item>
+        <item quantity="many">%1$d точек</item>
+        <item quantity="other">%1$d точки</item>
+    </plurals>
+    <plurals name="motion_search_found">
+        <item quantity="one">Найдено %1$d изменение движения</item>
+        <item quantity="few">Найдено %1$d изменения движения</item>
+        <item quantity="many">Найдено %1$d изменений движения</item>
+        <item quantity="other">Найдено %1$d изменения движения</item>
+    </plurals>
+</resources>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Motion Search (Frigate 0.18) -->
+    <string name="motion_search">Beweging zoeken</string>
+    <string name="motion_search_new">Nieuwe zoekopdracht</string>
+    <string name="motion_search_camera_options">Camera-opties</string>
+    <string name="motion_search_description">Teken een polygoon om het interessegebied te bepalen, en kies een tijdsbereik om in dat gebied naar bewegingsveranderingen te zoeken.</string>
+    <string name="motion_search_undo">Laatste punt ongedaan maken</string>
+    <string name="motion_search_reset">Polygoon wissen</string>
+    <string name="motion_search_draw_hint">Tik op het beeld om punten toe te voegen. Tik op het eerste punt om de polygoon te sluiten.</string>
+    <string name="motion_search_edit_hint">Sleep een punt om het te verplaatsen; houd een punt vast om het te verwijderen.</string>
+    <string name="motion_search_close_polygon">Polygoon sluiten</string>
+    <string name="motion_search_point">Punt %1$d</string>
+    <string name="motion_search_range">Zoekbereik</string>
+    <string name="motion_search_start_time">Starttijd</string>
+    <string name="motion_search_end_time">Eindtijd</string>
+    <string name="motion_search_invalid_range">Eindtijd moet na de starttijd liggen</string>
+    <string name="motion_search_settings">Zoekinstellingen</string>
+    <string name="motion_search_threshold">Gevoeligheidsdrempel</string>
+    <string name="motion_search_threshold_desc">Lagere waarden vinden kleinere veranderingen (1-255)</string>
+    <string name="motion_search_min_area">Minimaal veranderd gebied</string>
+    <string name="motion_search_min_area_desc">Minimale grootte van één bewegend gebied, als percentage van het interessegebied</string>
+    <string name="motion_search_parallel">Parallelle modus</string>
+    <string name="motion_search_parallel_desc">Meerdere opnamebereiken tegelijk scannen (sneller; gebruikt meer decodeercapaciteit)</string>
+    <string name="motion_search_max_results">Maximaal aantal resultaten</string>
+    <string name="motion_search_max_results_desc">Stoppen na dit aantal gevonden tijdstippen</string>
+    <string name="motion_search_start">Zoeken starten</string>
+    <string name="motion_search_polygon_too_small">De polygoon moet minstens 3 punten hebben</string>
+    <string name="motion_search_close_hint">Tik op het eerste punt om de polygoon te sluiten.</string>
+    <string name="motion_search_scanning">Bezig bij %1$s</string>
+    <string name="motion_search_in_progress">Zoekopdracht bezig.</string>
+    <string name="motion_search_cancelled">Zoekopdracht geannuleerd</string>
+    <string name="motion_search_complete">Zoekopdracht voltooid</string>
+    <string name="motion_search_metrics">Zoekgegevens</string>
+    <string name="motion_search_segments_scanned">Gescande segmenten</string>
+    <string name="motion_search_processed">Verwerkt</string>
+    <string name="motion_search_skipped_inactive">Overgeslagen (geen activiteit)</string>
+    <string name="motion_search_skipped_heatmap">Overgeslagen (buiten het gebied)</string>
+    <string name="motion_search_fallback">Volledig bereik gescand (terugval)</string>
+    <string name="motion_search_frames_decoded">Gedecodeerde frames</string>
+    <string name="motion_search_time">Zoektijd</string>
+    <string name="motion_search_segment_errors">Segmentfouten</string>
+    <string name="motion_search_no_changes">Geen pixelveranderingen gevonden in het gekozen gebied</string>
+    <string name="motion_search_jump">Spring naar deze tijd</string>
+    <string name="motion_search_already_running">Je hebt al een bewegingszoekopdracht lopen. Wacht tot die klaar is of annuleer hem.</string>
+    <string name="motion_search_too_many">Er lopen te veel bewegingszoekopdrachten. Probeer het opnieuw als er een klaar is.</string>
+    <string name="motion_search_failed">Zoeken mislukt: %1$s</string>
+    <string name="motion_search_unknown_error">Onbekende fout</string>
+    <plurals name="motion_search_points">
+        <item quantity="one">%1$d punt</item>
+        <item quantity="other">%1$d punten</item>
+    </plurals>
+    <plurals name="motion_search_found">
+        <item quantity="one">%1$d bewegingsverandering gevonden</item>
+        <item quantity="other">%1$d bewegingsveranderingen gevonden</item>
+    </plurals>
+</resources>

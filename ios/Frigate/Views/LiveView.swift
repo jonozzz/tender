@@ -63,6 +63,7 @@ struct LiveView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await Task { await model.refreshAll(reloadConfig: true) }.value }
+            .keepsScreenOn()
             .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .appDestinations()
@@ -967,9 +968,9 @@ struct ProfileSwitcher: View {
             Menu {
                 ForEach(servers) { conn in
                     Section(servers.count > 1 ? conn.server.name : L("Profile")) {
-                        Button { pick(conn, nil) } label: { choice(L("No profile"), conn.activeProfile == nil) }
+                        MenuCheck(L("No profile"), isOn: conn.activeProfile == nil) { pick(conn, nil) }
                         ForEach(conn.profiles) { p in
-                            Button { pick(conn, p.name) } label: { choice(p.title, conn.activeProfile == p.name) }
+                            MenuCheck(p.title, isOn: conn.activeProfile == p.name) { pick(conn, p.name) }
                         }
                     }
                 }
@@ -1006,10 +1007,6 @@ struct ProfileSwitcher: View {
         return titles.count == 1 ? titles.first! : L("Several")
     }
 
-    @ViewBuilder
-    private func choice(_ title: String, _ selected: Bool) -> some View {
-        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
-    }
 
     private func pick(_ conn: ServerConnection, _ name: String?) {
         switching = true

@@ -2,7 +2,6 @@
 <resources>
     <string name="widget_label">Камера</string>
     <string name="widget_description">Последний кадр камеры. Нажмите, чтобы открыть камеру в Tender.</string>
-    <string name="widget_choose_camera">Выберите камеру</string>
     <string name="widget_no_servers">Сначала добавьте сервер в Tender.</string>
     <string name="widget_server_removed">Сервер удалён</string>
 </resources>

@@ -9,6 +9,8 @@ struct ExploreEntry: Identifiable, Hashable {
 
 /// Filters of the Explore tab, like Frigate's Explore page.
 struct ExploreFilter: Equatable {
+    /// Servers picked here, out of those in Live's choice; empty is all of them.
+    var servers: Set<UUID> = []
     var cameras: Set<String> = []
     var labels: Set<String> = []
     var zones: Set<String> = []
@@ -65,7 +67,12 @@ struct ExploreView: View {
 
     private let pageSize = 50
 
-    private var connections: [ServerConnection] { model.scopedConnections.filter(\.isOnline) }
+    /// The online servers in Live's choice (all servers, or one).
+    private var scopeOnline: [ServerConnection] { model.scopedConnections.filter(\.isOnline) }
+    /// Those the server filter leaves.
+    private var connections: [ServerConnection] {
+        scopeOnline.filter { filter.servers.isEmpty || filter.servers.contains($0.server.id) }
+    }
 
     private var loadKey: String {
         "\(filter)|\(gridByDefault)|\(connections.map(\.id))"
@@ -98,6 +105,16 @@ struct ExploreView: View {
             .appDestinations()
             .task(id: loadKey) { await reload() }
             .task(id: connections.map(\.id)) { await loadOptions() }
+            // A server left out (by the filter or Live's choice) takes its cameras out of the filter.
+            .onChange(of: scopeOnline.map(\.server.id)) { _, ids in
+                let servers = filter.servers.intersection(ids)
+                if servers != filter.servers { filter.servers = servers }
+            }
+            .onChange(of: filter.servers) { _, _ in
+                let names = Set(connections.flatMap(\.cameras).map(\.name))
+                let kept = filter.cameras.intersection(names)
+                if kept != filter.cameras { filter.cameras = kept }
+            }
             .sheet(isPresented: $showDayPicker) { DayPickerSheet(day: $filter.day) }
             // "Find similar" on an object's screen: back to Explore's grid with that search.
             .onChange(of: model.exploreSimilar, initial: true) { _, entry in
@@ -305,6 +322,24 @@ struct ExploreView: View {
                     }
                     .accessibilityLabel("Clear license plate")
                 }
+                // With several servers in view: which of them to show, without changing Live's choice.
+                if scopeOnline.count > 1 {
+                    Menu {
+                        option(L("All servers"), filter.servers.isEmpty) { filter.servers = [] }
+                        Divider()
+                        ForEach(scopeOnline) { conn in
+                            let id = conn.server.id
+                            option(conn.server.name, filter.servers.contains(id)) {
+                                if filter.servers.contains(id) { filter.servers.remove(id) } else { filter.servers.insert(id) }
+                                // Every server picked is the same as all of them.
+                                if filter.servers.count == scopeOnline.count { filter.servers = [] }
+                            }
+                        }
+                    } label: {
+                        Chip(title: filter.servers.isEmpty ? L("Servers") : connections.map(\.server.name).joined(separator: ", "),
+                             outlined: !filter.servers.isEmpty, trailingChevron: true)
+                    }
+                }
                 Menu {
                     option(L("All cameras"), filter.cameras.isEmpty) { filter.cameras = [] }
                     // With several servers, cameras are grouped under their server's name.
@@ -390,11 +425,8 @@ struct ExploreView: View {
         if set.contains(value) { set.remove(value) } else { set.insert(value) }
     }
 
-    @ViewBuilder
     private func option(_ title: String, _ on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
+        MenuCheck(title, isOn: on, action: action)
     }
 
     // MARK: Content

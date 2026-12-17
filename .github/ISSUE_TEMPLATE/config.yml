@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problem with Frigate itself
+    url: https://github.com/blakeblackshear/frigate/discussions
+    about: Detection, recording or configuration problems that also happen in Frigate's web UI belong with Frigate.

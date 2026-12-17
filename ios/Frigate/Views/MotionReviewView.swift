@@ -13,6 +13,7 @@ struct MotionReviewView: View {
     let end: Double
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(AppModel.self) private var model
     /// The shared moment every preview shows.
     @State private var wallTime = Date().timeIntervalSince1970 - 30
     @State private var rangeStart = Date().timeIntervalSince1970 - 86400
@@ -109,6 +110,35 @@ struct MotionReviewView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(cam.camera.displayName))
+        // As Frigate's Motion tab: the camera's options at its bottom right, and on a long press.
+        .overlay(alignment: .bottomTrailing) {
+            if cam.conn.client?.servesMotionSearch == true {
+                Menu { motionSearchButton(cam) } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .onPicture()
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Camera options")
+                .padding(2)
+            }
+        }
+        .contextMenu {
+            if cam.conn.client?.servesMotionSearch == true { motionSearchButton(cam) }
+        }
+    }
+
+    private func motionSearchButton(_ cam: Cam) -> some View {
+        Button {
+            model.push(MotionSearchRoute(serverID: cam.conn.server.id, camera: cam.camera.name,
+                                         start: rangeStart, end: rangeEnd))
+        } label: {
+            Label("Motion Search", systemImage: "magnifyingglass")
+        }
     }
 
     /// Motion in the bucket around `t` for one camera.
@@ -139,9 +169,7 @@ struct MotionReviewView: View {
             OverlayButton(systemImage: "goforward.10", size: size, label: "Forward 10 seconds") { move(to: wallTime + 10) }
             Menu {
                 ForEach([4.0, 8, 12, 16], id: \.self) { r in
-                    Button { rate = r } label: {
-                        if rate == r { Label("\(Int(r))x", systemImage: "checkmark") } else { Text("\(Int(r))x") }
-                    }
+                    MenuCheck("\(Int(r))x", isOn: rate == r) { rate = r }
                 }
             } label: {
                 Text("\(Int(rate))x")

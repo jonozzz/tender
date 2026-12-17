@@ -11,6 +11,8 @@ struct FrigateApp: App {
         TextViewSafety.install()
         AppAudio.start()
         _ = AppLock.shared  // locks before the first window shows, when it is on
+        // "Open camera" from Shortcuts, Siri, the Action button or the Control Center control.
+        CameraOpener.open = { PushManager.shared.pendingURL = $0 }
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
         tab.backgroundColor = UIColor {
@@ -123,8 +125,11 @@ struct RootView: View {
                 await model.handle(url)
             }
         }
-        .onOpenURL { url in Task { await model.handle(url) } }
-        // A tapped notification: its review item, once a server is connected.
+        .onOpenURL { url in
+            // A widget's review item needs its server connected, as a notification's does.
+            if url.host == "event" { PushManager.shared.pendingURL = url } else { Task { await model.handle(url) } }
+        }
+        // A tapped notification or widget: its review item, once a server is connected.
         // Cleared only afterwards: clearing it changes the task's id, which cancels the task and with
         // it the loading of the review item.
         .task(id: PushManager.shared.pendingURL) {
@@ -132,7 +137,9 @@ struct RootView: View {
             // The notification's server (away from home its remote address can take a moment), else any.
             let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "server" }?.value
             @MainActor func ready() -> Bool {
-                if let name, let conn = model.orderedConnections.first(where: { $0.server.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                if let name, let conn = model.orderedConnections.first(where: {
+                    $0.server.id.uuidString == name || $0.server.name.caseInsensitiveCompare(name) == .orderedSame
+                }) {
                     return conn.client != nil
                 }
                 return model.orderedConnections.contains { $0.status == .online }
@@ -143,7 +150,10 @@ struct RootView: View {
             await model.handle(url)
             PushManager.shared.pendingURL = nil
         }
-        .task(id: model.servers) { await PushManager.shared.sync(model) }
+        .task(id: model.servers) {
+            await PushManager.shared.sync(model)
+            WidgetSync.update(model)
+        }
         .onChange(of: NetworkStatus.shared.changes) { _, _ in model.networkChanged() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -151,6 +161,7 @@ struct RootView: View {
                 Task {
                     await model.refreshAll(reloadConfig: true)
                     await PushManager.shared.sync(model)
+                    WidgetSync.update(model)
                 }
             }
             // The activity feed reopens on the next refresh.
@@ -158,6 +169,7 @@ struct RootView: View {
                 model.orderedConnections.forEach { $0.stopActivityFeed() }
                 // A proxy may have renewed its sign-in cookies; keep the new ones past a restart.
                 ProxyLogin.saveAll(model.servers)
+                WidgetSync.update(model)
             }
         }
         // The Mac stays active behind other windows: the same once its window has been out of

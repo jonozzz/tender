@@ -103,6 +103,7 @@ import nl.wiebenieuwenhuis.tender.ui.more.MoreScreen
 import nl.wiebenieuwenhuis.tender.ui.playback.PlaybackScreen
 import nl.wiebenieuwenhuis.tender.ui.playback.playbackDestinations
 import nl.wiebenieuwenhuis.tender.ui.review.EventDetailScreen
+import nl.wiebenieuwenhuis.tender.ui.review.MotionSearchScreen
 import nl.wiebenieuwenhuis.tender.ui.review.ReviewScreen
 import nl.wiebenieuwenhuis.tender.ui.review.reviewDestinations
 import nl.wiebenieuwenhuis.tender.ui.servers.ConnectScreen
@@ -263,6 +264,7 @@ fun AppRoot(activity: MainActivity) {
                 composable<CameraStreamsRoute> { CameraStreamsScreen(it.toRoute()) }
                 composable<CameraWizardRoute> { CameraWizardScreen(it.toRoute()) }
                 composable<ZoneEditorRoute> { ZoneEditorScreen(it.toRoute()) }
+                composable<MotionSearchRoute> { MotionSearchScreen(it.toRoute()) }
                 composable<WebInterfaceRoute> { WebInterfaceScreen(it.toRoute()) }
 
                 reviewDestinations()
@@ -339,15 +341,35 @@ private fun TvLayout(nav: NavHostController, section: Any, destination: androidx
     }
 }
 
-/** Opens a section; tapping the open one again goes back to its top. */
+/** The routes of the sections (tabs, rail, More's screens). */
+private val sectionRoutes = listOf(LiveTab::class, ReviewTab::class, ExploreTab::class, MoreTab::class, ExportsTab::class,
+    FacesTab::class, ClassificationTab::class, ChatTab::class, SettingsTab::class)
+
+/**
+ * Opens a section; tapping the open one again goes back to its top.
+ *
+ * The section being left keeps its screens (an event, Settings from More) for when its tab comes
+ * back. Live, the start, is never restored that way: Navigation's usual `popUpTo(start) {
+ * saveState }` also files the popped screens under the start destination, and after a link had
+ * opened Review straight over Live, every tap on Live brought that Review back, so Live could not
+ * be reached until the app was closed.
+ */
 fun selectTab(nav: NavHostController, route: Any, alreadySelected: Boolean = false) {
-    if (alreadySelected) {
-        // Back to the section's start; when it is not on the stack (opened by a link), open it.
-        if (!nav.popBackStack(route, inclusive = false)) nav.navigate(route) { launchSingleTop = true }
+    val stack = nav.currentBackStack.value.filter { it.destination !is androidx.navigation.NavGraph }
+    if (alreadySelected && stack.any { it.destination.hasRoute(route::class) }) {
+        // Back to the section's start.
+        nav.popBackStack(route, inclusive = false)
         return
     }
+    val start = nav.graph.findStartDestination()
+    // The section above Live, with everything on top of it, saved under its own route only.
+    val leaving = stack.getOrNull(1)?.destination
+    if (leaving != null && sectionRoutes.any { leaving.hasRoute(it) } && leaving.id != start.id) {
+        nav.popBackStack(leaving.id, inclusive = true, saveState = true)
+    }
+    nav.popBackStack(start.id, inclusive = false)
+    if (start.hasRoute(route::class)) return
     nav.navigate(route) {
-        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

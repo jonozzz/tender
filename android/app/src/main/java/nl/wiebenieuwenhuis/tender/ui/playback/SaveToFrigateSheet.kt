@@ -344,7 +344,7 @@ private fun CameraRow(cam: CameraConfig, on: Boolean, a: CamActivity?, start: Do
 
 /** A date and time in a row; a tap asks for the date, then the time. */
 @Composable
-private fun DateTimeRow(label: String, value: Double, min: Double? = null, max: Double, onChange: (Double) -> Unit) {
+internal fun DateTimeRow(label: String, value: Double, min: Double? = null, max: Double, onChange: (Double) -> Unit) {
     var pickingDate by remember { mutableStateOf(false) }
     var pickedDay by remember { mutableStateOf<Calendar?>(null) }
     Row(

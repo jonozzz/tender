@@ -28,6 +28,14 @@
     <string name="headers_invalid_value">De waarde van een header mag geen regeleinde bevatten.</string>
     <string name="remove_client_certificate">Clientcertificaat verwijderen?</string>
     <string name="remove_client_certificate_message">Het wordt verwijderd als je opslaat. Het certificaat blijft op dit apparaat geïnstalleerd.</string>
+    <string name="client_certificate_from_file">Uit een bestand</string>
+    <string name="client_certificate_installed">Geïnstalleerd op dit apparaat</string>
+    <string name="certificate_password">Wachtwoord van certificaat</string>
+    <string name="certificate_password_message">Het wachtwoord waarmee het certificaatbestand beveiligd is.</string>
+    <string name="certificate_wrong_password">Verkeerd wachtwoord voor dit certificaat.</string>
+    <string name="certificate_invalid">Dit bestand bevat geen certificaat met de bijbehorende privésleutel.</string>
+    <string name="certificate_unreadable">Het bestand kon niet worden gelezen.</string>
+    <string name="remove_client_certificate_file_message">Het wordt verwijderd als je opslaat. Het bestand waaruit je het hebt toegevoegd blijft staan.</string>
     <string name="no_recordings_in_span">Geen opnames in deze tijdspanne</string>
     <string name="problem_disk_small">De schijf is te klein om opnames zo lang te bewaren als ingesteld</string>
     <string name="problem_detector_very_slow">Detector %1$s is erg traag (%2$d ms)</string>
@@ -45,6 +53,7 @@
     <string name="local">Lokaal</string>
     <string name="not_reachable">Niet bereikbaar</string>
     <string name="all_servers">Alle servers</string>
+    <string name="filter_servers">Servers</string>
     <string name="server">Server</string>
     <string name="back">Terug</string>
     <string name="try_again">Probeer opnieuw</string>

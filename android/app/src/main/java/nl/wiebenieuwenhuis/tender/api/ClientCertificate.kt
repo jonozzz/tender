@@ -1,6 +1,7 @@
 package nl.wiebenieuwenhuis.tender.api
 
 import android.os.Handler
+import android.util.Base64
 import android.os.Looper
 import android.security.KeyChain
 import android.net.http.SslError
@@ -10,6 +11,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import nl.wiebenieuwenhuis.tender.TenderApplication
+import nl.wiebenieuwenhuis.tender.app.Secrets
 import nl.wiebenieuwenhuis.tender.app.ServerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -19,6 +21,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import java.io.ByteArrayInputStream
 import java.net.InetAddress
 import java.net.Socket
 import java.security.KeyStore
@@ -26,6 +29,7 @@ import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import java.util.Collections
+import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.SSLContext
@@ -39,8 +43,9 @@ import kotlin.concurrent.thread
 
 /**
  * A client certificate for a server behind a proxy that asks for one (mutual TLS, such as
- * Cloudflare's mTLS or nginx with `ssl_verify_client`). It lives in the Android key store
- * (installed in Settings, or from the system picker) and the server keeps only its alias. It is
+ * Cloudflare's mTLS or nginx with `ssl_verify_client`). Added from a .p12 file, it is kept with
+ * the app's passwords ([Secrets]), as on iOS; or it is one installed in the Android key store (in
+ * Settings, or by a device policy). The server keeps only its alias. It is
  * offered to that server's hosts (its address and remote address) only when they ask for a
  * certificate; other servers never see it. As `ClientCertificate.swift`.
  */
@@ -50,6 +55,52 @@ object ClientCertificate {
     private val material = ConcurrentHashMap<String, Pair<PrivateKey, Array<X509Certificate>>>()
 
     @Volatile private var started = false
+
+    /** The alias of a certificate added from a file starts with this; others are the key store's. */
+    private const val FILE = "file:"
+    private const val SECRET = "clientcert."
+
+    fun isFile(alias: String?) = alias?.startsWith(FILE) == true
+
+    /** Why a .p12 file could not be added. */
+    class ImportException(val wrongPassword: Boolean) : Exception()
+
+    /** The key and chain in a .p12 file. Throws [ImportException]. */
+    fun read(p12: ByteArray, password: String): Pair<PrivateKey, Array<X509Certificate>> {
+        val store = KeyStore.getInstance("PKCS12")
+        try {
+            store.load(ByteArrayInputStream(p12), password.toCharArray())
+        } catch (e: Exception) {
+            // "PKCS12 key store mac invalid - wrong password or corrupted file."; anything else is not a .p12 file.
+            val text = generateSequence(e as Throwable) { it.cause }.joinToString { "${it.javaClass.simpleName} ${it.message}" }.lowercase()
+            throw ImportException(wrongPassword = "password" in text || "mac" in text || "unrecoverable" in text || "badpadding" in text)
+        }
+        for (name in store.aliases()) {
+            if (!store.isKeyEntry(name)) continue
+            val key = runCatching { store.getKey(name, password.toCharArray()) as? PrivateKey }.getOrNull() ?: continue
+            val chain = store.getCertificateChain(name)?.filterIsInstance<X509Certificate>()?.toTypedArray()
+            if (!chain.isNullOrEmpty()) return key to chain
+        }
+        throw ImportException(wrongPassword = false)
+    }
+
+    /** Keeps a .p12 file and its password with the app's passwords; its alias for the server. Off the main thread. */
+    fun add(p12: ByteArray, password: String): String {
+        val m = read(p12, password)
+        val alias = FILE + UUID.randomUUID()
+        Secrets.write(SECRET + alias, Base64.encodeToString(p12, Base64.NO_WRAP))
+        Secrets.write("$SECRET$alias.password", password)
+        material[alias] = m
+        return alias
+    }
+
+    /** Forgets a certificate added from a file; one in the key store stays installed. */
+    fun delete(alias: String?) {
+        if (alias == null || !isFile(alias)) return
+        Secrets.delete(SECRET + alias)
+        Secrets.delete("$SECRET$alias.password")
+        material.remove(alias)
+    }
 
     /** Call when the servers change. */
     fun update(servers: List<ServerConfig>) {
@@ -61,6 +112,12 @@ object ClientCertificate {
             for (raw in listOfNotNull(s.url, s.remoteUrl)) host(raw)?.let { map[it] = alias }
         }
         val trustChanged = ServerTrust.update(servers)
+        // At launch: files added on a connect screen that was left without saving, or of servers removed since.
+        if (!started) {
+            val used = servers.mapNotNull { it.certAlias }.toSet()
+            Secrets.keys().filter { it.startsWith(SECRET + FILE) && !it.endsWith(".password") }
+                .map { it.removePrefix(SECRET) }.filter { it !in used }.forEach { delete(it) }
+        }
         if (map == HashMap(byHost) && !trustChanged) { started = true; return }
         byHost.clear(); byHost.putAll(map)
         if (started) forgetAnswers() else started = true
@@ -139,6 +196,10 @@ object ClientCertificate {
         material[alias]?.let { return it }
         val ctx = TenderApplication.context
         val m = runCatching {
+            if (isFile(alias)) {
+                val p12 = Secrets.read(SECRET + alias) ?: return null
+                return@runCatching read(Base64.decode(p12, Base64.NO_WRAP), Secrets.read("$SECRET$alias.password") ?: "")
+            }
             val key = KeyChain.getPrivateKey(ctx, alias) ?: return null
             val chain = KeyChain.getCertificateChain(ctx, alias) ?: return null
             key to chain

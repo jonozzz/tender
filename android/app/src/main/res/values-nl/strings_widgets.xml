@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widgets -->
+    <string name="widget_camera">Camera</string>
+    <string name="widget_cameras">Camera\'s</string>
+    <string name="widget_review">Beoordelen</string>
+    <string name="widget_latest_alert">Laatste melding</string>
+    <string name="widget_alerts">Meldingen</string>
+    <string name="widget_detections">Detecties</string>
+    <string name="widget_alert">Melding</string>
+    <string name="widget_unreviewed">Niet beoordeeld</string>
+    <string name="widget_no_alerts">Geen meldingen</string>
+    <string name="widget_add_server">Voeg een server toe in Tender.</string>
+    <string name="widget_camera_description">De nieuwste foto van een camera.</string>
+    <string name="widget_cameras_description">De nieuwste foto\'s van je camera\'s.</string>
+    <string name="widget_review_description">Meldingen en detecties die je nog moet beoordelen.</string>
+    <string name="widget_latest_alert_description">De meest recente melding en wat erop te zien is.</string>
+    <string name="widget_choose_camera">Kies een camera</string>
+    <string name="widget_choose_cameras">Kies tot 4 camera\'s</string>
+    <string name="widget_choose_server">Kies een server</string>
+</resources>

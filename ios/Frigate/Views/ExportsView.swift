@@ -577,6 +577,7 @@ struct ExportPlayerView: View {
             HStack {
                 Button { dismiss() } label: { BackButtonLabel() }
                     .accessibilityLabel("Back")
+                    .clearOfWindowControls(.leading)
                 Spacer()
                 Button { Task { await shareFile() } } label: {
                     HeaderIconLabel(systemName: "square.and.arrow.up", loading: working)

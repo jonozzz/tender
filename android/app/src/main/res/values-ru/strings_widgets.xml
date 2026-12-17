@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widgets -->
+    <string name="widget_camera">Камера</string>
+    <string name="widget_cameras">Камеры</string>
+    <string name="widget_review">Обзор</string>
+    <string name="widget_latest_alert">Последняя тревога</string>
+    <string name="widget_alerts">Тревоги</string>
+    <string name="widget_detections">Обнаружения</string>
+    <string name="widget_alert">Тревога</string>
+    <string name="widget_unreviewed">Непросмотренные</string>
+    <string name="widget_no_alerts">Нет тревог</string>
+    <string name="widget_add_server">Добавьте сервер в Tender.</string>
+    <string name="widget_camera_description">Последний снимок камеры.</string>
+    <string name="widget_cameras_description">Последние снимки ваших камер.</string>
+    <string name="widget_review_description">Тревоги и обнаружения, которые вы ещё не просмотрели.</string>
+    <string name="widget_latest_alert_description">Последняя тревога и что на ней обнаружено.</string>
+    <string name="widget_choose_camera">Выберите камеру</string>
+    <string name="widget_choose_cameras">Выберите до 4 камер</string>
+    <string name="widget_choose_server">Выберите сервер</string>
+</resources>

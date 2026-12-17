@@ -133,7 +133,7 @@ fun ReviewScreen() {
             else -> ReviewKind.Alert
         }
     }
-    LaunchedEffect(AppModel.scopedConnections.map { it.id }) { vm.keepCamerasInScope() }
+    LaunchedEffect(AppModel.scopedConnections.map { it.id }, vm.serverFilter) { vm.keepCamerasInScope() }
     LaunchedEffect(vm.filterKey) { vm.reload() }
     // Keep up with reviews done elsewhere while this tab is open.
     LaunchedEffect(Unit) {
@@ -194,7 +194,7 @@ fun ReviewScreen() {
             Header(vm, wide, onPickDay = { pickingDay = true })
             if (vm.kind == ReviewKind.Motion) {
                 // Motion fills the screen below the header: previews and a timeline.
-                MotionReviewPane(Modifier.weight(1f).fillMaxWidth(), cameraFilter = vm.cameraFilter.toSet(),
+                MotionReviewPane(Modifier.weight(1f).fillMaxWidth(), cameraFilter = vm.cameraFilter.toSet(), servers = vm.serverFilter,
                     start = vm.range.bounds.first, end = vm.range.bounds.second, periodKey = vm.range)
             } else {
                 RefreshBox(
@@ -340,6 +340,22 @@ private fun Filters(vm: ReviewModel, onPickDay: () -> Unit, modifier: Modifier, 
             val clearLabel = stringResource(R.string.explore_clear_filters)
             OutlinedIconButton(onClick = { vm.clearFilters() }, modifier = Modifier.size(36.dp).semantics { contentDescription = clearLabel }) {
                 LucideIcon("LuFilterX", Modifier.clearAndSetSemantics {}, size = 18.dp)
+            }
+        }
+        // With several servers in view: which of them to show, without changing Live's choice.
+        val scopeOnline = vm.scopeOnline
+        if (scopeOnline.size > 1) {
+            val title = if (vm.serverFilter.isEmpty()) stringResource(R.string.filter_servers) else conns.joinToString(", ") { it.server.name }
+            MenuChip(title, vm.serverFilter.isNotEmpty()) { close ->
+                CheckItem(stringResource(R.string.all_servers), vm.serverFilter.isEmpty()) { vm.serverFilter = emptySet(); close() }
+                HorizontalDivider()
+                for (conn in scopeOnline) {
+                    CheckItem(conn.server.name, conn.id in vm.serverFilter) {
+                        val picked = if (conn.id in vm.serverFilter) vm.serverFilter - conn.id else vm.serverFilter + conn.id
+                        // Every server picked is the same as all of them.
+                        vm.serverFilter = if (picked.size == scopeOnline.size) emptySet() else picked
+                    }
+                }
             }
         }
         val camTitle = if (vm.cameraFilter.isEmpty()) stringResource(R.string.review_cameras)

@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterNone
+import androidx.compose.material.icons.outlined.Bolt
+import nl.wiebenieuwenhuis.tender.ui.settings.TriggerEditRoute
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -126,17 +128,31 @@ fun ObjectDescriptionSection(serverId: String, event: FrigateEvent) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canSearch) {
-            OutlinedButton(
-                onClick = {
-                    ItemCache.put(event)
-                    nav.navigate(ExploreSearchRoute(serverId, event.id))
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(bottom = 8.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Icon(Icons.Outlined.FilterNone, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.explore_find_similar), maxLines = 1)
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        ItemCache.put(event)
+                        nav.navigate(ExploreSearchRoute(serverId, event.id))
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Outlined.FilterNone, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.explore_find_similar), maxLines = 1)
+                }
+                // A trigger for objects that look like this one, as Frigate's object menu offers.
+                if (isAdmin) {
+                    OutlinedButton(
+                        onClick = { nav.navigate(TriggerEditRoute(serverId, event.camera, eventId = event.id)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.Bolt, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.triggers_add), maxLines = 1)
+                    }
+                }
             }
         }
         if (showsDescription) {

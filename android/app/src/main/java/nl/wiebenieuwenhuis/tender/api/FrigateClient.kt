@@ -147,6 +147,9 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
         return if (basicAsked && !basicSent) FrigateException.ProxyBasic() else FrigateException.Unauthorized()
     }
 
+    /** Frigate's "Reindex now": the embeddings of every tracked object again, in the background. */
+    suspend fun reindex() = successOrThrow(send("PUT", "api/reindex", null))
+
     private fun successOrThrow(bytes: ByteArray) {
         val obj = runCatching { FrigateJson.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
         if (obj["success"].bool() == false) throw FrigateException.Http(400, obj["message"].str())
@@ -219,6 +222,8 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
     suspend fun markViewed(ids: List<String>) {
         if (ids.isEmpty()) return
         post("api/reviews/viewed", mapOf("ids" to ids, "reviewed" to true))
+        // The widgets count what is left to review.
+        nl.wiebenieuwenhuis.tender.widgets.WidgetData.reviewsChanged(nl.wiebenieuwenhuis.tender.TenderApplication.context)
     }
 
     suspend fun deleteReviews(ids: List<String>) { post("api/reviews/delete", mapOf("ids" to ids)) }
@@ -318,6 +323,22 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
         val profile = json("api/profile")
         ProfileInfo(profile["role"].str(), profile["allowed_cameras"].strings()?.toSet())
     }.getOrNull()
+
+    /** The models each GenAI provider serves, by the provider's name in the config (Frigate 0.18). */
+    suspend fun genaiModels(): Map<String, List<String>> = runCatching {
+        json("api/genai/models").obj()?.mapNotNull { (name, info) -> info["models"].strings()?.let { name to it } }?.toMap()
+    }.getOrNull() ?: emptyMap()
+
+    /**
+     * Asks a GenAI provider which models it serves, with settings that need not be saved yet, as
+     * Frigate's web interface does (POST /api/genai/probe, admins). With the provider's name, Frigate
+     * fills in its saved API key for the redacted value. Throws with Frigate's message.
+     */
+    suspend fun probeGenAI(body: Map<String, Any?>): List<String> {
+        val reply = FrigateJson.parseToJsonElement(post("api/genai/probe", body).decodeToString())
+        if (reply["success"].bool() == true) reply["models"].strings()?.let { return it }
+        throw FrigateException.Http(400, reply["message"].str())
+    }
 
     /** Changes Frigate's config as its own settings pages do (PUT /api/config/set). Admin only. */
     suspend fun setConfig(data: Map<String, Any?>, requiresRestart: Boolean, updateTopic: String?) {
@@ -420,6 +441,39 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
     suspend fun subLabels(): List<String> = list("api/sub_labels") { it.str() }
     suspend fun recognizedPlates(): List<String> = list("api/recognized_license_plates") { it.str() }
 
+    // MARK: Triggers
+
+    /** When one of a camera's triggers last fired, and for which tracked object. */
+    data class TriggerStatus(val lastTriggered: Double?, val eventId: String?)
+
+    /** Each trigger's status on a camera; empty when it has none yet (Frigate answers 404 then). Admin only. */
+    suspend fun triggerStatus(camera: String): Map<String, TriggerStatus> {
+        val triggers = runCatching { json("api/triggers/status/$camera") }.getOrNull()["triggers"].obj() ?: return emptyMap()
+        return triggers.mapValues { (_, t) -> TriggerStatus(t["last_triggered"].dbl(), t["triggering_event_id"].str()) }
+    }
+
+    /**
+     * Makes the search data Frigate compares tracked objects with: from the text of a description
+     * trigger, or the picture of a thumbnail trigger (`data` is the tracked object's id). A new
+     * trigger is POSTed, an existing one PUT, as Frigate's Triggers page does. Admin only.
+     */
+    suspend fun saveTriggerEmbedding(camera: String, name: String, type: String, data: String, threshold: Double, isNew: Boolean) {
+        val body = mapOf("type" to type, "data" to data, "threshold" to threshold)
+        val reply = if (isNew) send("POST", "api/trigger/embedding", body, mapOf("camera_name" to camera, "name" to name))
+            else send("PUT", "api/trigger/embedding/$camera/$name", body)
+        requireSuccess(reply)
+    }
+
+    suspend fun deleteTriggerEmbedding(camera: String, name: String) {
+        requireSuccess(send("DELETE", "api/trigger/embedding/$camera/$name", null))
+    }
+
+    /** Frigate's trigger calls answer 200 with `"success": false` (or nothing) when they fail. */
+    private fun requireSuccess(reply: ByteArray) {
+        val obj = runCatching { FrigateJson.parseToJsonElement(reply.decodeToString()) }.getOrNull()
+        if (obj["success"].bool() != true) throw FrigateException.Http(400, obj["message"].str())
+    }
+
     /** The review item an object belongs to, for playing its video. */
     suspend fun reviewForEvent(id: String): ReviewItem =
         withReviewedStatus(ReviewItem.from(json("api/review/event/$id")) ?: throw FrigateException.NotFrigate())
@@ -487,6 +541,9 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     /** Cases for exports came with Frigate 0.18. */
     val servesCases: Boolean get() = Format.versionAtLeast(version, 0, 18)
+
+    /** Motion search (a region of a camera's picture over a time range) came with Frigate 0.18. */
+    val servesMotionSearch: Boolean get() = Format.versionAtLeast(version, 0, 18)
 
     /** Notices, telemetry and on-demand review descriptions came with Frigate 0.19. */
     val serves019: Boolean get() = Format.versionAtLeast(version, 0, 19)

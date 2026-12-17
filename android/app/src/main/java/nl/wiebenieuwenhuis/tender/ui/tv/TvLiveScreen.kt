@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -50,6 +49,7 @@ import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.CameraRoute
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.components.EmptyState
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import nl.wiebenieuwenhuis.tender.ui.components.LoadingBox
 import nl.wiebenieuwenhuis.tender.ui.components.LucideIcon
 import nl.wiebenieuwenhuis.tender.ui.live.AlertEntry
@@ -81,11 +81,8 @@ fun TvLiveScreen(
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     // Nobody touches the remote while watching: keep the TV from dimming or starting its screensaver.
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false; TvChrome.idle = false }
-    }
+    KeepScreenOn(true)
+    DisposableEffect(Unit) { onDispose { TvChrome.idle = false } }
     LaunchedEffect(TvChrome.lastKey, TvChrome.panel == null, cams.isEmpty()) {
         if (TvChrome.panel != null || cams.isEmpty()) return@LaunchedEffect
         delay(10_000)

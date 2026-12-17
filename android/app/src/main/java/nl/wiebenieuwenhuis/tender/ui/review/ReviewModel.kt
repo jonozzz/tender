@@ -60,6 +60,8 @@ class ReviewModel : ViewModel() {
     var kind by mutableStateOf(ReviewKind.Alert)
     /** Selected cameras, as [ServerConnection.cameraKey]s: two servers can each have a camera of the same name. */
     var cameraFilter by mutableStateOf(emptySet<String>())
+    /** Servers picked here, out of those in Live's choice; empty is all of them. */
+    var serverFilter by mutableStateOf(emptySet<String>())
     var labelFilter by mutableStateOf(emptySet<String>())
     var zoneFilter by mutableStateOf(emptySet<String>())
     private var unreviewedOnlyState = mutableStateOf(Prefs.bool("reviewUnreviewedOnly", true))
@@ -72,10 +74,10 @@ class ReviewModel : ViewModel() {
     /** Cameras, labels, zones or a day other than the default. "Unreviewed" is a remembered
      *  choice rather than a filter, so clearing leaves it as it is. */
     val filtersActive: Boolean
-        get() = cameraFilter.isNotEmpty() || labelFilter.isNotEmpty() || zoneFilter.isNotEmpty() || range != ReviewRange.Last24Hours
+        get() = serverFilter.isNotEmpty() || cameraFilter.isNotEmpty() || labelFilter.isNotEmpty() || zoneFilter.isNotEmpty() || range != ReviewRange.Last24Hours
 
     fun clearFilters() {
-        cameraFilter = emptySet(); labelFilter = emptySet(); zoneFilter = emptySet(); range = ReviewRange.Last24Hours
+        serverFilter = emptySet(); cameraFilter = emptySet(); labelFilter = emptySet(); zoneFilter = emptySet(); range = ReviewRange.Last24Hours
     }
 
     var entries by mutableStateOf<List<ReviewEntry>>(emptyList())
@@ -107,15 +109,22 @@ class ReviewModel : ViewModel() {
     private var loads = 0
     private val pageSize = 60
 
-    val connections: List<ServerConnection> get() = AppModel.scopedConnections.filter { it.isOnline }
+    /** The online servers in Live's choice (all servers, or one). */
+    val scopeOnline: List<ServerConnection> get() = AppModel.scopedConnections.filter { it.isOnline }
+    /** Those the server filter leaves. */
+    val connections: List<ServerConnection>
+        get() = scopeOnline.filter { serverFilter.isEmpty() || it.id in serverFilter }
 
     /** What the list shows; a change empties it until the new list is in. */
     private val contentKey: String
-        get() = listOf(kind, cameraFilter.sorted(), labelFilter.sorted(), zoneFilter.sorted(), unreviewedOnly, range).joinToString("|")
+        get() = listOf(kind, serverFilter.sorted(), cameraFilter.sorted(), labelFilter.sorted(), zoneFilter.sorted(), unreviewedOnly, range).joinToString("|")
 
-    /** Drops the cameras of servers that left the scope from [cameraFilter], so the chip counts what the list shows. */
+    /** Drops servers that left the scope from [serverFilter], and the cameras of servers left out from
+     *  [cameraFilter], so the chips count what the list shows. */
     fun keepCamerasInScope() {
-        val scoped = AppModel.scopedConnections
+        val servers = serverFilter.filterTo(mutableSetOf()) { id -> AppModel.scopedConnections.any { it.id == id } }
+        if (servers != serverFilter) serverFilter = servers
+        val scoped = AppModel.scopedConnections.filter { serverFilter.isEmpty() || it.id in serverFilter }
         val kept = cameraFilter.filterTo(mutableSetOf()) { key -> scoped.any { it.ownsCameraKey(key) } }
         if (kept != cameraFilter) cameraFilter = kept
     }

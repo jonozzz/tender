@@ -287,9 +287,9 @@ struct ProfileEditView: View {
             Spacer(minLength: 6)
             if saving == camera + sw.path { ProgressView().controlSize(.small) }
             Menu {
-                Button { set(camera, sw.path, nil) } label: { choice(L("Default (as configured)"), value == nil) }
-                Button { set(camera, sw.path, true) } label: { choice(L("On"), value == true) }
-                Button { set(camera, sw.path, false) } label: { choice(L("Off"), value == false) }
+                MenuCheck(L("Default (as configured)"), isOn: value == nil) { set(camera, sw.path, nil) }
+                MenuCheck(L("On"), isOn: value == true) { set(camera, sw.path, true) }
+                MenuCheck(L("Off"), isOn: value == false) { set(camera, sw.path, false) }
             } label: {
                 HStack(spacing: 4) {
                     Text(label).font(.system(size: 14, weight: value == nil ? .regular : .semibold))
@@ -302,10 +302,6 @@ struct ProfileEditView: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
-    @ViewBuilder
-    private func choice(_ title: String, _ selected: Bool) -> some View {
-        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
-    }
 
     private func load() async {
         guard let cfg = try? await conn?.client?.rawConfig(), let cams = cfg["cameras"] as? [String: Any] else { loaded = true; return }
@@ -434,9 +430,7 @@ struct UsersView: View {
                 if !builtIn {
                     Section("Role") {
                         ForEach(roles, id: \.self) { role in
-                            Button { setRole(user, role) } label: {
-                                if user.role == role { Label(roleName(role), systemImage: "checkmark") } else { Text(roleName(role)) }
-                            }
+                            MenuCheck(roleName(role), isOn: user.role == role) { setRole(user, role) }
                         }
                     }
                 }
@@ -982,7 +976,7 @@ struct SystemStatusView: View {
                     SectionLabel(text: L("Storage")).padding(.top, 10)
                     VStack(spacing: 0) {
                         ForEach((stats.service?.storage ?? [:]).sorted(by: { $0.key < $1.key }), id: \.key) { path, s in
-                            info(path.replacingOccurrences(of: "/media/frigate/", with: ""),
+                            info(stats.storageLabel(for: path),
                                  s.used.flatMap { u in s.total.map { "\(ServerSettingsView.size(u)) / \(ServerSettingsView.size($0))" } } ?? "")
                         }
                     }

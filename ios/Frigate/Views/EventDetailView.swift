@@ -355,6 +355,7 @@ struct EventDetailView: View {
                 BackButtonLabel()
             }
             .accessibilityLabel("Back")
+            .clearOfWindowControls(.leading)
             Spacer()
             // Not disabled while loading: that would dim the spinner. `download()` ignores a second tap.
             Button { Task { await download() } } label: {
@@ -403,6 +404,8 @@ struct EventDetailView: View {
                     .padding(.horizontal, 8).frame(height: VideoChip.height)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
                     .onPicture()
+                    // Fades with the controls, as on the playback screen (#55).
+                    .fadingControls(overlayVisible || tabletop)
                     .padding(10)
                     .allowsHitTesting(false)
             }
@@ -922,18 +925,33 @@ struct EventDetailView: View {
         let needsVideo = player.url == nil
         let (start, end) = (clipStart, clipEnd)
         async let loadedEvents = (try? await client.events(ids: ids)) ?? []
-        async let loadedSegments = needsVideo
-            ? ((try? await client.recordings(camera: item.camera, after: Date(timeIntervalSince1970: start),
-                                             before: Date(timeIntervalSince1970: end))) ?? [])
-            : []
+        // nil when Frigate did not answer (a timeout): that is not "no recording".
+        let camera = item.camera
+        let segments: @Sendable () async -> [RecordingSegment]? = {
+            try? await client.recordings(camera: camera, after: Date(timeIntervalSince1970: start),
+                                         before: Date(timeIntervalSince1970: end))
+        }
+        async let loadedSegments = needsVideo ? segments() : []
         events = await loadedEvents
         if needsVideo {
             // Always from the start, also when opened on one object: jumping ahead first loads
             // the beginning and then that spot, which on a remote connection takes seconds.
-            let segs = await loadedSegments
-            if segs.isEmpty {
+            var segs = await loadedSegments
+            // Frigate writes an event's segments a little after it ends: for an item that ended
+            // just now (or still runs) ask again for half a minute, with the spinner, before
+            // saying there is no recording.
+            var tries = 0
+            while segs?.isEmpty == true, end > Date().timeIntervalSince1970 - 120, tries < 10 {
+                try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
+                tries += 1
+                segs = await segments()
+            }
+            if Task.isCancelled { return }
+            if segs?.isEmpty == true {
                 noRecording = true
             } else {
+                // Also without an answer: the player waits for Frigate, or says what went wrong.
                 // Just the clip, from its start: the review item or the object with 4 s around it.
                 videoStart = clipStart
                 player.load(client.clipVODURL(camera: item.camera, start: clipStart, end: clipEnd))

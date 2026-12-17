@@ -306,8 +306,8 @@ class ReviewActions(private val scope: CoroutineScope) {
         }
     }
 
-    internal fun confirmDelete() { pendingDelete?.let { delete(it) }; pendingDelete = null }
-    internal fun confirmFrigateSave(name: String) { pendingFrigateSave?.let { startFrigateExport(it, name) }; pendingFrigateSave = null }
+    internal fun confirmDelete(entry: ReviewEntry) { delete(entry) }
+    internal fun confirmFrigateSave(req: ClipRequest, name: String) { startFrigateExport(req, name) }
 }
 
 /** "Person at 15:06:12": what a delete confirmation names. */
@@ -374,7 +374,8 @@ fun ReviewActionsHost(actions: ReviewActions, modifier: Modifier = Modifier, con
             title = stringResource(R.string.review_delete_title),
             message = deleteMessage(entry.item),
             confirmText = stringResource(R.string.review_delete),
-            onConfirm = { actions.confirmDelete() },
+            // ConfirmDialog dismisses first, clearing pendingDelete. Use the captured entry.
+            onConfirm = { actions.confirmDelete(entry) },
             onDismiss = { if (actions.pendingDelete === entry) actions.pendingDelete = null },
         )
     }
@@ -384,7 +385,8 @@ fun ReviewActionsHost(actions: ReviewActions, modifier: Modifier = Modifier, con
             initial = req.name,
             confirmText = stringResource(R.string.save),
             label = stringResource(R.string.review_export_name),
-            onConfirm = { actions.confirmFrigateSave(it) },
+            // TextPromptDialog also dismisses before confirming.
+            onConfirm = { actions.confirmFrigateSave(req, it) },
             onDismiss = { if (actions.pendingFrigateSave === req) actions.pendingFrigateSave = null },
         )
     }

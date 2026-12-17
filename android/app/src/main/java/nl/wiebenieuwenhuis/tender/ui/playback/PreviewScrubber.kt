@@ -84,6 +84,8 @@ class PreviewScrubber(private val scope: CoroutineScope) {
     private var seeking = false
     private var seekGeneration = 0
     private var pendingMs: Long? = null
+    /** The position in the loaded file last asked for. */
+    private var lastMs: Long? = null
 
     private val listener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
@@ -91,10 +93,24 @@ class PreviewScrubber(private val scope: CoroutineScope) {
             if (loadedSrc != null && loadedSrc == itemSrc && frameImage == null) showing = true
             seeking = false
             seekNext()
+            // Following a playing recording: play on from the frame the seek landed on.
+            if (followRate > 0f) {
+                player.setPlaybackSpeed(followRate)
+                player.playWhenReady = true
+            }
         }
 
         override fun onVideoSizeChanged(size: VideoSize) {
             if (size.width > 0 && size.height > 0) videoAspect = size.width * size.pixelWidthHeightRatio / size.height
+        }
+
+        override fun onSurfaceSizeChanged(width: Int, height: Int) {
+            // A frame decoded before the picture had its surface (a camera that just came into
+            // the row) is not drawn: seek to it again now there is one.
+            if (width > 0 && height > 0 && !showing && loadedSrc != null && pendingMs == null) {
+                pendingMs = lastMs ?: return
+                seekNext()
+            }
         }
     }
 
@@ -129,7 +145,8 @@ class PreviewScrubber(private val scope: CoroutineScope) {
             if (itemSrc != p.src) {
                 itemSrc = p.src
                 // The previous hour's last frame stays on the surface until the new one lands.
-                player.setMediaItem(MediaItem.fromUri(client.previewFileUrl(p.src)), ((wall - p.start) * 1000).toLong().coerceAtLeast(0))
+                lastMs = ((wall - p.start) * 1000).toLong().coerceAtLeast(0)
+                player.setMediaItem(MediaItem.fromUri(client.previewFileUrl(p.src)), lastMs!!)
                 player.prepare()
                 seeking = true
                 watchSeek()
@@ -137,7 +154,50 @@ class PreviewScrubber(private val scope: CoroutineScope) {
             }
         }
         pendingMs = ((wall - p.start) * 1000).toLong().coerceAtLeast(0)
+        lastMs = pendingMs
         seekNext()
+    }
+
+    /** The speed the preview plays at while it follows a playing recording; 0 when it stands still. */
+    private var followRate = 0f
+
+    /**
+     * Plays the preview along with a recording that plays at [rate], from [wall]. Called about
+     * once a second: it only seeks when the preview is in another hour or has drifted away, so
+     * the recording keeps the video decoders and the connection to itself.
+     */
+    fun follow(wall: Double, rate: Float) {
+        if (client == null) return
+        val p = previews.firstOrNull { wall >= it.start && wall < it.end }
+        if (p == null) {
+            // The running hour: loose frames, one fetch whenever the nearest frame changes.
+            stopFollowing()
+            show(wall)
+            return
+        }
+        val pl = _player
+        if (pl != null && loadedSrc == p.src && itemSrc == p.src) {
+            // A seek is on its way: it starts playing once it lands; asking again would only
+            // queue one seek after the other.
+            if (seeking || pendingMs != null) { followRate = rate; return }
+            // Close enough: play on from here, without a seek.
+            if (showing && pl.playbackState != Player.STATE_ENDED && pl.playbackState != Player.STATE_IDLE &&
+                abs(pl.currentPosition - (wall - p.start) * 1000) < 3000
+            ) {
+                followRate = rate
+                if (pl.playbackParameters.speed != rate) pl.setPlaybackSpeed(rate)
+                if (!pl.playWhenReady) pl.playWhenReady = true
+                return
+            }
+        }
+        followRate = rate
+        show(wall)
+    }
+
+    /** Stops a preview that follows a recording, e.g. when the recording pauses. */
+    fun stopFollowing() {
+        followRate = 0f
+        _player?.playWhenReady = false
     }
 
     /** Hides the preview, e.g. once the full-quality video has arrived. */

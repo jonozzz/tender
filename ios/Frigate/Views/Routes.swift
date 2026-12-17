@@ -6,6 +6,9 @@ struct CameraRoute: Hashable {
     /// Opens with the video filling the window (iPad, Mac): the next camera picked with the
     /// arrow keys while the previous one filled it.
     var fill = false
+    /// Opens in full screen on a phone turned sideways by the full-screen button: the next camera
+    /// swiped to (or picked with the arrow keys) while the previous one was in full screen.
+    var turned = false
 }
 
 struct EventRoute: Hashable {
@@ -43,6 +46,7 @@ struct AppDestinations: ViewModifier {
             .navigationDestination(for: PlaybackRoute.self) { PlaybackView(route: $0).id($0) }
             // A tracked object opens the event it belongs to; the object screen only when it has none.
             .navigationDestination(for: ObjectRoute.self) { ObjectOrEventView(route: $0).id($0) }
+            .navigationDestination(for: MotionSearchRoute.self) { MotionSearchView(route: $0).id($0) }
             .navigationDestination(for: ExportsRoute.self) { _ in ExportsView() }
             .navigationDestination(for: ExportCaseRoute.self) { ExportsView(caseRoute: $0).id($0) }
             .navigationDestination(for: ExportRoute.self) { ExportPlayerView(route: $0).id($0) }

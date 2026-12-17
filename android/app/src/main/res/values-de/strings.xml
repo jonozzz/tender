@@ -29,6 +29,14 @@
     <string name="headers_invalid_value">Der Wert eines Headers darf keinen Zeilenumbruch enthalten.</string>
     <string name="remove_client_certificate">Clientzertifikat entfernen?</string>
     <string name="remove_client_certificate_message">Es wird beim Speichern entfernt. Das Zertifikat bleibt auf diesem Gerät installiert.</string>
+    <string name="client_certificate_from_file">Aus einer Datei</string>
+    <string name="client_certificate_installed">Auf diesem Gerät installiert</string>
+    <string name="certificate_password">Zertifikatspasswort</string>
+    <string name="certificate_password_message">Das Passwort, mit dem die Zertifikatsdatei geschützt ist.</string>
+    <string name="certificate_wrong_password">Falsches Passwort für dieses Zertifikat.</string>
+    <string name="certificate_invalid">Diese Datei enthält kein Zertifikat mit seinem privaten Schlüssel.</string>
+    <string name="certificate_unreadable">Die Datei konnte nicht gelesen werden.</string>
+    <string name="remove_client_certificate_file_message">Es wird beim Speichern entfernt. Die Datei, aus der du es hinzugefügt hast, bleibt erhalten.</string>
     <string name="no_recordings_in_span">Keine Aufnahmen in diesem Zeitraum</string>
     <string name="problem_disk_small">Der Speicher ist zu klein, um Aufnahmen so lange wie eingestellt zu behalten</string>
     <string name="problem_detector_very_slow">Detektor %1$s ist sehr langsam (%2$d ms)</string>
@@ -46,6 +54,7 @@
     <string name="local">Lokal</string>
     <string name="not_reachable">Nicht erreichbar</string>
     <string name="all_servers">Alle Server</string>
+    <string name="filter_servers">Server</string>
     <string name="server">Server</string>
     <string name="back">Zurück</string>
     <string name="try_again">Erneut versuchen</string>

@@ -112,9 +112,7 @@ struct ServersView: View {
                         Spacer()
                         Menu {
                             ForEach(Appearance.allCases, id: \.self) { choice in
-                                Button { model.appearance = choice } label: {
-                                    if choice == model.appearance { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
-                                }
+                                MenuCheck(choice.title, isOn: choice == model.appearance) { model.appearance = choice }
                             }
                         } label: {
                             HStack(spacing: 4) {
@@ -330,6 +328,10 @@ struct LiveSettingsView: View {
                     row(ToggleRow(title: L("Labels on live video"),
                                   subtitle: L("The clock, recording status, switched-off chips, object icons and motion dot over the live picture, on the tiles and in a camera's live view. A time in the picture itself comes from the camera."),
                                   isOn: model.liveLabels) { on in withAnimation { model.liveLabels = on } })
+                    divider
+                    row(ToggleRow(title: L("Keep screen on"),
+                                  subtitle: L("The screen does not dim or lock while Live or a camera's live view is open."),
+                                  isOn: model.keepScreenOn) { model.keepScreenOn = $0 })
                 }
                 .card()
 
@@ -426,9 +428,7 @@ private struct AppLockCard: View {
                     Spacer()
                     Menu {
                         ForEach(AppLock.Delay.allCases, id: \.self) { choice in
-                            Button { lock.delay = choice } label: {
-                                if choice == lock.delay { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
-                            }
+                            MenuCheck(choice.title, isOn: choice == lock.delay) { lock.delay = choice }
                         }
                     } label: {
                         HStack(spacing: 4) {

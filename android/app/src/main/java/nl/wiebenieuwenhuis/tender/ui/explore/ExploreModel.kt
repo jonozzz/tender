@@ -30,6 +30,8 @@ data class ExploreEntry(val serverId: String, val event: FrigateEvent) {
 
 /** Filters of the Explore tab, like Frigate's Explore page. */
 data class ExploreFilter(
+    /** Servers picked here, out of those in Live's choice; empty is all of them. */
+    val servers: Set<String> = emptySet(),
     val cameras: Set<String> = emptySet(),
     val labels: Set<String> = emptySet(),
     val zones: Set<String> = emptySet(),
@@ -133,7 +135,19 @@ class ExploreViewModel : ViewModel() {
         if (similar != null) filter = ExploreFilter(similar = similar)
     }
 
-    val connections: List<ServerConnection> get() = AppModel.scopedConnections.filter { it.isOnline }
+    /** The online servers in Live's choice (all servers, or one). */
+    val scopeOnline: List<ServerConnection> get() = AppModel.scopedConnections.filter { it.isOnline }
+    /** Those the server filter leaves. */
+    val connections: List<ServerConnection>
+        get() = scopeOnline.filter { filter.servers.isEmpty() || it.id in filter.servers }
+
+    /** Drops servers that left Live's choice, and cameras of servers left out, from the filter. */
+    fun keepFilterInScope() {
+        val servers = filter.servers.intersect(scopeOnline.map { it.id }.toSet())
+        val names = scopeOnline.filter { servers.isEmpty() || it.id in servers }.flatMap { it.cameras }.map { it.name }.toSet()
+        val cameras = filter.cameras.intersect(names)
+        if (servers != filter.servers || cameras != filter.cameras) filter = filter.copy(servers = servers, cameras = cameras)
+    }
 
     val showsGrid: Boolean get() = ExplorePrefs.gridByDefault || filter.showsGrid
 

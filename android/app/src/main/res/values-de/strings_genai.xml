@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generative AI settings (ui/settings/GenAIScreens.kt). -->
+<resources>
+    <string name="genai_title">Generative KI</string>
+    <string name="genai_intro">Ein Sprachmodell, das beschreibt, was die Kameras gesehen haben, und im Chat Fragen beantwortet.</string>
+    <string name="genai_providers">Anbieter</string>
+    <string name="genai_add_provider">Anbieter hinzufügen</string>
+    <string name="genai_no_provider">Kein Anbieter eingerichtet.</string>
+    <string name="genai_object_descriptions">Objektbeschreibungen</string>
+    <string name="genai_describe_objects">Objekte beschreiben</string>
+    <string name="genai_objects">Objekte</string>
+    <string name="genai_none_selected">Nichts gewählt: jedes Objekt.</string>
+    <string name="genai_prompt">Prompt</string>
+    <string name="genai_prompt_default">Frigates eigener Prompt</string>
+    <string name="genai_prompt_for">Prompt für %1$s</string>
+    <string name="genai_prompt_above">Der Prompt oben</string>
+    <string name="genai_review_summaries">Zusammenfassungen in Überprüfen</string>
+    <string name="genai_summarize_reviews">Überprüfen zusammenfassen</string>
+    <string name="genai_alerts">Alarme</string>
+    <string name="genai_detections">Erkennungen</string>
+    <string name="genai_review_footer">Beide nutzen den Anbieter mit der Rolle Beschreibungen.</string>
+    <string name="genai_new_provider">Neuer Anbieter</string>
+    <string name="genai_name">Name</string>
+    <string name="genai_provider">Anbieter</string>
+    <string name="genai_api_key">API-Schlüssel</string>
+    <string name="genai_saved">Gespeichert</string>
+    <string name="genai_base_url">Basis-URL</string>
+    <string name="genai_model">Modell</string>
+    <string name="genai_get_models">Modelle abrufen</string>
+    <string name="genai_models_note">↻ fragt den Anbieter, welche Modelle er hat. Du kannst auch immer einen Namen eintippen.</string>
+    <string name="genai_models">Modelle</string>
+    <string name="genai_roles">Rollen</string>
+    <string name="genai_role_embeddings">Einbettung</string>
+    <string name="genai_role_descriptions">Beschreibungen</string>
+    <string name="genai_role_chat">Chat</string>
+    <string name="genai_role_transcribe">Transkription</string>
+    <string name="genai_roles_note">Beschreibungen schreibt Objektbeschreibungen und Zusammenfassungen in Überprüfen, Chat antwortet im Chat. Jede Rolle gehört zu einem Anbieter.</string>
+    <string name="genai_role_with">%1$s gehört zu %2$s</string>
+    <string name="genai_advanced">Erweitert</string>
+    <string name="genai_provider_options">Anbieteroptionen</string>
+    <string name="genai_runtime_options">Laufzeitoptionen</string>
+    <string name="genai_options_note">Eine Option pro Zeile, als Schlüssel: Wert. Anbieteroptionen gehen an den Client des Anbieters, Laufzeitoptionen mit jeder Anfrage.</string>
+    <string name="genai_delete_provider">Anbieter löschen</string>
+    <string name="genai_delete_title">%1$s löschen?</string>
+    <string name="genai_delete_message">Was seine Rollen nutzt, funktioniert nicht mehr, bis ein anderer Anbieter sie übernimmt.</string>
+    <string name="genai_name_pattern">Verwende nur Buchstaben, Zahlen, Bindestriche und Unterstriche (keine Leerzeichen)</string>
+    <string name="genai_name_taken">Es gibt schon einen Anbieter namens %1$s.</string>
+    <string name="genai_choose_model">Wähle ein Modell.</string>
+    <string name="genai_options_format">Schreib jede Option in eine eigene Zeile, als Schlüssel: Wert.</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roles_title">Rollen</string>
+    <string name="roles_add">Rolle hinzufügen</string>
+    <string name="roles_intro">Eine Betrachterrolle legt fest, welche Kameras jemand sehen darf. Weise die Rolle unter Benutzer einem Benutzer zu.</string>
+    <string name="roles_none">Noch keine eigenen Rollen.</string>
+    <string name="roles_name_rule">Nur Buchstaben, Ziffern, Punkte und Unterstriche.</string>
+    <string name="roles_name_taken">Eine Rolle mit diesem Namen gibt es schon.</string>
+    <string name="roles_new">Neue Rolle</string>
+    <string name="roles_name_placeholder">z. B. familie</string>
+    <string name="roles_cameras_footer">Wer diese Rolle hat, sieht nur diese Kameras. Wähle mindestens eine.</string>
+    <string name="roles_delete">Rolle löschen</string>
+    <string name="roles_delete_message">Benutzer mit dieser Rolle werden Betrachter und sehen alle Kameras.</string>
+    <string name="triggers_title">Auslöser</string>
+    <string name="triggers_add">Auslöser hinzufügen</string>
+    <string name="triggers_card_footer">Frigate handelt, wenn ein verfolgtes Objekt einem gewählten Vorschaubild ähnelt oder zu einer Beschreibung passt.</string>
+    <string name="triggers_intro">Frigate handelt, wenn ein verfolgtes Objekt auf %1$s einem gewählten Vorschaubild ähnelt oder zu einer Beschreibung passt.</string>
+    <string name="triggers_needs_search">Die semantische Suche muss an sein, um Auslöser zu nutzen.</string>
+    <string name="triggers_none">Noch keine Auslöser für diese Kamera.</string>
+    <string name="triggers_never">Nie</string>
+    <string name="triggers_last">Zuletzt ausgelöst: %1$s</string>
+    <string name="triggers_action_notification">Benachrichtigung senden</string>
+    <string name="triggers_action_sub_label">Unterlabel hinzufügen</string>
+    <string name="triggers_action_attribute">Attribut hinzufügen</string>
+    <string name="triggers_name_short">Mindestens 2 Zeichen.</string>
+    <string name="triggers_name_taken">Diese Kamera hat schon einen Auslöser mit diesem Namen.</string>
+    <string name="triggers_new">Neuer Auslöser</string>
+    <string name="triggers_trigger">Auslöser</string>
+    <string name="triggers_name_placeholder">z. B. Lieferwagen</string>
+    <string name="triggers_content">Inhalt</string>
+    <string name="triggers_text_placeholder">z. B. ein weißer Transporter in der Einfahrt</string>
+    <string name="triggers_thumbnail_footer">Frigate löst aus, wenn ein verfolgtes Objekt diesem ähnelt. Gezeigt werden die letzten 100 Objekte dieser Kamera; für ein älteres nutze Auslöser hinzufügen beim Objekt in Erkunden.</string>
+    <string name="triggers_text_footer">Frigate löst aus, wenn die Beschreibung eines verfolgten Objekts diesem Text ähnelt.</string>
+    <string name="triggers_when_fires">Beim Auslösen</string>
+    <string name="triggers_actions_footer">Ein höherer Schwellenwert verlangt eine genauere Übereinstimmung. Frigate sendet immer eine MQTT-Nachricht; ein Unterlabel fügt den Namen des Auslösers zum Label des Objekts hinzu, ein Attribut speichert ihn zum Suchen beim Objekt.</string>
+    <string name="triggers_delete">Auslöser löschen</string>
+    <string name="triggers_chosen_object">Gewähltes Objekt</string>
+    <string name="triggers_search_placeholder">Nach Objekt oder Unterlabel suchen</string>
+    <string name="triggers_no_objects">Noch keine verfolgten Objekte für diese Kamera.</string>
+    <string name="triggers_nothing_found">Nichts gefunden.</string>
+</resources>

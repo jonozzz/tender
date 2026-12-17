@@ -72,6 +72,8 @@
     <string name="tile_whole_picture_info">Tegels houden de vorm van de camera in plaats van allemaal even groot bijgesneden te worden. Brede camera\'s nemen twee kolommen en staande twee rijen, zoals in Frigate.</string>
     <string name="live_labels">Labels op live video</string>
     <string name="live_labels_info">De klok, opnamestatus, uit-chips, objecticonen en bewegingsstip over het live beeld, op de tegels en in de live weergave van een camera. Een tijd in het beeld zelf komt van de camera.</string>
+    <string name="keep_screen_on">Scherm aan houden</string>
+    <string name="keep_screen_on_info">Het scherm dimt en vergrendelt niet zolang Live of de live weergave van een camera open is.</string>
     <string name="alerts">Meldingen</string>
     <string name="show_recent_alerts">Recente meldingen tonen</string>
     <string name="show_recent_alerts_info">Toont onbeoordeelde meldingen van het afgelopen etmaal bovenaan Live.</string>

@@ -72,6 +72,8 @@
     <string name="tile_whole_picture_info">Tiles keep the camera\'s own shape instead of being cropped to the same size. Wide cameras take two columns and standing ones two rows, as in Frigate.</string>
     <string name="live_labels">Labels on live video</string>
     <string name="live_labels_info">The clock, recording status, switched-off chips, object icons and motion dot over the live picture, on the tiles and in a camera\'s live view. A time in the picture itself comes from the camera.</string>
+    <string name="keep_screen_on">Keep screen on</string>
+    <string name="keep_screen_on_info">The screen does not dim or lock while Live or a camera\'s live view is open.</string>
     <string name="alerts">Alerts</string>
     <string name="show_recent_alerts">Show recent alerts</string>
     <string name="show_recent_alerts_info">Shows unreviewed alerts of the last day at the top of Live.</string>

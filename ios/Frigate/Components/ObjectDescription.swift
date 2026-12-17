@@ -16,6 +16,7 @@ struct ObjectDescriptionSection: View {
     /// GenAI was asked for a new description; it arrives a little later.
     @State private var requested = false
     @State private var errorMessage: String?
+    @State private var addingTrigger = false
 
     private var conn: ServerConnection? { model.connection(for: serverID) }
     private var camera: CameraConfig? { conn?.config?.cameras[event.camera] }
@@ -28,15 +29,29 @@ struct ObjectDescriptionSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if canSearch {
-                Button {
-                    model.exploreSimilar = ExploreEntry(serverID: serverID, event: event)
-                    model.tab = .explore
-                } label: {
-                    Label("Find similar", systemImage: "square.on.square")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity).frame(height: 44)
-                        .card(border: Theme.controlBorder, radius: 12)
+                HStack(spacing: 10) {
+                    Button {
+                        model.exploreSimilar = ExploreEntry(serverID: serverID, event: event)
+                        model.tab = .explore
+                    } label: {
+                        Label("Find similar", systemImage: "square.on.square")
+                            .lineLimit(1)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .frame(maxWidth: .infinity).frame(height: 44)
+                            .card(border: Theme.controlBorder, radius: 12)
+                    }
+                    // A trigger for objects that look like this one, as Frigate's object menu offers.
+                    if isAdmin && conn?.isAdmin == true {
+                        Button { addingTrigger = true } label: {
+                            Label("Add trigger", systemImage: "bolt")
+                                .lineLimit(1)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .card(border: Theme.controlBorder, radius: 12)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .padding(.bottom, 8)
@@ -81,6 +96,12 @@ struct ObjectDescriptionSection: View {
         .padding(.top, 16)
         .sheet(isPresented: $editing) {
             DescriptionEditor(text: $draft, saving: saving) { Task { await save() } }
+        }
+        .sheet(isPresented: $addingTrigger) {
+            TriggerEditorView(serverID: serverID, camera: event.camera,
+                              draft: TriggerDraft(type: "thumbnail", data: event.id)) {}
+                .environment(model)
+                .largeSheetOnWideScreens()
         }
         .alert("Something went wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

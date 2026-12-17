@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enrichment settings: semantic search, face and plate recognition, audio transcription, birds. -->
+<resources>
+    <string name="enrich_unknown_footer">Лицо с оценкой ниже порога неизвестного остаётся неизвестным; начиная с порога распознавания ему присваивается имя человека.</string>
+    <string name="enrich_language_footer">Код языка, например en или ru, или auto, чтобы модель определила язык сама.</string>
+    <string name="enrich_format_footer">Регулярное выражение, которому должны соответствовать номера, например ^[A-Z]{2}-[0-9]{3}-[A-Z]$. Пусто: любой номер.</string>
+    <string name="enrich_any">Любой</string>
+    <string name="enrich_audio_transcription">Транскрипция аудио</string>
+    <string name="enrich_birds_title">Классификация птиц</string>
+    <string name="enrich_birds">Птицы</string>
+    <string name="enrich_blur_filter">Фильтр размытия</string>
+    <string name="enrich_reindex_footer">Заново создаёт поисковые данные всех отслеживаемых объектов. Выполняется в фоне и может надолго загрузить процессор.</string>
+    <string name="enrich_detection_threshold">Порог обнаружения</string>
+    <string name="enrich_plate_thresholds_footer">Порог обнаружения: насколько Frigate должен быть уверен, что видит номер. Порог распознавания: насколько он должен быть уверен в тексте, прежде чем добавить его к объекту.</string>
+    <string name="enrich_enhancement">Уровень улучшения</string>
+    <string name="enrich_semantic_intro">Находите отслеживаемые объекты в разделе «Поиск» по описанию или по похожему изображению.</string>
+    <string name="enrich_birds_intro">Frigate определяет вид птиц, которых видит. Ваши собственные модели классификации находятся в разделе «Классификация».</string>
+    <string name="enrich_face_intro">Frigate подписывает именами лица, которые знает из библиотеки лиц.</string>
+    <string name="enrich_lpr_intro">Frigate считывает номера отслеживаемых автомобилей и называет известные номера.</string>
+    <string name="enrich_transcription_intro">Frigate записывает речь, которую слышит детекция аудио; текст отображается у объекта в разделе «Поиск».</string>
+    <string name="enrich_match_distance_footer">Сколько символов может отличаться от известного номера.</string>
+    <string name="enrich_save_attempts_footer">Сколько последних попыток хранит библиотека лиц.</string>
+    <string name="enrich_min_faces_footer">Сколько раз лицо человека должно быть распознано, прежде чем ему будет присвоено имя.</string>
+    <string name="enrich_model_footer">Jina CLIP v2 точнее и понимает больше языков, но требует больше памяти. Подойдёт и поставщик GenAI с ролью «Встраивание».</string>
+    <string name="enrich_debug_plates_footer">Сохраняет изображение каждого считанного номера, чтобы выяснить, почему какой-то пропущен.</string>
+    <string name="enrich_blur_footer">Снижает оценку размытых лиц, чтобы избежать ложных совпадений.</string>
+    <string name="enrich_match_distance">Допуск совпадения</string>
+    <string name="enrich_min_plate_length">Мин. длина номера</string>
+    <string name="enrich_min_face_area">Минимальная площадь лица</string>
+    <string name="enrich_min_faces">Минимум лиц</string>
+    <string name="enrich_min_plate_area">Минимальная площадь номера</string>
+    <string name="enrich_model_size">Размер модели</string>
+    <string name="enrich_lpr_size_footer">Для большинства серверов лучше всего маленькая.</string>
+    <string name="enrich_format">Формат номера (regex)</string>
+    <string name="enrich_recognition">Распознавание</string>
+    <string name="enrich_recognition_threshold">Порог распознавания</string>
+    <string name="enrich_reindex">Переиндексация</string>
+    <string name="enrich_reindex_confirm">Переиндексировать все отслеживаемые объекты?</string>
+    <string name="enrich_reindex_now">Переиндексировать сейчас</string>
+    <string name="enrich_reindex_started">Переиндексация запущена. Следить за ходом можно в разделе «Поиск».</string>
+    <string name="enrich_save_attempts">Сохраняемые попытки</string>
+    <string name="enrich_debug_plates">Сохранять номера для отладки</string>
+    <string name="enrich_enhancement_footer">Повышает чёткость номеров перед распознаванием. Уровни выше 5 помогают в основном с номерами ночью.</string>
+    <string name="enrich_size_footer">Маленькая работает на процессоре; большой обычно нужна видеокарта.</string>
+    <string name="enrich_min_face_area_footer">Лица меньшего размера не распознаются; в пикселях разрешения детекции.</string>
+    <string name="enrich_gpu_footer">GPU работает только с видеокартой NVIDIA.</string>
+    <string name="enrich_reindex_confirm_message">Это может занять много времени и загрузить процессор. Следить за ходом можно в разделе «Поиск».</string>
+    <string name="enrich_device">Устройство транскрипции</string>
+    <string name="enrich_language">Язык транскрипции</string>
+    <string name="enrich_whisper_footer">Whisper работает на этом сервере; подойдёт и поставщик GenAI с ролью «Транскрипция».</string>
+    <string name="enrich_unknown_threshold">Порог неизвестного лица</string>
+    <string name="enrich_small">Маленькая</string>
+    <string name="enrich_large">Большая</string>
+    <string name="enrich_transcription">Транскрипция</string>
+</resources>

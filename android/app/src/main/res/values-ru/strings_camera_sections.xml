@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Birdseye, live playback, timestamp style and ONVIF settings. -->
+<resources>
+    <string name="cam_birdseye">Birdseye</string>
+    <string name="cam_live_playback">Воспроизведение эфира</string>
+    <string name="cam_timestamp_style">Стиль временной метки</string>
+    <string name="cam_activity">Активность</string>
+    <string name="cam_activity_footer">Камера появляется в Birdseye во время выбранной активности.</string>
+    <string name="cam_show_camera">Показывать камеру</string>
+    <string name="cam_with_objects">При отслеживаемых объектах</string>
+    <string name="cam_with_motion">При движении</string>
+    <string name="cam_quality_footer">Качество: 1 — лучшее, 31 — самое низкое.</string>
+    <string name="cam_birdseye_intro">Один вид всех камер, показывающий те, где есть активность, в веб-интерфейсе Frigate и как поток.</string>
+    <string name="cam_hide_after">Скрывать после бездействия</string>
+    <string name="cam_restream">Рестрим по RTSP</string>
+    <string name="cam_restream_footer">Делает Birdseye потоком для других приложений; тогда он работает постоянно.</string>
+    <string name="cam_width">Ширина</string>
+    <string name="cam_height">Высота</string>
+    <string name="cam_live_intro">Поток jsmpeg веб-интерфейса Frigate, используется, когда у камеры нет потока go2rtc.</string>
+    <string name="cam_height_footer">Высота: не больше высоты детекции камеры.</string>
+    <string name="cam_timestamp_intro">Как выглядят дата и время на снимках, где они показаны.</string>
+    <string name="cam_color_footer">Каждый от 0 до 255; все три на 255 — белый.</string>
+    <string name="cam_position">Позиция</string>
+    <string name="cam_top_left">Слева вверху</string>
+    <string name="cam_top_right">Справа вверху</string>
+    <string name="cam_bottom_left">Слева внизу</string>
+    <string name="cam_bottom_right">Справа внизу</string>
+    <string name="cam_format">Формат</string>
+    <string name="cam_format_footer">В кодах strftime Python. Если оставить пустым, Frigate использует свой формат.</string>
+    <string name="cam_thickness">Толщина</string>
+    <string name="cam_color">Цвет</string>
+    <string name="cam_red">Красный</string>
+    <string name="cam_green">Зелёный</string>
+    <string name="cam_blue">Синий</string>
+    <string name="cam_onvif_intro">ONVIF-подключение камеры для поворота, наклона, масштабирования и автотрекинга.</string>
+    <string name="cam_host">Хост</string>
+    <string name="cam_host_placeholder">напр. 192.168.1.10</string>
+    <string name="cam_port">Порт</string>
+    <string name="cam_tls_insecure">Пропустить проверку TLS</string>
+    <string name="cam_ignore_time">Игнорировать разницу во времени</string>
+    <string name="cam_autotracking">Автотрекинг</string>
+    <string name="cam_autotracking_footer">Камера следует за отслеживаемым объектом и держит его в центре.</string>
+    <string name="cam_start_zones">Начинать в зонах</string>
+    <string name="cam_start_zones_none">Автотрекингу нужна зона для начала: добавьте её в разделе «Зоны и маски».</string>
+    <string name="cam_start_zones_footer">Слежение начинается, когда объект входит в одну из этих зон.</string>
+    <string name="cam_absolute">Абсолютный</string>
+    <string name="cam_relative">Относительный</string>
+    <string name="cam_zoom_footer">Масштаб: абсолютный работает с большинством камер, относительный масштабирует во время поворота и наклона.</string>
+    <string name="cam_zoom_factor">Коэффициент масштаба</string>
+    <string name="cam_zoom_factor_footer">Коэффициент масштаба: больше — ближе, но объект может потеряться.</string>
+    <string name="cam_return_preset">Вернуться к предустановке</string>
+    <string name="cam_return_after">Вернуться через</string>
+    <string name="cam_calibrate">Калибровка при запуске</string>
+    <string name="cam_calibrate_footer">Измеряет моторы камеры при запуске Frigate для более точного слежения.</string>
+</resources>

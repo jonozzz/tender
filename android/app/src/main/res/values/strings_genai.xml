@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generative AI settings (ui/settings/GenAIScreens.kt). -->
+<resources>
+    <string name="genai_title">Generative AI</string>
+    <string name="genai_intro">A language model that describes what the cameras saw and answers questions in Chat.</string>
+    <string name="genai_providers">Providers</string>
+    <string name="genai_add_provider">Add provider</string>
+    <string name="genai_no_provider">No provider set up.</string>
+    <string name="genai_object_descriptions">Object descriptions</string>
+    <string name="genai_describe_objects">Describe objects</string>
+    <string name="genai_objects">Objects</string>
+    <string name="genai_none_selected">None selected: every object.</string>
+    <string name="genai_prompt">Prompt</string>
+    <string name="genai_prompt_default">Frigate\'s own prompt</string>
+    <string name="genai_prompt_for">Prompt for %1$s</string>
+    <string name="genai_prompt_above">The prompt above</string>
+    <string name="genai_review_summaries">Review summaries</string>
+    <string name="genai_summarize_reviews">Summarize reviews</string>
+    <string name="genai_alerts">Alerts</string>
+    <string name="genai_detections">Detections</string>
+    <string name="genai_review_footer">Both use the provider with the Descriptions role.</string>
+    <string name="genai_new_provider">New provider</string>
+    <string name="genai_name">Name</string>
+    <string name="genai_provider">Provider</string>
+    <string name="genai_api_key">API key</string>
+    <string name="genai_saved">Saved</string>
+    <string name="genai_base_url">Base URL</string>
+    <string name="genai_model">Model</string>
+    <string name="genai_get_models">Get the models</string>
+    <string name="genai_models_note">↻ asks the provider which models it has. You can always type a name.</string>
+    <string name="genai_models">Models</string>
+    <string name="genai_roles">Roles</string>
+    <string name="genai_role_embeddings">Embedding</string>
+    <string name="genai_role_descriptions">Descriptions</string>
+    <string name="genai_role_chat">Chat</string>
+    <string name="genai_role_transcribe">Transcription</string>
+    <string name="genai_roles_note">Descriptions writes object descriptions and review summaries, Chat answers in Chat. Each role belongs to one provider.</string>
+    <string name="genai_role_with">%1$s is with %2$s</string>
+    <string name="genai_advanced">Advanced</string>
+    <string name="genai_provider_options">Provider options</string>
+    <string name="genai_runtime_options">Runtime options</string>
+    <string name="genai_options_note">One option per line, as key: value. Provider options go to the provider\'s client, runtime options with every request.</string>
+    <string name="genai_delete_provider">Delete provider</string>
+    <string name="genai_delete_title">Delete %1$s?</string>
+    <string name="genai_delete_message">What uses its roles stops working until another provider takes them.</string>
+    <string name="genai_name_pattern">Use only letters, numbers, hyphens, and underscores (no spaces)</string>
+    <string name="genai_name_taken">There is already a provider named %1$s.</string>
+    <string name="genai_choose_model">Choose a model.</string>
+    <string name="genai_options_format">Write each option on its own line, as key: value.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plates_section">Номера</string>
+    <string name="plates_known">Известные номера</string>
+    <string name="plates_rules">Правила замены</string>
+    <string name="plates_known_intro">Дайте номерам имя: Frigate покажет его рядом с машиной в разделах Обзор и Поиск. Номер может быть и регулярным выражением.</string>
+    <string name="plates_rules_intro">Frigate применяет их по порядку к каждому прочитанному номеру перед сравнением с известными номерами. Шаблон — регулярное выражение; например, шаблон O с заменой 0 читает каждую O как ноль.</string>
+    <string name="plates_known_none">Известных номеров пока нет.</string>
+    <string name="plates_rules_none">Правил замены пока нет.</string>
+    <string name="plates_name_placeholder">Имя, например «Моя машина»</string>
+    <string name="plates_plate">Номер или регулярное выражение</string>
+    <string name="plates_recognized">Распознанные номера</string>
+    <string name="plates_add_plate">Добавить номер</string>
+    <string name="plates_remove_plate">Удалить %1$s</string>
+    <string name="plates_add_name">Добавить имя</string>
+    <string name="plates_pattern">Шаблон</string>
+    <string name="plates_replace_with">Заменить на</string>
+    <string name="plates_add_rule">Добавить правило</string>
+</resources>

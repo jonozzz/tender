@@ -22,13 +22,17 @@ import java.util.Locale
  *   frigate://review?view=motion
  *   frigate://camera/<camera>[?server=<name or id>]
  *   frigate://playback/<camera>[?day=yyyy-MM-dd&review=<id>&view=timeline]
- *   frigate://event/<review id>[?server=<name>]
+ *   frigate://event/<review id>[?server=<name or id>]
  * and Frigate web UI links on frigate.lan (any port): /review?id=<review id> opens that event,
  * /review, /explore, /settings and /chat open the section.
  */
 object DeepLinks {
     /** A section at its start: a link does not land on what the section showed last. */
-    private fun openSection(nav: NavHostController, route: Any) = selectTab(nav, route, alreadySelected = true)
+    private fun openSection(nav: NavHostController, route: Any) {
+        selectTab(nav, route, alreadySelected = true)
+        // Not on the stack before: it opened as a tab, with what it showed last; back to its start.
+        nav.popBackStack(route, inclusive = false)
+    }
 
     /** frigate://add?url=…&name=…: adds the server (it is tested on connecting). */
     fun addServer(uri: Uri) {
@@ -59,7 +63,8 @@ object DeepLinks {
         if (uri.scheme != "frigate") return
         val arg = uri.pathSegments.firstOrNull()
         val conn: ServerConnection? = uri.getQueryParameter("server")?.let { name ->
-            AppModel.orderedConnections.firstOrNull { it.id == name || it.server.name.equals(name, ignoreCase = true) }
+            // The widgets name the server by its id, which stays when it is renamed.
+            AppModel.connection(name) ?: AppModel.orderedConnections.firstOrNull { it.server.name.equals(name, ignoreCase = true) }
         } ?: web?.let { _ -> AppModel.orderedConnections.firstOrNull { c -> Uri.parse(c.server.url).host.equals(link.host, ignoreCase = true) } }
             ?: (AppModel.scopeSelection as? Scope.Server)?.let { AppModel.connection(it.id) } ?: AppModel.orderedConnections.firstOrNull()
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plates_section">Plates</string>
+    <string name="plates_known">Known plates</string>
+    <string name="plates_rules">Replacement rules</string>
+    <string name="plates_known_intro">Give plates a name: Frigate shows it with the car in Review and Explore. A plate can also be a regular expression.</string>
+    <string name="plates_rules_intro">Frigate applies these in order to every plate it reads, before comparing it with known plates. The pattern is a regular expression; e.g. pattern O with 0 reads every O as a zero.</string>
+    <string name="plates_known_none">No known plates yet.</string>
+    <string name="plates_rules_none">No replacement rules yet.</string>
+    <string name="plates_name_placeholder">Name, e.g. My car</string>
+    <string name="plates_plate">Plate or regular expression</string>
+    <string name="plates_recognized">Recognized plates</string>
+    <string name="plates_add_plate">Add plate</string>
+    <string name="plates_remove_plate">Remove %1$s</string>
+    <string name="plates_add_name">Add a name</string>
+    <string name="plates_pattern">Pattern</string>
+    <string name="plates_replace_with">Replace with</string>
+    <string name="plates_add_rule">Add a rule</string>
+</resources>

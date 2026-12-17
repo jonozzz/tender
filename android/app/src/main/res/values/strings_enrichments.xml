@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enrichment settings: semantic search, face and plate recognition, audio transcription, birds. -->
+<resources>
+    <string name="enrich_unknown_footer">A face scoring below the unknown score stays unknown; from the recognition threshold it gets the person\'s name.</string>
+    <string name="enrich_language_footer">A language code such as en or nl, or auto to let the model detect it.</string>
+    <string name="enrich_format_footer">A regular expression plates must match, e.g. ^[A-Z]{2}-[0-9]{3}-[A-Z]$. Empty: any plate.</string>
+    <string name="enrich_any">Any</string>
+    <string name="enrich_audio_transcription">Audio transcription</string>
+    <string name="enrich_birds_title">Bird classification</string>
+    <string name="enrich_birds">Birds</string>
+    <string name="enrich_blur_filter">Blur confidence filter</string>
+    <string name="enrich_reindex_footer">Builds the search data of all tracked objects again. It runs in the background and can keep the processor busy for a long time.</string>
+    <string name="enrich_detection_threshold">Detection threshold</string>
+    <string name="enrich_plate_thresholds_footer">Detection threshold: how sure Frigate must be that it sees a plate. Recognition threshold: how sure it must be of the text before adding it to the object.</string>
+    <string name="enrich_enhancement">Enhancement level</string>
+    <string name="enrich_semantic_intro">Find tracked objects in Explore by describing them or by a picture that looks alike.</string>
+    <string name="enrich_birds_intro">Frigate names the species of the birds it sees. Your own classification models are under Classification.</string>
+    <string name="enrich_face_intro">Frigate puts a name to the faces it knows from the face library.</string>
+    <string name="enrich_lpr_intro">Frigate reads the plates of cars it tracks and names known plates.</string>
+    <string name="enrich_transcription_intro">Frigate writes out the speech that audio detection hears; the text shows with the object in Explore.</string>
+    <string name="enrich_match_distance_footer">How many characters may differ from a known plate.</string>
+    <string name="enrich_save_attempts_footer">How many recent attempts the face library keeps.</string>
+    <string name="enrich_min_faces_footer">How often a person\'s face has to be recognized before the name is given.</string>
+    <string name="enrich_model_footer">Jina CLIP v2 is more accurate and understands more languages, but needs more memory. A GenAI provider with the Embedding role works too.</string>
+    <string name="enrich_debug_plates_footer">Keeps a picture of every plate Frigate reads, to find out why one is missed.</string>
+    <string name="enrich_blur_footer">Lowers the score of blurry faces, against false matches.</string>
+    <string name="enrich_match_distance">Match distance</string>
+    <string name="enrich_min_plate_length">Min plate length</string>
+    <string name="enrich_min_face_area">Minimum face area</string>
+    <string name="enrich_min_faces">Minimum faces</string>
+    <string name="enrich_min_plate_area">Minimum plate area</string>
+    <string name="enrich_model_size">Model size</string>
+    <string name="enrich_lpr_size_footer">Most servers do best with small.</string>
+    <string name="enrich_format">Plate format regex</string>
+    <string name="enrich_recognition">Recognition</string>
+    <string name="enrich_recognition_threshold">Recognition threshold</string>
+    <string name="enrich_reindex">Reindex</string>
+    <string name="enrich_reindex_confirm">Reindex all tracked objects?</string>
+    <string name="enrich_reindex_now">Reindex now</string>
+    <string name="enrich_reindex_started">Reindexing has started. You can follow the progress in Explore.</string>
+    <string name="enrich_save_attempts">Save attempts</string>
+    <string name="enrich_debug_plates">Save debug plates</string>
+    <string name="enrich_enhancement_footer">Sharpens plates before reading them. Levels above 5 mostly help with plates at night.</string>
+    <string name="enrich_size_footer">Small runs on the processor; large usually needs a graphics card.</string>
+    <string name="enrich_min_face_area_footer">Smaller faces are not recognized; in pixels of the detect resolution.</string>
+    <string name="enrich_gpu_footer">The GPU only works with an NVIDIA graphics card.</string>
+    <string name="enrich_reindex_confirm_message">This can take a long time and keep the processor busy. You can follow the progress in Explore.</string>
+    <string name="enrich_device">Transcription device</string>
+    <string name="enrich_language">Transcription language</string>
+    <string name="enrich_whisper_footer">Whisper runs on this server; a GenAI provider with the Transcription role works too.</string>
+    <string name="enrich_unknown_threshold">Unknown score threshold</string>
+    <string name="enrich_small">Small</string>
+    <string name="enrich_large">Large</string>
+    <string name="enrich_transcription">Transcription</string>
+</resources>

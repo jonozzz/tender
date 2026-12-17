@@ -24,12 +24,23 @@ struct ServerSettingsView: View {
 
     /// "Semantic search, LPR" for the enrichments that are on.
     private var enrichmentSummary: String {
-        let on: [(String, String)] = [("semantic_search", L("Search")), ("face_recognition", L("Faces")), ("lpr", L("Plates"))]
-        let names = on.filter { ((config?[$0.0] as? [String: Any])?["enabled"] as? Bool) == true }.map(\.1)
+        let on: [(String, String)] = [("semantic_search", L("Search")), ("face_recognition", L("Faces")), ("lpr", L("Plates")),
+                                      ("audio_transcription", L("Transcription")), ("classification.bird", L("Birds"))]
+        let names = on.filter { (config?.value(at: $0.0 + ".enabled") as? Bool) == true }.map(\.1)
+        return names.isEmpty ? L("Off") : names.joined(separator: ", ")
+    }
+    /// The GenAI providers by name, or Off without any.
+    private var genaiSummary: String {
+        let names = GenAI.providers(in: config ?? [:]).map(\.name)
         return names.isEmpty ? L("Off") : names.joined(separator: ", ")
     }
     /// Login is on (auth.enabled; on unless the config turns it off).
     private var authEnabled: Bool { ((config?["auth"] as? [String: Any])?["enabled"] as? Bool) ?? true }
+    /// How many viewer roles of its own the server has ("" for none).
+    private var customRoles: String {
+        let roles = ((config?["auth"] as? [String: Any])?["roles"] as? [String: Any])?.keys.filter { $0 != "admin" && $0 != "viewer" } ?? []
+        return roles.isEmpty ? "" : "\(roles.count)"
+    }
     /// Without authentication Frigate treats everyone as admin.
     private var isAdmin: Bool { role == nil || role == "admin" }
 
@@ -74,10 +85,20 @@ struct ServerSettingsView: View {
                     }
                     .card(radius: 12)
                     SectionLabel(text: L("Enrichments")).padding(.top, 10)
-                    NavigationLink { EnrichmentsView(serverID: serverID) } label: {
-                        SettingsRow(icon: "sparkles", tint: Theme.accent, title: L("Enrichments"), value: enrichmentSummary)
+                    VStack(spacing: 0) {
+                        NavigationLink { EnrichmentsView(serverID: serverID) } label: {
+                            SettingsRow(icon: "sparkles", tint: Theme.accent, title: L("Enrichments"), value: enrichmentSummary)
+                        }
+                        .buttonStyle(.plain)
+                        // Named providers came with Frigate 0.18.
+                        if conn.version.map({ $0.compare("0.18", options: .numeric) != .orderedAscending }) == true {
+                            Divider().overlay(Theme.cardBorder)
+                            NavigationLink { GenAISettingsView(serverID: serverID) } label: {
+                                SettingsRow(icon: "text.bubble", tint: Theme.accent, title: L("Generative AI"), value: genaiSummary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
                     .card(radius: 12)
                     SectionLabel(text: L("System")).padding(.top, 10)
                     VStack(spacing: 0) {
@@ -85,6 +106,11 @@ struct ServerSettingsView: View {
                         if isAdmin && authEnabled {
                             NavigationLink { UsersView(serverID: serverID) } label: {
                                 SettingsRow(icon: "person.crop.circle", tint: Theme.accent, title: L("Users"))
+                            }
+                            .buttonStyle(.plain)
+                            Divider().overlay(Theme.cardBorder)
+                            NavigationLink { RolesView(serverID: serverID) } label: {
+                                SettingsRow(icon: "person.badge.key", tint: Theme.accent, title: L("Roles"), value: customRoles)
                             }
                             .buttonStyle(.plain)
                             Divider().overlay(Theme.cardBorder)
@@ -121,7 +147,8 @@ struct ServerSettingsView: View {
                             Divider().overlay(Theme.cardBorder)
                         }
                         if let web = conn.client?.baseURL {
-                            Button { webInterface = ServersView.WebTarget(url: web, title: conn.server.name) } label: {
+                            // Straight to Frigate's settings page, the settings the app does not have.
+                            Button { webInterface = ServersView.WebTarget(url: web.appendingPathComponent("settings"), title: conn.server.name) } label: {
                                 SettingsRow(icon: "safari", tint: Theme.accent, title: L("Open the web interface"),
                                             value: L("All settings"), chevron: false)
                             }
@@ -609,11 +636,9 @@ struct CameraSettingsView: View {
     /// Normal or dedicated LPR camera, as Frigate's camera type; applies after a restart.
     private var typeRow: some View {
         Menu {
-            // Plain buttons: a Picker in a Menu becomes a "Type" submenu on the Mac.
+            // MenuCheck, not a Picker: a Picker in a Menu becomes a "Type" submenu on the Mac.
             ForEach([("generic", L("Normal")), ("lpr", L("Dedicated LPR"))], id: \.0) { value, title in
-                Button { Task { await setType(value) } } label: {
-                    if cameraType == value { Label(title, systemImage: "checkmark") } else { Text(title) }
-                }
+                MenuCheck(title, isOn: cameraType == value) { Task { await setType(value) } }
             }
         } label: {
             SettingsRow(icon: "car.rear", tint: Theme.accent, title: L("Type"),
@@ -963,6 +988,7 @@ struct SectionLinks: View {
     let serverID: UUID
     let camera: String?
     let config: [String: Any]?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         row("photo", L("Snapshots"), on("snapshots")) { ServerSections.snapshots(serverID: serverID, camera: camera) }
@@ -972,6 +998,27 @@ struct SectionLinks: View {
         row("eye", L("Review"), nil) { ServerSections.review(serverID: serverID, camera: camera) }
         row("ear", L("Audio detection"), on("audio")) { ServerSections.audio(serverID: serverID, camera: camera) }
         row("bell", L("Notifications"), on("notifications")) { ServerSections.notifications(serverID: serverID, camera: camera) }
+        row("square.grid.3x3", L("Birdseye"), on("birdseye")) { CameraSections.birdseye(serverID: serverID, camera: camera) }
+        row("play.rectangle", L("Live playback"), nil) { CameraSections.live(serverID: serverID, camera: camera) }
+        row("clock", L("Timestamp style"), nil) { CameraSections.timestamp(serverID: serverID, camera: camera) }
+        if let camera {
+            row("arrow.up.and.down.and.arrow.left.and.right", "ONVIF", nil) { CameraSections.onvif(serverID: serverID, camera: camera) }
+        }
+        // A camera's own enrichment settings, while the enrichment is on for the server.
+        if let camera, let server = model.connection(for: serverID)?.config {
+            if server.faceRecognition {
+                row("face.smiling", L("Face recognition"), nil) { EnrichmentSections.faceRecognition(serverID: serverID, camera: camera) }
+            }
+            if server.platesOnServer {
+                row("123.rectangle", L("License plate recognition"), nil) { EnrichmentSections.plates(serverID: serverID, camera: camera) }
+            }
+            if server.audioTranscription {
+                row("text.bubble", L("Audio transcription"), nil) { EnrichmentSections.audioTranscription(serverID: serverID, camera: camera) }
+            }
+            if server.semanticSearch, model.connection(for: serverID)?.isAdmin == true {
+                row("bolt", L("Triggers"), nil) { TriggersView(serverID: serverID, camera: camera) }
+            }
+        }
     }
 
     /// "On" or "Off" for a section's switch, when the config is at hand.

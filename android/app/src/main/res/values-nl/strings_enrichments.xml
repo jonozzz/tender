@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enrichment settings: semantic search, face and plate recognition, audio transcription, birds. -->
+<resources>
+    <string name="enrich_unknown_footer">Een gezicht dat onder de drempel voor onbekend scoort, blijft onbekend; vanaf de herkenningsdrempel krijgt het de naam van de persoon.</string>
+    <string name="enrich_language_footer">Een taalcode zoals en of nl, of auto om het model de taal zelf te laten herkennen.</string>
+    <string name="enrich_format_footer">Een reguliere expressie waaraan kentekens moeten voldoen, bijv. ^[A-Z]{2}-[0-9]{3}-[A-Z]$. Leeg: elk kenteken.</string>
+    <string name="enrich_any">Elk</string>
+    <string name="enrich_audio_transcription">Audiotranscriptie</string>
+    <string name="enrich_birds_title">Vogelclassificatie</string>
+    <string name="enrich_birds">Vogels</string>
+    <string name="enrich_blur_filter">Filter voor onscherpte</string>
+    <string name="enrich_reindex_footer">Bouwt de zoekgegevens van alle gevolgde objecten opnieuw op. Dit draait op de achtergrond en kan de processor lang bezighouden.</string>
+    <string name="enrich_detection_threshold">Detectiedrempel</string>
+    <string name="enrich_plate_thresholds_footer">Detectiedrempel: hoe zeker Frigate moet zijn dat het een kenteken ziet. Herkenningsdrempel: hoe zeker het van de tekst moet zijn voordat die bij het object komt.</string>
+    <string name="enrich_enhancement">Verbeteringsniveau</string>
+    <string name="enrich_semantic_intro">Vind gevolgde objecten in Verkennen door ze te beschrijven of met een plaatje dat erop lijkt.</string>
+    <string name="enrich_birds_intro">Frigate benoemt de soort van de vogels die het ziet. Je eigen classificatiemodellen staan onder Classificatie.</string>
+    <string name="enrich_face_intro">Frigate zet een naam bij de gezichten die het kent uit de gezichtenbibliotheek.</string>
+    <string name="enrich_lpr_intro">Frigate leest de kentekens van auto\'s die het volgt en benoemt bekende kentekens.</string>
+    <string name="enrich_transcription_intro">Frigate schrijft de spraak uit die audiodetectie hoort; de tekst staat bij het object in Verkennen.</string>
+    <string name="enrich_match_distance_footer">Hoeveel tekens mogen afwijken van een bekend kenteken.</string>
+    <string name="enrich_save_attempts_footer">Hoeveel recente pogingen de gezichtenbibliotheek bewaart.</string>
+    <string name="enrich_min_faces_footer">Hoe vaak het gezicht van een persoon herkend moet worden voordat de naam wordt gegeven.</string>
+    <string name="enrich_model_footer">Jina CLIP v2 is nauwkeuriger en begrijpt meer talen, maar heeft meer geheugen nodig. Een GenAI-provider met de rol Embedding kan ook.</string>
+    <string name="enrich_debug_plates_footer">Bewaart een afbeelding van elk kenteken dat Frigate leest, om uit te zoeken waarom er een gemist wordt.</string>
+    <string name="enrich_blur_footer">Verlaagt de score van onscherpe gezichten, tegen onterechte herkenningen.</string>
+    <string name="enrich_match_distance">Overeenkomstafstand</string>
+    <string name="enrich_min_plate_length">Minimale kentekenlengte</string>
+    <string name="enrich_min_face_area">Minimale gezichtsgrootte</string>
+    <string name="enrich_min_faces">Minimum gezichten</string>
+    <string name="enrich_min_plate_area">Minimale kentekengrootte</string>
+    <string name="enrich_model_size">Modelgrootte</string>
+    <string name="enrich_lpr_size_footer">Voor de meeste servers is klein het beste.</string>
+    <string name="enrich_format">Kentekenformaat (regex)</string>
+    <string name="enrich_recognition">Herkenning</string>
+    <string name="enrich_recognition_threshold">Herkenningsdrempel</string>
+    <string name="enrich_reindex">Opnieuw indexeren</string>
+    <string name="enrich_reindex_confirm">Alle gevolgde objecten opnieuw indexeren?</string>
+    <string name="enrich_reindex_now">Nu opnieuw indexeren</string>
+    <string name="enrich_reindex_started">Het opnieuw indexeren is begonnen. Je kunt de voortgang volgen in Verkennen.</string>
+    <string name="enrich_save_attempts">Bewaarde pogingen</string>
+    <string name="enrich_debug_plates">Kentekens bewaren voor foutopsporing</string>
+    <string name="enrich_enhancement_footer">Verscherpt kentekens voordat ze gelezen worden. Niveaus boven 5 helpen vooral bij kentekens in het donker.</string>
+    <string name="enrich_size_footer">Klein draait op de processor; groot heeft meestal een videokaart nodig.</string>
+    <string name="enrich_min_face_area_footer">Kleinere gezichten worden niet herkend; in pixels van de detectieresolutie.</string>
+    <string name="enrich_gpu_footer">De GPU werkt alleen met een videokaart van NVIDIA.</string>
+    <string name="enrich_reindex_confirm_message">Dit kan lang duren en de processor bezighouden. Je kunt de voortgang volgen in Verkennen.</string>
+    <string name="enrich_device">Apparaat voor transcriptie</string>
+    <string name="enrich_language">Transcriptietaal</string>
+    <string name="enrich_whisper_footer">Whisper draait op deze server; een GenAI-provider met de rol Transcriptie kan ook.</string>
+    <string name="enrich_unknown_threshold">Drempel voor onbekend</string>
+    <string name="enrich_small">Klein</string>
+    <string name="enrich_large">Groot</string>
+    <string name="enrich_transcription">Transcriptie</string>
+</resources>

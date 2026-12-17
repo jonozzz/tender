@@ -32,6 +32,14 @@
     <string name="headers_invalid_value">Значение заголовка не может содержать перевод строки.</string>
     <string name="remove_client_certificate">Удалить клиентский сертификат?</string>
     <string name="remove_client_certificate_message">Он будет удалён при сохранении. Сертификат останется установленным на этом устройстве.</string>
+    <string name="client_certificate_from_file">Из файла</string>
+    <string name="client_certificate_installed">Установленный на этом устройстве</string>
+    <string name="certificate_password">Пароль сертификата</string>
+    <string name="certificate_password_message">Пароль, которым защищён файл сертификата.</string>
+    <string name="certificate_wrong_password">Неверный пароль для этого сертификата.</string>
+    <string name="certificate_invalid">В этом файле нет сертификата с закрытым ключом.</string>
+    <string name="certificate_unreadable">Не удалось прочитать файл.</string>
+    <string name="remove_client_certificate_file_message">Он будет удалён при сохранении. Файл, из которого вы его добавили, останется на месте.</string>
     <string name="no_recordings_in_span">В этом интервале нет записей</string>
     <string name="problem_disk_small">Диск слишком мал, чтобы хранить записи столько, сколько задано</string>
     <string name="problem_detector_very_slow">Детектор %1$s очень медленный (%2$d мс)</string>
@@ -51,6 +59,7 @@
     <string name="local">Локально</string>
     <string name="not_reachable">Недоступен</string>
     <string name="all_servers">Все серверы</string>
+    <string name="filter_servers">Серверы</string>
     <string name="server">Сервер</string>
     <string name="back">Назад</string>
     <string name="try_again">Повторить</string>

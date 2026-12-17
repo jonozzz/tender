@@ -9,6 +9,10 @@ struct PlaybackCameraStrip: View {
     let current: String
     /// Wall-clock time at the playhead.
     let wallTime: Double
+    /// The video plays on (not paused, not scrubbed).
+    let playing: Bool
+    /// The speed the video plays at.
+    var rate: Float = 1
     let dayStart: Double
     let dayEnd: Double
     /// The thumbnails' height.
@@ -35,9 +39,16 @@ struct PlaybackCameraStrip: View {
             }
             .padding(.horizontal, margin)
         }
-        // Each moment once per second: previews have about one frame a second. While the
-        // timeline flies by, a few times a second: each is a seek in every camera's preview.
-        .onChange(of: Int(wallTime), initial: true) { _, _ in throttle.send(wallTime) { show($0) } }
+        // While the video plays on, the previews play along: each checks once a second and
+        // seeks only after a jump or when it drifted (a seek in every camera's preview each
+        // second took the decoders and the connection away from the recording, which stuttered).
+        // Paused or scrubbed, each moment once per second, while the timeline flies by a few
+        // times a second: each is a seek in every camera's preview.
+        .onChange(of: Int(wallTime), initial: true) { _, _ in update() }
+        .onChange(of: playing) { _, _ in update() }
+        .onChange(of: rate) { _, _ in update() }
+        .onChange(of: current) { _, _ in update() }
+        .onDisappear { for p in previews.values { p.stopFollowing() } }
         .task(id: "\(conn.server.id)|\(conn.cameras.map(\.name))|\(dayStart)") { await load() }
     }
 
@@ -70,8 +81,20 @@ struct PlaybackCameraStrip: View {
         .accessibilityHint("Plays this camera at the same moment")
     }
 
+    private func update() {
+        guard loaded else { return }
+        if playing {
+            for (name, p) in previews {
+                if name == current { p.stopFollowing() } else { p.follow(wallTime, rate: rate) }
+            }
+        } else {
+            for p in previews.values { p.stopFollowing() }
+            throttle.send(wallTime) { show($0) }
+        }
+    }
+
     private func show(_ t: Double) {
-        for (_, p) in previews { p.show(t) }
+        for (name, p) in previews where name != current { p.show(t) }
     }
 
     /// Motion in the bucket around `t` for one camera.
@@ -108,6 +131,7 @@ struct PlaybackCameraStrip: View {
         }
         loaded = true
         show(wallTime)
+        update()
     }
 }
 

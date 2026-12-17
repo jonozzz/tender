@@ -66,6 +66,8 @@
     <string name="tile_whole_picture_info">Плитки сохраняют собственные пропорции камеры, а не обрезаются до одного размера. Широкие камеры занимают два столбца, вертикальные — две строки, как в Frigate.</string>
     <string name="live_labels">Метки на живом видео</string>
     <string name="live_labels_info">Часы, статус записи, чипы отключённых функций, значки объектов и точка движения поверх живого изображения — на плитках и в эфире камеры. Время на самом изображении приходит с камеры.</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_info">Экран не гаснет и не блокируется, пока открыт Эфир или эфир камеры.</string>
     <string name="alerts">Тревоги</string>
     <string name="show_recent_alerts">Показывать последние тревоги</string>
     <string name="show_recent_alerts_info">Показывает непросмотренные тревоги за последний день в верхней части эфира.</string>

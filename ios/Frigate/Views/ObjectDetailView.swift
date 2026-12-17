@@ -66,6 +66,7 @@ struct ObjectDetailView: View {
                 BackButtonLabel()
             }
             .accessibilityLabel("Back")
+            .clearOfWindowControls(.leading)
             Spacer()
             if event.hasSnapshot == true {
                 Button { Task { await shareSnapshot() } } label: {

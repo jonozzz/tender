@@ -3,6 +3,7 @@ import Security
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
+import WidgetKit
 
 /// Decrypts a Frigate notification that came through the Tender relay, writes its text in the
 /// user's language from the review, groups it per camera, replaces an earlier notification of the
@@ -11,9 +12,14 @@ final class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var content: UNMutableNotificationContent?
     private var task: Task<Void, Never>?
+    /// This notification's request, and its review ("<server id>/<review id>") while it holds a
+    /// turn in `ReviewTurns`.
+    private var requestID = ""
+    private var turn: String?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         self.contentHandler = contentHandler
+        requestID = request.identifier
         let content = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
         self.content = content
         // The sound chosen in the app's push settings; an update of the same review stays quiet.
@@ -64,12 +70,20 @@ final class NotificationService: UNNotificationServiceExtension {
             }
         }
         content.userInfo = userInfo
+        // In order of arrival, before any waiting.
+        let review = userInfo["review"] as? String
+        if let review {
+            turn = review
+            ReviewTurns.shared.enter(review, request.identifier)
+        }
 
-        task = Task { [weak self] in
-            let session = Self.session(sub)
-            defer { session.finishTasksAndInvalidate() }
-            if isReview, let reviewID {
-                await Self.replaceEarlier(content)
+        task = Task { [weak self, requestID] in
+            let session = ServerSession(sub)
+            if let review, let reviewID {
+                // The widgets show the latest alert and the counts to review.
+                WidgetCenter.shared.reloadAllTimelines()
+                let handed = await ReviewTurns.shared.wait(review, requestID)
+                await Self.replaceEarlier(content, handed: handed)
                 if let review = await Self.review(reviewID, sub: sub, session: session) {
                     Self.describe(review, sub: sub, into: content)
                 }
@@ -78,6 +92,9 @@ final class NotificationService: UNNotificationServiceExtension {
                let attachment = await Self.thumbnail(path: image, sub: sub, session: session) {
                 content.attachments = [attachment]
             }
+            // One of this review that arrived while this one was loading (in another process of
+            // the extension, which `ReviewTurns` does not see).
+            if review != nil, !Task.isCancelled { await Self.replaceEarlier(content, handed: nil) }
             self?.finish()
         }
     }
@@ -91,6 +108,10 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let handler = contentHandler, let content else { return }
         contentHandler = nil
         handler(content)
+        if let turn {
+            self.turn = nil
+            ReviewTurns.shared.leave(turn, requestID)
+        }
     }
 
     // MARK: Text
@@ -129,50 +150,40 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     /// Frigate sends a notification again when a review changes (more objects, a zone, a GenAI
-    /// summary): the new one takes the old one's place, quietly.
-    private static func replaceEarlier(_ content: UNMutableNotificationContent) async {
+    /// summary): the new one takes the old one's place, quietly. `handed`: the review's previous
+    /// notification, just handed to iOS by this process, which may not be listed as delivered yet.
+    private static func replaceEarlier(_ content: UNMutableNotificationContent, handed: String?) async {
         guard let review = content.userInfo["review"] as? String else { return }
         let center = UNUserNotificationCenter.current()
-        let earlier = await center.deliveredNotifications()
-            .filter { $0.request.content.userInfo["review"] as? String == review }
-            .map(\.request.identifier)
+        func delivered() async -> Set<String> {
+            Set(await center.deliveredNotifications()
+                .filter { $0.request.content.userInfo["review"] as? String == review }
+                .map(\.request.identifier))
+        }
+        var earlier = await delivered()
+        if let handed, !earlier.contains(handed) {
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(100))
+                earlier.formUnion(await delivered())
+                if earlier.contains(handed) { break }
+            }
+            earlier.insert(handed)
+        }
         guard !earlier.isEmpty else { return }
-        center.removeDeliveredNotifications(withIdentifiers: earlier)
+        center.removeDeliveredNotifications(withIdentifiers: Array(earlier))
         content.sound = nil
     }
 
     // MARK: Frigate
 
-    private static func session(_ sub: PushShared.Subscription) -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 5
-        var headers = sub.headers ?? [:]
-        // Frigate's sign-in, next to a proxy's sign-in cookies from the app.
-        if let token = sub.authToken { headers["Cookie"] = [headers["Cookie"], "frigate_token=\(token)"].compactMap { $0 }.joined(separator: "; ") }
-        if !headers.isEmpty { config.httpAdditionalHeaders = headers }
-        return URLSession(configuration: config, delegate: TLSDelegate(sub), delegateQueue: nil)
-    }
-
-    /// From the first of the server's addresses that answers.
-    private static func fetch(_ path: String, sub: PushShared.Subscription, session: URLSession) async -> Data? {
-        for base in sub.urls {
-            guard !Task.isCancelled, var url = URL(string: base) else { continue }
-            url.append(path: path.hasPrefix("/") ? String(path.dropFirst()) : path)
-            if let (data, response) = try? await session.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200 {
-                return data
-            }
-        }
-        return nil
-    }
-
-    private static func review(_ id: String, sub: PushShared.Subscription, session: URLSession) async -> [String: Any]? {
-        guard let data = await fetch("api/review/\(id)", sub: sub, session: session) else { return nil }
+    private static func review(_ id: String, sub: PushShared.Subscription, session: ServerSession) async -> [String: Any]? {
+        guard let data = try? await session.data("api/review/\(id)") else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     /// As JPEG: notifications show no WebP.
-    private static func thumbnail(path: String, sub: PushShared.Subscription, session: URLSession) async -> UNNotificationAttachment? {
-        guard let data = await fetch(path, sub: sub, session: session),
+    private static func thumbnail(path: String, sub: PushShared.Subscription, session: ServerSession) async -> UNNotificationAttachment? {
+        guard let data = try? await session.data(path),
               let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) else { return nil }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
         guard (try? jpeg.write(to: file)) != nil else { return nil }
@@ -181,56 +192,47 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 }
 
-/// Answers the TLS challenges the app answers for this server: its client certificate for a proxy
-/// that asks for one (the app's `ClientCertificate`), and a server certificate the user trusted in
-/// the app, such as the one Frigate makes itself for port 8971 (`ServerTrust`). Only for the
-/// server's own addresses; everything else gets the system's handling.
-private final class TLSDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
-    private let sub: PushShared.Subscription
-    private let hosts: Set<String>
-    /// Read once, on the session's serial delegate queue.
-    private lazy var identity: SecIdentity? = Self.importIdentity(sub)
+/// The notifications of one review, handled one after the other.
+///
+/// Frigate sends a review again when it changes, and with its cooldown at 0 the "new" and the
+/// "update" (a second object, a zone) or the "end" arrive seconds apart. The later one replaced
+/// the earlier one only if iOS already listed that one as delivered. It may not yet, when the
+/// earlier one was handed over just now (iOS usually gives the extension one push at a time,
+/// the next right after), or is still loading its review and thumbnail; then both stayed.
+/// Now a later one waits until the earlier one was handed to iOS (at most 12 seconds), and
+/// removes it by its identifier, after giving iOS up to a second to list it.
+final class ReviewTurns: @unchecked Sendable {
+    static let shared = ReviewTurns()
 
-    init(_ sub: PushShared.Subscription) {
-        self.sub = sub
-        hosts = Set(sub.urls.compactMap { URL(string: $0)?.host?.lowercased() })
+    private let lock = NSLock()
+    /// Per review, its notifications being handled here, in order of arrival.
+    private var queues: [String: [String]] = [:]
+    /// Per review, the last notification handed to iOS, and when.
+    private var handed: [String: (id: String, at: Date)] = [:]
+
+    func enter(_ review: String, _ request: String) {
+        lock.withLock { queues[review, default: []].append(request) }
     }
 
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        let space = challenge.protectionSpace
-        guard hosts.contains(space.host.lowercased()) else { return completionHandler(.performDefaultHandling, nil) }
-        switch space.authenticationMethod {
-        case NSURLAuthenticationMethodClientCertificate:
-            guard let identity else { return completionHandler(.performDefaultHandling, nil) }
-            completionHandler(.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .forSession))
-        case NSURLAuthenticationMethodServerTrust:
-            if let trust = space.serverTrust, trusts(trust) {
-                completionHandler(.useCredential, URLCredential(trust: trust))
-            } else {
-                completionHandler(.performDefaultHandling, nil)
-            }
-        default:
-            completionHandler(.performDefaultHandling, nil)
+    /// Waits until the review's earlier notifications were handed to iOS; returns the last of
+    /// them when that was just now.
+    func wait(_ review: String, _ request: String) async -> String? {
+        let deadline = Date().addingTimeInterval(12)
+        while lock.withLock({ queues[review]?.first != request }), Date() < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return lock.withLock {
+            handed[review].flatMap { $0.id != request && Date().timeIntervalSince($0.at) < 30 ? $0.id : nil }
         }
     }
 
-    /// A certificate the system does not trust, but whose fingerprint the user trusted in the app.
-    private func trusts(_ trust: SecTrust) -> Bool {
-        guard let trusted = sub.trustedCertificates, !trusted.isEmpty,
-              !SecTrustEvaluateWithError(trust, nil),
-              let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else { return false }
-        let fingerprint = SHA256.hash(data: SecCertificateCopyData(leaf) as Data).map { String(format: "%02x", $0) }.joined()
-        return trusted.contains(fingerprint)
-    }
-
-    private static func importIdentity(_ sub: PushShared.Subscription) -> SecIdentity? {
-        guard let p12 = sub.clientCertificate else { return nil }
-        var options: [String: Any] = [kSecImportExportPassphrase as String: sub.clientCertificatePassword ?? ""]
-        if #available(iOS 18.0, macCatalyst 18.0, *) { options[kSecImportToMemoryOnly as String] = true }
-        var items: CFArray?
-        guard SecPKCS12Import(p12 as CFData, options as CFDictionary, &items) == errSecSuccess,
-              let ref = (items as? [[String: Any]])?.first?[kSecImportItemIdentity as String] else { return nil }
-        return (ref as! SecIdentity)
+    func leave(_ review: String, _ request: String) {
+        lock.withLock {
+            queues[review]?.removeAll { $0 == request }
+            if queues[review]?.isEmpty == true { queues[review] = nil }
+            let now = Date()
+            handed = handed.filter { now.timeIntervalSince($0.value.at) < 60 }
+            handed[review] = (request, now)
+        }
     }
 }

@@ -81,6 +81,41 @@ final class PreviewScrubber {
         seekNext()
     }
 
+    /// The rate the preview plays at while it follows a playing recording; 0 when it stands still.
+    private var followRate: Float = 0
+
+    /// Plays the preview along with a recording that plays at `rate`, from `wall`. Called about
+    /// once a second: it only seeks when the preview is in another hour or has drifted away,
+    /// so the recording keeps the decoders and the connection to itself.
+    func follow(_ wall: Double, rate: Float) {
+        guard client != nil else { return }
+        guard let p = previews.first(where: { wall >= $0.start && wall < $0.end }) else {
+            // The running hour: loose frames, one fetch whenever the nearest frame changes.
+            stopFollowing()
+            show(wall)
+            return
+        }
+        if let target = players[p.src], loadedSrc == p.src, player === target {
+            // A seek is on its way: it starts playing once it lands; asking again would only
+            // queue one seek after the other.
+            if seeking || pendingTime != nil { followRate = rate; return }
+            // Close enough: play on from here, without a seek.
+            if showing, abs(target.currentTime().seconds - (wall - p.start)) < 3 {
+                followRate = rate
+                if target.rate != rate { target.rate = rate }
+                return
+            }
+        }
+        followRate = rate
+        show(wall)
+    }
+
+    /// Stops a preview that follows a recording, e.g. when the recording pauses.
+    func stopFollowing() {
+        followRate = 0
+        for p in players.values where p.rate != 0 { p.pause() }
+    }
+
     /// Hides the preview, e.g. once the full-quality video has arrived.
     func hide() {
         showing = false
@@ -103,8 +138,9 @@ final class PreviewScrubber {
                 guard let self else { return }
                 self.seeking = false
                 if done, self.loadedSrc == src {
-                    if self.player !== target { self.player = target }
+                    if self.player !== target { self.player.pause(); self.player = target }
                     if self.loadedSrc != nil { self.showing = true }
+                    if self.followRate > 0 { target.rate = self.followRate }
                 }
                 self.seekNext()
             }

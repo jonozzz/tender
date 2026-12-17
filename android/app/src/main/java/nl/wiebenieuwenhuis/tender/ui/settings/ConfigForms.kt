@@ -8,6 +8,17 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -32,10 +46,17 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.Pin
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Waves
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +138,17 @@ sealed class FieldKind {
     data class Labels(val options: List<String>, val display: (String) -> String) : FieldKind()
     /** An email address, on one line. */
     data class Email(val placeholder: String) : FieldKind()
+    /** Free text over several lines (a GenAI prompt); left empty, Frigate uses its own. */
+    data class Prompt(val placeholder: String) : FieldKind()
+    /** One of a few values, picked from a menu: (value in the config, what the menu shows). */
+    data class Choice(val options: List<Pair<String, String>>) : FieldKind()
+    /** Text on one line (a plate format, a language code); left empty, the key is removed. */
+    data class Text(val placeholder: String) : FieldKind()
+    /**
+     * A password Frigate keeps to itself: /api/config gives only [GenAI.SAVED_KEY] for a saved one,
+     * so the field starts empty and sends something only when one is typed.
+     */
+    data object Password : FieldKind()
 }
 
 /** A setting in a form, at a dotted path under the section ("retain.default"). */
@@ -130,6 +162,7 @@ data class ConfigField(
     /** What Frigate uses when the config does not set it. */
     val defaultNumber: Double? = null,
     val defaultBool: Boolean? = null,
+    val defaultText: String? = null,
     /** Shown only while the toggle at this path is on (an alert's labels while alerts are on). */
     val shownWhen: String? = null,
 )
@@ -146,7 +179,7 @@ object ConfigTopics {
     /** Sections whose global value is every camera's default: a global change goes to all cameras. */
     private val cameraDefaults = setOf("detect", "objects", "motion", "record", "snapshots", "review", "audio", "notifications", "ffmpeg")
     private val cameraSections = setOf("detect", "record", "snapshots", "motion", "objects", "review", "audio", "notifications",
-        "live", "birdseye", "face_recognition", "lpr", "semantic_search", "mqtt", "onvif", "zones", "ui")
+        "live", "birdseye", "face_recognition", "lpr", "semantic_search", "audio_transcription", "mqtt", "onvif", "zones", "ui", "timestamp_style")
 
     fun topic(section: String, camera: String?): String? {
         if (camera != null) return if (section in cameraSections) "config/cameras/$camera/$section" else null
@@ -290,29 +323,22 @@ object ServerSections {
                 ConfigField("cooldown", L(R.string.settings_cooldown), FieldKind.Number("s", 10.0, 0.0, 3600.0)),
             ) + email))
         }
-        // Enrichments: one switch each; semantic search and face recognition load a model at start.
-        "semantic_search", "face_recognition", "lpr" -> {
-            val title = enrichmentTitle(section)
-            FormSpec(title) { _ ->
-                listOf(ConfigGroup(fields = listOf(ConfigField("enabled", title, FieldKind.Toggle, restart = section != "lpr"))))
-            }
-        }
+        // Paths from the root of the config: GenAI's object descriptions and review summaries.
+        GenAI.SECTION -> FormSpec(L(R.string.genai_title), L(R.string.genai_intro)) { config -> GenAI.formGroups(config) }
+        "semantic_search", "face_recognition", "lpr", "audio_transcription", "classification" -> EnrichmentSections.spec(section, camera)
+        "birdseye", "live", "timestamp_style", "onvif" -> CameraSections.spec(section, camera)
         else -> FormSpec(Format.prettyName(section)) { _ -> emptyList() }
     }
 
-    fun enrichmentTitle(section: String): String = when (section) {
-        "semantic_search" -> L(R.string.settings_semantic_search)
-        "face_recognition" -> L(R.string.settings_face_recognition)
-        else -> L(R.string.settings_lpr)
-    }
 }
 
 /** The value in the config for a field, or its default. */
 private fun valueOf(raw: JsonElement?, field: ConfigField): ConfigValue = when (field.kind) {
     FieldKind.Toggle -> ConfigValue.B(raw.bool() ?: field.defaultBool ?: false)
     is FieldKind.Number -> ConfigValue.N(raw.dbl() ?: field.defaultNumber ?: 0.0)
-    is FieldKind.Labels -> ConfigValue.Labels((raw.strings() ?: emptyList()).sorted())
-    is FieldKind.Email -> ConfigValue.Text(raw.str() ?: "")
+    is FieldKind.Labels -> ConfigValue.Labels((raw.strings() ?: raw.str()?.let { listOf(it) } ?: emptyList()).sorted())
+    is FieldKind.Email, is FieldKind.Prompt, FieldKind.Password -> ConfigValue.Text(raw.str() ?: "")
+    is FieldKind.Choice, is FieldKind.Text -> ConfigValue.Text(raw.str() ?: field.defaultText ?: "")
 }
 
 /** A section of the config as a form, for all cameras or one. */
@@ -331,8 +357,12 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
     val scope = rememberCoroutineScope()
     val isAdmin = conn?.isAdmin ?: true
 
-    fun sectionNode(c: JsonObject?): JsonElement? =
-        if (camera != null) c["cameras"][camera][route.section] else c[route.section]
+    val fromRoot = route.section == GenAI.SECTION
+    fun sectionNode(c: JsonObject?): JsonElement? = when {
+        fromRoot -> c
+        camera != null -> c["cameras"][camera][route.section]
+        else -> c[route.section]
+    }
 
     suspend fun load() {
         val client = conn?.client ?: return
@@ -356,7 +386,7 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
 
     // For a global form: cameras whose value differs from the saved global one, so a global change
     // does not reach them. (Frigate's /api/config is resolved: every camera carries every section.)
-    val overriding: List<String> = if (camera != null) emptyList() else config["cameras"].obj()?.mapNotNull { (name, raw) ->
+    val overriding: List<String> = if (camera != null || fromRoot) emptyList() else config["cameras"].obj()?.mapNotNull { (name, raw) ->
         val node = raw[route.section] ?: return@mapNotNull null
         val differs = fields.any { f ->
             val v = node.at(f.path)
@@ -369,9 +399,15 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
         val client = conn?.client ?: return
         saving = true; savingRestart = restart
         val node = mutableMapOf<String, Any?>()
-        for (f in changed) values[f.path]?.let { node.setNested(f.path, it.json) }
-        val data: Map<String, Any?> = if (camera != null) mapOf("cameras" to mapOf(camera to mapOf(route.section to node)))
-            else mapOf(route.section to node)
+        for (f in changed) values[f.path]?.let { v ->
+            // Spaces stay while typing (a time format has them); the ends are trimmed here.
+            node.setNested(f.path, if (f.kind is FieldKind.Text && v is ConfigValue.Text) v.value.trim() else v.json)
+        }
+        val data: Map<String, Any?> = when {
+            fromRoot -> node
+            camera != null -> mapOf("cameras" to mapOf(camera to mapOf(route.section to node)))
+            else -> mapOf(route.section to node)
+        }
         val restartNeeded = needsRestart
         scope.launch {
             try {
@@ -415,6 +451,7 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (fromRoot) GenAIProvidersCard(route.serverId)
             if (config == null) {
                 LoadingBox()
             } else {
@@ -425,7 +462,7 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
                             Revealed(shown(field)) {
                                 Column {
                                     if (i > 0) RowDivider()
-                                    FieldRow(field, values[field.path], values[field.path] != original[field.path], isAdmin) { values[field.path] = it }
+                                    FieldRow(field, values[field.path], original[field.path], isAdmin) { values[field.path] = it }
                                 }
                             }
                         }
@@ -433,6 +470,8 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
                     group.fields.filter { it.footer != null }.forEach { Revealed(shown(it)) { Footnote(it.footer!!) } }
                 }
                 if (route.section == "ui" && camera != null) CameraPlaceCard(route.serverId, camera)
+                if (route.section == "semantic_search" && camera == null) { ReindexCard(route.serverId); TriggersCard(route.serverId) }
+                if (route.section == "lpr" && camera == null) PlateListsCard(route.serverId)
             }
         }
     }
@@ -440,7 +479,8 @@ fun ConfigFormScreen(route: ConfigSectionRoute) {
 }
 
 @Composable
-private fun FieldRow(field: ConfigField, value: ConfigValue?, changed: Boolean, enabled: Boolean, set: (ConfigValue) -> Unit) {
+private fun FieldRow(field: ConfigField, value: ConfigValue?, original: ConfigValue?, enabled: Boolean, set: (ConfigValue) -> Unit) {
+    val changed = value != original
     when (val kind = field.kind) {
         FieldKind.Toggle -> ToggleRow(field.title, (value as? ConfigValue.B)?.value ?: false, { set(ConfigValue.B(it)) },
             enabled = enabled, highlighted = changed)
@@ -476,6 +516,71 @@ private fun FieldRow(field: ConfigField, value: ConfigValue?, changed: Boolean, 
             placeholder = { Text(kind.placeholder) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
         )
+        is FieldKind.Prompt -> OutlinedTextField(
+            (value as? ConfigValue.Text)?.value ?: "", { set(ConfigValue.Text(it)) },
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            enabled = enabled, minLines = 3, maxLines = 12,
+            label = { Text(field.title, color = if (changed) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
+            placeholder = { Text(kind.placeholder) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        is FieldKind.Choice -> {
+            val current = (value as? ConfigValue.Text)?.value ?: ""
+            var open by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = enabled) { open = true }
+                    .padding(horizontal = 14.dp, vertical = 8.dp).dimmed(!enabled),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(field.title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge,
+                    color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                Box {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // A value the menu does not offer (a provider since removed) shows as it is.
+                        Text(kind.options.firstOrNull { it.first == current }?.second ?: current,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Icon(Icons.Filled.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                        for ((option, label) in kind.options) DropdownMenuItem(
+                            text = { Text(label) },
+                            trailingIcon = { if (option == current) Icon(Icons.Filled.Check, null) },
+                            onClick = { open = false; set(ConfigValue.Text(option)) },
+                        )
+                    }
+                }
+            }
+        }
+        is FieldKind.Text -> OutlinedTextField(
+            (value as? ConfigValue.Text)?.value ?: "", { set(ConfigValue.Text(it)) },
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            enabled = enabled, singleLine = true,
+            label = { Text(field.title, color = if (changed) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
+            placeholder = { Text(kind.placeholder) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+        )
+        FieldKind.Password -> {
+            val saved = original == ConfigValue.Text(GenAI.SAVED_KEY)
+            var shown by remember { mutableStateOf(false) }
+            OutlinedTextField(
+                (value as? ConfigValue.Text)?.value?.takeIf { it != GenAI.SAVED_KEY } ?: "",
+                // Emptied again: the saved one stays.
+                { set(ConfigValue.Text(if (it.isEmpty() && saved) GenAI.SAVED_KEY else it)) },
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                enabled = enabled, singleLine = true,
+                label = { Text(field.title, color = if (changed) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
+                placeholder = { if (saved) Text(stringResource(R.string.genai_saved)) },
+                visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                trailingIcon = {
+                    IconButton(onClick = { shown = !shown }) {
+                        Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = stringResource(if (shown) R.string.hide_password else R.string.show_password))
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -521,7 +626,8 @@ fun SaveBar(
     }
 }
 
-/** − value +, for days, seconds and other numbers. */
+/** − value +, for days, seconds and other numbers. A tap on the value lets you type it, for a jump
+ *  the buttons would take long for (1000 px to 100). */
 @Composable
 fun NumberStepper(
     value: Double,
@@ -535,19 +641,80 @@ fun NumberStepper(
 ) {
     // Steps of 0.05 add up to 0.30000000000000004 otherwise.
     fun round(v: Double) = Math.round(v * 10000) / 10000.0
+    // Scores are typed as a percentage, as they are shown.
+    val scale = if (unit == "score") 100.0 else 1.0
+    var editing by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(TextFieldValue("")) }
+    val focus = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf("") }
+    // The value the field last passed on: anything else (Undo, − or +) closes the field.
+    var expected by remember { mutableStateOf(value) }
+    LaunchedEffect(value) { if (editing && value != expected) editing = false }
+    // A typed number within the limits counts at once, so closing the keyboard any way keeps it.
+    fun typed(t: String) {
+        val n = (t.replace(',', '.').trim().toDoubleOrNull() ?: return) / scale
+        val r = if (step >= 1) Math.rint(n) else Math.round(n * 100) / 100.0
+        if (r in min..max && r != value) { expected = r; set(r) }
+    }
+    fun commit() {
+        if (!editing) return
+        editing = false
+        val typed = text.text.replace(',', '.').trim().toDoubleOrNull() ?: return
+        var n = typed / scale
+        // Whole steps take whole numbers; finer ones keep two decimals.
+        n = if (step >= 1) Math.rint(n) else Math.round(n * 100) / 100.0
+        n = n.coerceIn(min, max)
+        if (n != value) set(n)
+    }
+    val color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)).dimmed(!enabled),
+        Modifier.border(1.dp, if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .dimmed(!enabled),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { set(round(maxOf(min, value - step))) }, enabled = enabled && value > min, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Outlined.Remove, stringResource(R.string.settings_less))
         }
-        Text(
-            stepperLabel(value, unit), Modifier.widthIn(min = 64.dp),
-            style = MaterialTheme.typography.bodyMedium.merge(MonoDigits), fontWeight = FontWeight.SemiBold, maxLines = 1,
-            color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        val style = MaterialTheme.typography.bodyMedium.merge(MonoDigits).copy(fontWeight = FontWeight.SemiBold, color = color,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (editing) {
+            Row(Modifier.widthIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                BasicTextField(
+                    text, { text = it; typed(it.text) },
+                    Modifier.width(IntrinsicSize.Min).widthIn(min = 24.dp).focusRequester(focus)
+                        .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) commit() },
+                    textStyle = style, singleLine = true,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commit() }),
+                    // Empty, with the current value as the hint: typing replaces it at once.
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (text.text.isEmpty()) Text(hint, style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
+                            inner()
+                        }
+                    },
+                )
+                val typedUnit = when (unit) { "score" -> "%"; "", "d" -> null; else -> unit }
+                typedUnit?.let { Text(" $it", style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        } else {
+            Text(
+                stepperLabel(value, unit),
+                Modifier.widthIn(min = 64.dp).clickable(enabled = enabled) {
+                    val n = value * scale
+                    val start = if (n == Math.rint(n)) n.toLong().toString() else n.toString()
+                    hint = start
+                    expected = value
+                    text = TextFieldValue("")
+                    hadFocus = false
+                    editing = true
+                },
+                style = style, maxLines = 1,
+            )
+        }
         IconButton(onClick = { set(round(minOf(max, value + step))) }, enabled = enabled && value < max, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Outlined.Add, stringResource(R.string.settings_more))
         }
@@ -571,7 +738,7 @@ fun SectionLinks(serverId: String, camera: String?, config: JsonObject?) {
     val nav = LocalNav.current
     fun on(section: String): String =
         config[section]["enabled"].bool()?.let { L(if (it) R.string.settings_on else R.string.settings_off) } ?: ""
-    val rows = listOf(
+    val rows = mutableListOf(
         Triple(Icons.Outlined.Photo, "snapshots", R.string.settings_snapshots),
         Triple(Icons.Outlined.CenterFocusStrong, "detect", R.string.settings_object_detection),
         Triple(Icons.AutoMirrored.Outlined.Label, "objects", R.string.settings_objects),
@@ -579,30 +746,26 @@ fun SectionLinks(serverId: String, camera: String?, config: JsonObject?) {
         Triple(Icons.Outlined.Visibility, "review", R.string.settings_review),
         Triple(Icons.Outlined.Hearing, "audio", R.string.settings_audio_detection),
         Triple(Icons.Outlined.Notifications, "notifications", R.string.settings_notifications),
+        Triple(Icons.Outlined.Apps, "birdseye", R.string.cam_birdseye),
+        Triple(Icons.Outlined.SmartDisplay, "live", R.string.cam_live_playback),
+        Triple(Icons.Outlined.Schedule, "timestamp_style", R.string.cam_timestamp_style),
     )
+    if (camera != null) rows.add(Triple(Icons.Outlined.OpenWith, "onvif", R.string.cam_onvif))
+    // A camera's own enrichment settings, while the enrichment is on for the server.
+    val server = AppModel.connection(serverId)?.config
+    if (camera != null && server != null) {
+        if (server.faceRecognition) rows.add(Triple(Icons.Outlined.Face, "face_recognition", R.string.settings_face_recognition))
+        if (server.platesOnServer) rows.add(Triple(Icons.Outlined.Pin, "lpr", R.string.settings_lpr))
+        if (server.audioTranscription) rows.add(Triple(Icons.Outlined.RecordVoiceOver, "audio_transcription", R.string.enrich_audio_transcription))
+    }
     for ((icon, section, title) in rows) {
         RowDivider()
-        val value = if (section == "objects" || section == "review") "" else on(section)
+        val value = if (section in setOf("objects", "review", "face_recognition", "lpr", "audio_transcription", "live", "timestamp_style", "onvif")) "" else on(section)
         SettingsRow(icon, stringResource(title), value) { nav.navigate(ConfigSectionRoute(serverId, section, camera)) }
     }
-}
-
-/** Enrichments live in separate top-level sections; one screen with a form per section. */
-@Composable
-fun EnrichmentsScreen(route: EnrichmentsRoute) {
-    val nav = LocalNav.current
-    ScreenScaffold(stringResource(R.string.settings_enrichments)) { inner ->
-        SettingsPage(inner) {
-            Text(stringResource(R.string.settings_enrichments_intro), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SectionCard {
-                listOf(Icons.Outlined.Search to "semantic_search", Icons.Outlined.Face to "face_recognition", Icons.Outlined.Pin to "lpr")
-                    .forEachIndexed { i, (icon, section) ->
-                        if (i > 0) RowDivider()
-                        SettingsRow(icon, ServerSections.enrichmentTitle(section)) { nav.navigate(ConfigSectionRoute(route.serverId, section)) }
-                    }
-            }
-        }
+    if (camera != null && server?.semanticSearch == true && AppModel.connection(serverId)?.isAdmin == true) {
+        RowDivider()
+        SettingsRow(Icons.Outlined.Bolt, stringResource(R.string.triggers_title)) { nav.navigate(TriggersRoute(serverId, camera)) }
     }
 }
 

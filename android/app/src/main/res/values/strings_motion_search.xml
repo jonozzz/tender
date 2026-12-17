@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Motion Search (Frigate 0.18) -->
+    <string name="motion_search">Motion Search</string>
+    <string name="motion_search_new">New Search</string>
+    <string name="motion_search_camera_options">Camera options</string>
+    <string name="motion_search_description">Draw a polygon to define the region of interest, and specify a time range to search for motion changes within that region.</string>
+    <string name="motion_search_undo">Undo last point</string>
+    <string name="motion_search_reset">Reset polygon</string>
+    <string name="motion_search_draw_hint">Tap the picture to add points. Tap the first point to close the polygon.</string>
+    <string name="motion_search_edit_hint">Drag a point to move it; long-press a point to remove it.</string>
+    <string name="motion_search_close_polygon">Close the polygon</string>
+    <string name="motion_search_point">Point %1$d</string>
+    <string name="motion_search_range">Search Range</string>
+    <string name="motion_search_start_time">Start time</string>
+    <string name="motion_search_end_time">End time</string>
+    <string name="motion_search_invalid_range">End time must be after start time</string>
+    <string name="motion_search_settings">Search Settings</string>
+    <string name="motion_search_threshold">Sensitivity Threshold</string>
+    <string name="motion_search_threshold_desc">Lower values detect smaller changes (1-255)</string>
+    <string name="motion_search_min_area">Minimum Change Area</string>
+    <string name="motion_search_min_area_desc">Minimum size of a single moving region, as a percentage of the region of interest</string>
+    <string name="motion_search_parallel">Parallel mode</string>
+    <string name="motion_search_parallel_desc">Scan multiple recording ranges at the same time (faster; uses more decoding resources)</string>
+    <string name="motion_search_max_results">Maximum Results</string>
+    <string name="motion_search_max_results_desc">Stop after this many matching timestamps</string>
+    <string name="motion_search_start">Start Search</string>
+    <string name="motion_search_polygon_too_small">Polygon must have at least 3 points</string>
+    <string name="motion_search_close_hint">Tap the first point to close the polygon.</string>
+    <string name="motion_search_scanning">Scanning %1$s</string>
+    <string name="motion_search_in_progress">Search in progress.</string>
+    <string name="motion_search_cancelled">Search cancelled</string>
+    <string name="motion_search_complete">Search complete</string>
+    <string name="motion_search_metrics">Search Metrics</string>
+    <string name="motion_search_segments_scanned">Segments scanned</string>
+    <string name="motion_search_processed">Processed</string>
+    <string name="motion_search_skipped_inactive">Skipped (no activity)</string>
+    <string name="motion_search_skipped_heatmap">Skipped (no ROI overlap)</string>
+    <string name="motion_search_fallback">Fallback full-range scan</string>
+    <string name="motion_search_frames_decoded">Frames decoded</string>
+    <string name="motion_search_time">Search time</string>
+    <string name="motion_search_segment_errors">Segment errors</string>
+    <string name="motion_search_no_changes">No pixel changes detected in the selected region</string>
+    <string name="motion_search_jump">Jump to this time</string>
+    <string name="motion_search_already_running">You already have a motion search running. Wait for it to finish or cancel it.</string>
+    <string name="motion_search_too_many">Too many motion searches are running. Try again when one finishes.</string>
+    <string name="motion_search_failed">Search failed: %1$s</string>
+    <string name="motion_search_unknown_error">Unknown error</string>
+    <plurals name="motion_search_points">
+        <item quantity="one">%1$d point</item>
+        <item quantity="other">%1$d points</item>
+    </plurals>
+    <plurals name="motion_search_found">
+        <item quantity="one">Found %1$d motion change</item>
+        <item quantity="other">Found %1$d motion changes</item>
+    </plurals>
+</resources>

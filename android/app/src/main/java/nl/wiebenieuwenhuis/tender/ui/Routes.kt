@@ -26,9 +26,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A camera's live view. `fill`: opens with the video filling the window (tablet), for the next
- * camera picked with the arrow keys while the previous one filled it.
+ * camera picked with the arrow keys or swiped to while the previous one filled it. `turned`: the
+ * same on a phone turned sideways by the full-screen button, which stays in full screen.
  */
-@Serializable data class CameraRoute(val serverId: String, val camera: String, val fill: Boolean = false)
+@Serializable data class CameraRoute(val serverId: String, val camera: String, val fill: Boolean = false, val turned: Boolean = false)
 
 /** A camera's debug view: Frigate's annotated stream and the objects it tracks now. */
 @Serializable data class CameraDebugRoute(val serverId: String, val camera: String)
@@ -86,6 +87,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Adding a camera (admin), as Frigate 0.17's camera wizard. */
 @Serializable data class CameraWizardRoute(val serverId: String)
+
+/** Frigate's Motion Search on one camera, with the range to start from (epoch seconds). */
+@Serializable data class MotionSearchRoute(val serverId: String, val camera: String, val start: Double, val end: Double)
 
 /**
  * Zones and masks of a camera, drawn on its picture (admin). `kind`: "zone", "motion_mask" or

@@ -72,6 +72,8 @@
     <string name="tile_whole_picture_info">A csempék megtartják a kamera saját képarányát, ahelyett hogy azonos méretre lennének vágva. A széles kamerák két oszlopot, az állók két sort foglalnak el, ahogy a Frigate-ben.</string>
     <string name="live_labels">Feliratok az élő videón</string>
     <string name="live_labels_info">Az óra, a rögzítési állapot, a kikapcsolt-jelzések, az objektumikonok és a mozgásjelző pont az élő képen, a csempéken és a kamera élő nézetében. A képbe égetett időt maga a kamera adja.</string>
+    <string name="keep_screen_on">Képernyő ébren tartása</string>
+    <string name="keep_screen_on_info">A képernyő nem sötétül el és nem zárolódik, amíg az Élő vagy egy kamera élő nézete nyitva van.</string>
     <string name="alerts">Riasztások</string>
     <string name="show_recent_alerts">Legutóbbi riasztások megjelenítése</string>
     <string name="show_recent_alerts_info">Az elmúlt nap nem áttekintett riasztásait mutatja az Élő nézet tetején.</string>

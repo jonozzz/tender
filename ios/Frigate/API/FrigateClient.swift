@@ -275,6 +275,7 @@ final class FrigateClient: @unchecked Sendable {
     func markViewed(_ ids: [String]) async throws {
         guard !ids.isEmpty else { return }
         try await post("api/reviews/viewed", json: ["ids": ids, "reviewed": true])
+        await WidgetSync.reviewsChanged()
     }
 
     // MARK: Exports
@@ -636,6 +637,40 @@ final class FrigateClient: @unchecked Sendable {
     /// Plates Frigate's license plate recognition has read.
     func recognizedPlates() async throws -> [String] { try await get([String].self, "api/recognized_license_plates") }
 
+    // MARK: Triggers
+
+    /// When each of a camera's triggers last fired, and for which tracked object. Empty when the
+    /// camera has none yet (Frigate answers 404 then). Admin only.
+    func triggerStatus(camera: String) async -> [String: (date: Date?, eventID: String?)] {
+        guard let data = try? await data("api/triggers/status/\(camera)"),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let triggers = obj["triggers"] as? [String: [String: Any]] else { return [:] }
+        return triggers.mapValues { t in
+            ((t["last_triggered"] as? Double).map { Date(timeIntervalSince1970: $0) }, t["triggering_event_id"] as? String)
+        }
+    }
+
+    /// Makes the search data Frigate compares tracked objects with: from the text of a description
+    /// trigger, or the picture of a thumbnail trigger (`data` is the tracked object's id). A new
+    /// trigger is POSTed, an existing one PUT, as Frigate's Triggers page does. Admin only.
+    func saveTriggerEmbedding(camera: String, name: String, type: String, data: String, threshold: Double, isNew: Bool) async throws {
+        let body: [String: Any] = ["type": type, "data": data, "threshold": threshold]
+        let reply = isNew
+            ? try await send("POST", "api/trigger/embedding", query: ["camera_name": camera, "name": name], json: body)
+            : try await send("PUT", "api/trigger/embedding/\(camera)/\(name)", json: body)
+        try Self.requireSuccess(reply)
+    }
+
+    func deleteTriggerEmbedding(camera: String, name: String) async throws {
+        try Self.requireSuccess(try await send("DELETE", "api/trigger/embedding/\(camera)/\(name)", json: nil))
+    }
+
+    /// Frigate's trigger calls answer 200 with `"success": false` (or nothing) when they fail.
+    private static func requireSuccess(_ reply: Data) throws {
+        let obj = try? JSONSerialization.jsonObject(with: reply) as? [String: Any]
+        guard obj?["success"] as? Bool == true else { throw FrigateError.http(400, obj?["message"] as? String) }
+    }
+
     /// The review item an object belongs to, for playing its video.
     func review(forEvent id: String) async throws -> ReviewItem {
         await withReviewedStatus(try await get(ReviewItem.self, "api/review/event/\(id)"))
@@ -756,6 +791,23 @@ final class FrigateClient: @unchecked Sendable {
         return ((d["context_size"] as? NSNumber)?.intValue ?? 0) >= 32000
     }
 
+    /// The models each GenAI provider serves, by the provider's name in the config (Frigate 0.18).
+    func genaiModels() async -> [String: [String]] {
+        guard let data = try? await data("api/genai/models"),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return obj.compactMapValues { ($0 as? [String: Any])?["models"] as? [String] }
+    }
+
+    /// Asks a GenAI provider which models it serves, with settings that need not be saved yet, as
+    /// Frigate's web interface does (POST /api/genai/probe, admins). With the provider's `name`,
+    /// Frigate fills in its saved API key for `GenAI.savedKey`. Throws with Frigate's message.
+    func probeGenAI(_ body: [String: Any]) async throws -> [String] {
+        let data = try await post("api/genai/probe", json: body)
+        let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if obj?["success"] as? Bool == true, let models = obj?["models"] as? [String] { return models }
+        throw FrigateError.http(400, obj?["message"] as? String)
+    }
+
     // MARK: Notices (Frigate 0.19; admins)
 
     /// Active notices, errors first; with `hidden`, also the acknowledged and muted ones.
@@ -790,6 +842,8 @@ final class FrigateClient: @unchecked Sendable {
 
     /// Cases for exports came with Frigate 0.18.
     var servesCases: Bool { versionAtLeast(0, 18) }
+    /// Motion search (a region of a camera's picture over a time range) came with Frigate 0.18.
+    var servesMotionSearch: Bool { versionAtLeast(0, 18) }
 
     private func versionAtLeast(_ major: Int, _ minor: Int) -> Bool {
         let parts = (version ?? "").split(separator: "-").first?.split(separator: ".").compactMap { Int($0) } ?? []

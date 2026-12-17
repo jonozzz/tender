@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roles_title">Roles</string>
+    <string name="roles_add">Add role</string>
+    <string name="roles_intro">A viewer role decides which cameras someone may see. Give a user the role under Users.</string>
+    <string name="roles_none">No custom roles yet.</string>
+    <string name="roles_name_rule">Only letters, numbers, periods and underscores.</string>
+    <string name="roles_name_taken">A role with this name already exists.</string>
+    <string name="roles_new">New role</string>
+    <string name="roles_name_placeholder">e.g. family</string>
+    <string name="roles_cameras_footer">Someone with this role sees only these cameras. Pick at least one.</string>
+    <string name="roles_delete">Delete role</string>
+    <string name="roles_delete_message">Users with this role become viewers, who see every camera.</string>
+    <string name="triggers_title">Triggers</string>
+    <string name="triggers_add">Add trigger</string>
+    <string name="triggers_card_footer">Frigate acts when a tracked object looks like a chosen thumbnail or matches a description.</string>
+    <string name="triggers_intro">Frigate acts when a tracked object on %1$s looks like a chosen thumbnail or matches a description.</string>
+    <string name="triggers_needs_search">Semantic search must be on to use triggers.</string>
+    <string name="triggers_none">No triggers for this camera yet.</string>
+    <string name="triggers_never">Never</string>
+    <string name="triggers_last">Last triggered: %1$s</string>
+    <string name="triggers_action_notification">Send a notification</string>
+    <string name="triggers_action_sub_label">Add a sub label</string>
+    <string name="triggers_action_attribute">Add an attribute</string>
+    <string name="triggers_name_short">At least 2 characters.</string>
+    <string name="triggers_name_taken">A trigger with this name already exists for this camera.</string>
+    <string name="triggers_new">New trigger</string>
+    <string name="triggers_trigger">Trigger</string>
+    <string name="triggers_name_placeholder">e.g. Delivery van</string>
+    <string name="triggers_content">Content</string>
+    <string name="triggers_text_placeholder">e.g. a white van in the driveway</string>
+    <string name="triggers_thumbnail_footer">Frigate fires when a tracked object looks like this one. Shown are the latest 100 objects of this camera; for an older one, use Add trigger on the object in Explore.</string>
+    <string name="triggers_text_footer">Frigate fires when the description of a tracked object is like this text.</string>
+    <string name="triggers_when_fires">When it fires</string>
+    <string name="triggers_actions_footer">A higher threshold needs a closer match. Frigate always sends an MQTT message; a sub label adds the trigger\'s name to the object\'s label, an attribute stores it with the object for searching.</string>
+    <string name="triggers_delete">Delete trigger</string>
+    <string name="triggers_chosen_object">Chosen object</string>
+    <string name="triggers_search_placeholder">Search by object or sub label</string>
+    <string name="triggers_no_objects">No tracked objects for this camera yet.</string>
+    <string name="triggers_nothing_found">Nothing found.</string>
+</resources>

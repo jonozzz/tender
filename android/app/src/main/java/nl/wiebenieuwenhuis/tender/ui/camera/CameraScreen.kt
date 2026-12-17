@@ -118,6 +118,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import nl.wiebenieuwenhuis.tender.ui.components.onTvFocusMoved
 import nl.wiebenieuwenhuis.tender.ui.components.Tv
 import androidx.compose.ui.focus.focusRequester
@@ -169,6 +176,7 @@ import nl.wiebenieuwenhuis.tender.ui.ItemCache
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.PlaybackRoute
 import nl.wiebenieuwenhuis.tender.ui.components.EmptyState
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 import nl.wiebenieuwenhuis.tender.ui.components.LabelIcon
 import nl.wiebenieuwenhuis.tender.ui.tv.TvCameraOverlay
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -209,6 +217,7 @@ import java.util.Date
  */
 @Composable
 fun CameraScreen(route: CameraRoute) {
+    KeepScreenOn(AppModel.keepScreenOn)
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -270,7 +279,9 @@ fun CameraScreen(route: CameraRoute) {
     // Swapped for the next camera with the arrow keys while filling the window: that one fills
     // it too, so leaving does not bring the bars back.
     var handingOverFill by remember { mutableStateOf(false) }
-    var turnedForFullscreen by remember { mutableStateOf(false) } // phone turned by the button
+    var turnedForFullscreen by remember { mutableStateOf(route.turned) } // phone turned by the button
+    // Swapped for another camera while turned by the button: that one stays in full screen.
+    var handingOverTurn by remember { mutableStateOf(false) }
     val landscapeLayout = phoneLandscape || (wide && filling) || tv
 
     var canTalk by remember { mutableStateOf(false) }
@@ -389,7 +400,7 @@ fun CameraScreen(route: CameraRoute) {
                 setSystemBars(hidden = false)
                 AppChrome.immersive = false
             }
-            MainActivity.current?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (!handingOverTurn) MainActivity.current?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -457,11 +468,13 @@ fun CameraScreen(route: CameraRoute) {
 
     /**
      * Keyboard (Esc is Back, see MainActivity): the left and right arrows open the previous and next camera in Live's order (around the end
-     * to the other end), in place of this one, so Back still returns to where it was opened from.
+     * to the other end), in place of this one, so Back still returns to where it was opened from. Swiping the picture does the same.
+     * Full screen carries over to the next camera.
      */
     fun switchTo(name: String) {
-        handingOverFill = filling || tv
-        nav.navigate(CameraRoute(route.serverId, name, fill = filling)) {
+        handingOverFill = landscapeLayout
+        handingOverTurn = turnedForFullscreen && phoneLandscape
+        nav.navigate(CameraRoute(route.serverId, name, fill = filling, turned = handingOverTurn)) {
             popUpTo<CameraRoute> { inclusive = true }
         }
     }
@@ -496,11 +509,24 @@ fun CameraScreen(route: CameraRoute) {
     }.joinToString(" · ")
     val objects = conn.activeObjects[camera.name] ?: emptyList()
 
+    // Swiping sideways on the picture goes to the previous or next camera, as the arrow keys do;
+    // not on a TV (no touch) or while PTZ is open.
+    val switchNow by rememberUpdatedState<(Int) -> Unit> { step -> switchCamera(step) }
+    val swipeOrder = nl.wiebenieuwenhuis.tender.ui.live.liveCameraOrder(conn, route.camera)
+    val swipeAt = swipeOrder.indexOf(route.camera)
+    val swipeOn = !tv && !showPtz && swipeOrder.size > 1 && swipeAt >= 0
+    val swipePrevious = if (swipeOn) swipeOrder[(swipeAt - 1 + swipeOrder.size) % swipeOrder.size] else null
+    val swipeNext = if (swipeOn) swipeOrder[(swipeAt + 1) % swipeOrder.size] else null
+    val swipeTargets = remember { mutableStateOf<CameraSwipe?>(null) }
+    swipeTargets.value = remember(swipePrevious, swipeNext) {
+        if (swipePrevious != null && swipeNext != null) CameraSwipe(swipePrevious, swipeNext) { switchNow(it) } else null
+    }
+
     // The player keeps its connection when the layout changes (turning the phone, full screen).
     val playerContent = remember(client, camera.name) {
         movableContentOf { modifier: Modifier, chrome: Boolean, panorama: Boolean, onTap: () -> Unit ->
             VideoBox(client, camera, player, conn, modifier, chrome, panorama, onTap, switchingOn, recordingNow, manualEventId != null, manualStarted,
-                streams.map { it.title to it.name }) { s -> pickStream(s) }
+                streams.map { it.title to it.name }, swipeTargets.value) { s -> pickStream(s) }
         }
     }
 
@@ -704,8 +730,11 @@ fun CameraScreen(route: CameraRoute) {
             BoxWithConstraints(Modifier.padding(pad).fillMaxSize().padding(horizontal = 16.dp)) {
                 val stripHeight = 196.dp
                 val videoHeight = min(maxWidth / aspect, maxHeight - stripHeight).coerceAtLeast(160.dp)
+                // An upright camera (a hallway view, a doorbell): the full width, black bars beside
+                // the picture, so the buttons and chips over it have room.
+                val videoWidth = if (aspect < 1f) maxWidth else videoHeight * aspect
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.height(videoHeight).width(videoHeight * aspect).clip(RoundedCornerShape(12.dp))) {
+                    Box(Modifier.height(videoHeight).width(videoWidth).clip(RoundedCornerShape(12.dp))) {
                         playerContent(Modifier.fillMaxSize(), true, false) { overlayVisible = !overlayVisible; if (overlayVisible) keepOverlay() }
                         androidx.compose.animation.AnimatedVisibility(overlayVisible || player.talking, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                             Row(Modifier.padding(16.dp).alpha(if (cameraOn) 1f else 0.4f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -735,10 +764,18 @@ fun CameraScreen(route: CameraRoute) {
     } else {
         // Phone upright: video, controls and the Today header stay put; only the events scroll.
         ScreenScaffold(camera.displayName, subtitle = subtitle, actions = { MoreMenu() }) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize()) {
+            BoxWithConstraints(Modifier.padding(pad).fillMaxSize()) {
+            val screenWidth = maxWidth
+            val screenHeight = maxHeight
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // A panoramic camera: a 16:9 box, filled and panned, instead of a thin strip.
                 val panorama = Panorama.isPanoramic(aspect)
-                playerContent(Modifier.fillMaxWidth().aspectRatio(if (panorama) Panorama.BOX_ASPECT else aspect), true, panorama) {}
+                val boxAspect = if (panorama) Panorama.BOX_ASPECT else aspect
+                // An upright camera (a hallway view, a doorbell) on a short screen, such as a
+                // foldable's cover screen: never so tall that the controls and the Today header
+                // drop off the screen. The picture is then whole, with black bars beside it.
+                val videoHeight = min(screenWidth / boxAspect, screenHeight - phoneControlsHeight).coerceAtLeast(160.dp)
+                playerContent(Modifier.height(videoHeight).fillMaxWidth(), true, panorama) {}
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp).alpha(if (cameraOn) 1f else 0.35f), horizontalArrangement = Arrangement.SpaceEvenly) {
                     ControlButton(if (player.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                         stringResource(R.string.audio), active = !player.muted, enabled = cameraOn && audioEnabled) { toggleSound() }
@@ -770,6 +807,7 @@ fun CameraScreen(route: CameraRoute) {
                     }
                 }
             }
+            }
         }
     }
 
@@ -797,6 +835,9 @@ fun CameraScreen(route: CameraRoute) {
     }
 }
 
+/** Room under the video on a phone held upright: the controls (80 dp) and the Today header (64 dp), and a little of the events. */
+private val phoneControlsHeight = 168.dp
+
 /** Hides or shows the status and navigation bars (full-screen video). */
 private fun setSystemBars(hidden: Boolean) {
     val activity = MainActivity.current ?: return
@@ -812,7 +853,7 @@ private fun setSystemBars(hidden: Boolean) {
 private fun VideoBox(
     client: FrigateClient, camera: CameraConfig, player: LivePlayerState, conn: ServerConnection,
     modifier: Modifier, chrome: Boolean, panorama: Boolean, onTap: () -> Unit, switchingOn: Boolean, recordingNow: Boolean?,
-    manualRecording: Boolean, manualStarted: Double, streams: List<Pair<String, String>>, onPickStream: (String) -> Unit,
+    manualRecording: Boolean, manualStarted: Double, streams: List<Pair<String, String>>, swipe: CameraSwipe?, onPickStream: (String) -> Unit,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -836,9 +877,37 @@ private fun VideoBox(
         offset = clampOffset(offset, scale, box, aspect)
     }
     LaunchedEffect(player.playing) { connectingShown = false; if (!player.playing) { delay(600); connectingShown = !player.playing } }
+    // Swiped aside towards the previous or next camera (CameraSwipe): how far, in px.
+    val shift = remember { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
+    var switching by remember { mutableStateOf(false) }
+    val swipeNow by rememberUpdatedState(swipe)
+    val side by remember { derivedStateOf { kotlin.math.sign(shift.value) } }
+    // A zoomed picture pans on a drag, as detectPinch decides.
+    val zoomed = scale > 1f
+    val canSwipe = swipe != null && !zoomed && !switching
     // Clipped: zoomed in, the video stays inside its frame instead of covering the controls and
     // the clips below it (where a pinch then went to the list instead of the video).
-    Box(modifier.clipToBounds().background(Color.Black)) {
+    Box(modifier.clipToBounds().background(Color.Black).pointerInput(canSwipe) {
+        if (!canSwipe) return@pointerInput
+        detectSideways(onMove = { dx -> swipeScope.launch { shift.snapTo(dx) } }) { dx, velocity, released ->
+            val width = size.width.toFloat()
+            val target = swipeNow
+            // Past a third of the picture, or flung that way: on to that camera; otherwise back.
+            val predicted = dx + velocity * 0.25f
+            if (released && target != null && width > 0f &&
+                (kotlin.math.abs(dx) > width / 3f || (kotlin.math.abs(predicted) > width / 2f && (predicted < 0f) == (dx < 0f)))) {
+                val step = if (dx < 0f) 1 else -1
+                switching = true
+                swipeScope.launch {
+                    shift.animateTo(if (step == 1) -width else width, tween(180, easing = FastOutSlowInEasing))
+                    target.onSwitch(step)
+                }
+            } else swipeScope.launch { shift.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
+        }
+    }) {
+        // The picture and what belongs to it slide aside together; the chips at the top stay.
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = shift.value }) {
         // The video moves when zoomed; its overlays stay.
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }) {
             LivePlayerView(client, camera.name, player, Modifier.fillMaxSize())
@@ -889,6 +958,13 @@ private fun VideoBox(
             }
         }
         if (!cameraOn || (switchingOn && !player.playing)) OffCover(conn, camera, switching = cameraOn)
+        }
+        // The camera being swiped to: its latest frame comes in beside the picture.
+        if (side != 0f) (if (side < 0f) swipe?.next else swipe?.previous)?.let { neighbour ->
+            RefreshingImage(client.latestImageUrl(neighbour, 720), 1000,
+                Modifier.fillMaxSize().graphicsLayer { translationX = shift.value + if (shift.value < 0f) size.width else -size.width }.background(Color.Black),
+                contentScale = ContentScale.Fit, placeholderUrl = client.latestImageUrl(neighbour, 270))
+        }
         if (chrome && cameraOn) Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (AppModel.liveLabels) Clock(recordingNow == true && !conn.isRecordSwitchedOff(camera))
             StatusChips(conn, camera, manualRecording, manualStarted)

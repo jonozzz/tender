@@ -67,6 +67,11 @@ struct TenderShortcuts: AppShortcutsProvider {
                     phrases: ["Set \(.applicationName) profile", "Change the \(.applicationName) profile"],
                     shortTitle: "Set Frigate profile",
                     systemImageName: "person.2.crop.square.stack")
+        AppShortcut(intent: OpenCameraIntent(),
+                    phrases: ["Open \(\.$camera) in \(.applicationName)", "Show \(\.$camera) in \(.applicationName)",
+                              "Open a \(.applicationName) camera"],
+                    shortTitle: "Open camera",
+                    systemImageName: "video")
         AppShortcut(intent: GetStateIntent(),
                     phrases: ["Get \(.applicationName) state", "What does \(.applicationName) see"],
                     shortTitle: "Get Frigate state",

@@ -66,6 +66,7 @@ object Secrets {
     fun read(account: String): String? = prefs.getString(account, null)
     fun write(account: String, value: String) { prefs.edit().putString(account, value).apply() }
     fun delete(account: String) { prefs.edit().remove(account).apply() }
+    fun keys(): Set<String> = runCatching { prefs.all.keys.toSet() }.getOrDefault(emptySet())
 }
 
 /** The app's own settings, as UserDefaults in the iOS app. */
@@ -86,4 +87,6 @@ object Prefs {
     fun setString(key: String, value: String?) = prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     fun long(key: String): Long? = if (prefs.contains(key)) prefs.getLong(key, 0) else null
     fun setLong(key: String, value: Long) = prefs.edit().putLong(key, value).apply()
+    fun double(key: String): Double? = long(key)?.let { java.lang.Double.longBitsToDouble(it) }
+    fun setDouble(key: String, value: Double) = setLong(key, java.lang.Double.doubleToRawLongBits(value))
 }

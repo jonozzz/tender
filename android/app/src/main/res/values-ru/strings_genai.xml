@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generative AI settings (ui/settings/GenAIScreens.kt). -->
+<resources>
+    <string name="genai_title">Генеративный ИИ</string>
+    <string name="genai_intro">Языковая модель, которая описывает, что видели камеры, и отвечает на вопросы в чате.</string>
+    <string name="genai_providers">Поставщики</string>
+    <string name="genai_add_provider">Добавить поставщика</string>
+    <string name="genai_no_provider">Поставщик не настроен.</string>
+    <string name="genai_object_descriptions">Описания объектов</string>
+    <string name="genai_describe_objects">Описывать объекты</string>
+    <string name="genai_objects">Объекты</string>
+    <string name="genai_none_selected">Ничего не выбрано: все объекты.</string>
+    <string name="genai_prompt">Промпт</string>
+    <string name="genai_prompt_default">Промпт Frigate по умолчанию</string>
+    <string name="genai_prompt_for">Промпт для: %1$s</string>
+    <string name="genai_prompt_above">Промпт выше</string>
+    <string name="genai_review_summaries">Сводки обзоров</string>
+    <string name="genai_summarize_reviews">Составлять сводки обзоров</string>
+    <string name="genai_alerts">Тревоги</string>
+    <string name="genai_detections">Обнаружения</string>
+    <string name="genai_review_footer">Оба используют поставщика с ролью «Описания».</string>
+    <string name="genai_new_provider">Новый поставщик</string>
+    <string name="genai_name">Имя</string>
+    <string name="genai_provider">Поставщик</string>
+    <string name="genai_api_key">Ключ API</string>
+    <string name="genai_saved">Сохранено</string>
+    <string name="genai_base_url">Базовый URL</string>
+    <string name="genai_model">Модель</string>
+    <string name="genai_get_models">Получить модели</string>
+    <string name="genai_models_note">↻ запрашивает у поставщика список моделей. Название всегда можно ввести вручную.</string>
+    <string name="genai_models">Модели</string>
+    <string name="genai_roles">Роли</string>
+    <string name="genai_role_embeddings">Встраивание</string>
+    <string name="genai_role_descriptions">Описания</string>
+    <string name="genai_role_chat">Чат</string>
+    <string name="genai_role_transcribe">Транскрипция</string>
+    <string name="genai_roles_note">«Описания» пишет описания объектов и сводки обзоров, «Чат» отвечает в чате. Каждая роль принадлежит одному поставщику.</string>
+    <string name="genai_role_with">%1$s — у поставщика %2$s</string>
+    <string name="genai_advanced">Дополнительно</string>
+    <string name="genai_provider_options">Параметры поставщика</string>
+    <string name="genai_runtime_options">Параметры выполнения</string>
+    <string name="genai_options_note">Один параметр в строке, в виде ключ: значение. Параметры поставщика передаются его клиенту, параметры выполнения — с каждым запросом.</string>
+    <string name="genai_delete_provider">Удалить поставщика</string>
+    <string name="genai_delete_title">Удалить %1$s?</string>
+    <string name="genai_delete_message">То, что использует его роли, перестанет работать, пока их не возьмёт другой поставщик.</string>
+    <string name="genai_name_pattern">Используйте только буквы, цифры, дефисы и подчёркивания (без пробелов)</string>
+    <string name="genai_name_taken">Поставщик с именем %1$s уже есть.</string>
+    <string name="genai_choose_model">Выберите модель.</string>
+    <string name="genai_options_format">Пишите каждый параметр на отдельной строке, в виде ключ: значение.</string>
+</resources>

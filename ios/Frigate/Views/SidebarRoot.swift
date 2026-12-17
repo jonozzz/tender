@@ -77,6 +77,9 @@ struct SidebarRoot: View {
         .padding(.bottom, 16)
         .frame(width: isMac ? 76 : 72)
         .frame(maxHeight: .infinity)
+        // iPad in a window: the rail starts below the window controls in the same corner (#58).
+        .clearOfWindowControls()
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.card.opacity(0.5).ignoresSafeArea())
     }
 

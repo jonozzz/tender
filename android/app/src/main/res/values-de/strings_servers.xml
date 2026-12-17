@@ -72,6 +72,8 @@
     <string name="tile_whole_picture_info">Kacheln behalten das eigene Format der Kamera, statt auf dieselbe Größe zugeschnitten zu werden. Breite Kameras belegen zwei Spalten und hochkant stehende zwei Zeilen, wie in Frigate.</string>
     <string name="live_labels">Labels im Livebild</string>
     <string name="live_labels_info">Uhrzeit, Aufnahmestatus, Hinweise auf ausgeschaltete Funktionen, Objektsymbole und Bewegungspunkt über dem Livebild, auf den Kacheln und in der Liveansicht einer Kamera. Eine Uhrzeit im Bild selbst kommt von der Kamera.</string>
+    <string name="keep_screen_on">Bildschirm anlassen</string>
+    <string name="keep_screen_on_info">Der Bildschirm wird nicht gedimmt oder gesperrt, solange Live oder die Liveansicht einer Kamera geöffnet ist.</string>
     <string name="alerts">Alarme</string>
     <string name="show_recent_alerts">Neueste Alarme zeigen</string>
     <string name="show_recent_alerts_info">Zeigt ungeprüfte Alarme des letzten Tages oben in Live.</string>

@@ -178,6 +178,7 @@ private fun ExploreContent(similar: ExploreEntry?, showsBack: Boolean) {
     val loadKey = vm.loadKey()
     LaunchedEffect(loadKey) { vm.load(loadKey) }
     LaunchedEffect(connectionIds) { vm.loadOptions() }
+    LaunchedEffect(vm.scopeOnline.map { it.id }, vm.filter.servers) { vm.keepFilterInScope() }
     if (nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
         nl.wiebenieuwenhuis.tender.ui.tv.TvExploreScreen(vm)
         return
@@ -337,6 +338,22 @@ private fun FilterRow(vm: ExploreViewModel, canSearchText: Boolean) {
             RemovableChip(filter.plate, Icons.Outlined.Pin, stringResource(R.string.explore_clear_plate)) { vm.filter = vm.filter.copy(plate = "") }
         }
 
+        // With several servers in view: which of them to show, without changing Live's choice.
+        val scopeOnline = vm.scopeOnline
+        if (scopeOnline.size > 1) {
+            val title = if (filter.servers.isEmpty()) stringResource(R.string.filter_servers) else connections.joinToString(", ") { it.server.name }
+            MenuChip(title, active = filter.servers.isNotEmpty()) { close ->
+                OptionItem(stringResource(R.string.all_servers), vm.filter.servers.isEmpty()) { vm.filter = vm.filter.copy(servers = emptySet()); close() }
+                HorizontalDivider()
+                for (conn in scopeOnline) {
+                    OptionItem(conn.server.name, conn.id in vm.filter.servers) {
+                        val picked = vm.filter.servers.toggled(conn.id)
+                        // Every server picked is the same as all of them.
+                        vm.filter = vm.filter.copy(servers = if (picked.size == scopeOnline.size) emptySet() else picked)
+                    }
+                }
+            }
+        }
         val cameraTitle = when {
             filter.cameras.isEmpty() -> stringResource(R.string.explore_cameras)
             filter.cameras.size == 1 -> cameraOptions.firstOrNull { it.name in filter.cameras }?.displayName

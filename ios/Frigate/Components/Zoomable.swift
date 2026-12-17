@@ -22,6 +22,9 @@ struct Zoomable: ViewModifier {
     /// The part of the picture on screen (0...1 of its width and height), as it changes.
     var onViewport: ((CGRect) -> Void)? = nil
     var resetKey: AnyHashable? = nil
+    /// Set while the picture is zoomed in or being pinched: a drag then pans it, so the screen
+    /// around it leaves drags alone (no swiping to another camera).
+    var zoomedIn: Binding<Bool>? = nil
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
@@ -59,7 +62,7 @@ struct Zoomable: ViewModifier {
                     lastOffset = offset
                 }
                 .wheelZoom { state, delta, location in wheel(state, delta: delta, location: location, size: geo.size) }
-                .onAppear { applyFill(geo.size) }
+                .onAppear { applyFill(geo.size); reportZoom() }
                 .onChange(of: geo.size) { _, size in applyFill(size, keepZoom: true) }
                 .onChange(of: contentAspect) { _, _ in applyFill(geo.size, keepZoom: true) }
                 .onChange(of: fill?.wrappedValue) { old, new in
@@ -68,7 +71,8 @@ struct Zoomable: ViewModifier {
                     // wide): back to the whole picture rather than keeping its fill.
                     if old != nil && new == nil { reset(); report(geo.size) } else { applyFill(geo.size, keepZoom: true) }
                 }
-                .onChange(of: scale) { _, _ in report(geo.size) }
+                .onChange(of: scale) { _, _ in report(geo.size); reportZoom() }
+                .onChange(of: pinching) { _, _ in reportZoom() }
                 .onChange(of: offset) { _, _ in report(geo.size) }
                 .onChange(of: resetKey) { _, _ in reset(); applyFill(geo.size) }
                 .onTapGesture(count: 2) { location in
@@ -262,6 +266,12 @@ struct Zoomable: ViewModifier {
         onViewport(CGRect(x: x, y: y, width: vw, height: vh))
     }
 
+    private func reportZoom() {
+        guard let zoomedIn else { return }
+        let on = scale > 1.01 || pinching
+        if zoomedIn.wrappedValue != on { zoomedIn.wrappedValue = on }
+    }
+
     private func reset() {
         scale = 1; lastScale = 1
         offset = .zero; lastOffset = .zero
@@ -355,8 +365,9 @@ private struct PinchRecognizer: UIGestureRecognizerRepresentable {
 
 extension View {
     func zoomable(maxScale: CGFloat = 6, contentAspect: CGFloat? = nil, fill: Binding<Bool>? = nil,
-                  onViewport: ((CGRect) -> Void)? = nil, resetKey: AnyHashable? = nil) -> some View {
-        modifier(Zoomable(maxScale: maxScale, contentAspect: contentAspect, fill: fill, onViewport: onViewport, resetKey: resetKey))
+                  onViewport: ((CGRect) -> Void)? = nil, resetKey: AnyHashable? = nil, zoomedIn: Binding<Bool>? = nil) -> some View {
+        modifier(Zoomable(maxScale: maxScale, contentAspect: contentAspect, fill: fill, onViewport: onViewport, resetKey: resetKey,
+                          zoomedIn: zoomedIn))
     }
 }
 

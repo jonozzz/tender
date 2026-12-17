@@ -29,6 +29,7 @@ import nl.wiebenieuwenhuis.tender.api.recordingCoverage
 import nl.wiebenieuwenhuis.tender.api.ReviewItem
 import nl.wiebenieuwenhuis.tender.api.nowSeconds
 import nl.wiebenieuwenhuis.tender.app.AppModel
+import nl.wiebenieuwenhuis.tender.app.Prefs
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.PlaybackRoute
 import java.util.Calendar
@@ -95,8 +96,11 @@ class PlaybackState(
     var heldTime by mutableStateOf<Double?>(null)
     /** The playhead is on a moment without recordings: the video shows a placeholder. */
     var gapTime by mutableStateOf<Double?>(null)
-    /** Seconds per dp on the horizontal timelines. */
-    var timelineScale by mutableDoubleStateOf(2.0)
+    /** Seconds per dp on the horizontal timelines; kept between visits. */
+    private var _timelineScale by mutableDoubleStateOf(Prefs.double("playbackTimelineScale") ?: 2.0)
+    var timelineScale: Double
+        get() = _timelineScale
+        set(value) { if (value != _timelineScale) { _timelineScale = value; Prefs.setDouble("playbackTimelineScale", value) } }
 
     // Overlay over the video.
     var overlayVisible by mutableStateOf(true)
@@ -270,8 +274,12 @@ class PlaybackState(
 
     /** The hour played to its end: continue with the next hour that has recordings. */
     fun hourFinished() {
+        // From the first segment that starts in it: the hour's last segment runs a few seconds
+        // past the hour, so seeking to the hour itself landed in that segment again, replayed
+        // its last seconds and looped there.
         val start = chunkStart ?: return
-        val next = chunkEnd ?: (start + CHUNK)
+        val end = chunkEnd ?: (start + CHUNK)
+        val next = playSegments.firstOrNull { it.startTime >= end }?.startTime ?: end
         if (next < dayEnd) seek(next, autoplay = true, skipGap = true)
     }
 

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roles_title">Роли</string>
+    <string name="roles_add">Добавить роль</string>
+    <string name="roles_intro">Роль наблюдателя определяет, какие камеры может видеть пользователь. Назначьте роль пользователю в разделе «Пользователи».</string>
+    <string name="roles_none">Собственных ролей пока нет.</string>
+    <string name="roles_name_rule">Только буквы, цифры, точки и подчёркивания.</string>
+    <string name="roles_name_taken">Роль с таким именем уже существует.</string>
+    <string name="roles_new">Новая роль</string>
+    <string name="roles_name_placeholder">например, family</string>
+    <string name="roles_cameras_footer">Пользователь с этой ролью видит только эти камеры. Выберите хотя бы одну.</string>
+    <string name="roles_delete">Удалить роль</string>
+    <string name="roles_delete_message">Пользователи с этой ролью станут наблюдателями и будут видеть все камеры.</string>
+    <string name="triggers_title">Триггеры</string>
+    <string name="triggers_add">Добавить триггер</string>
+    <string name="triggers_card_footer">Frigate срабатывает, когда отслеживаемый объект похож на выбранную миниатюру или соответствует описанию.</string>
+    <string name="triggers_intro">Frigate срабатывает, когда отслеживаемый объект на камере %1$s похож на выбранную миниатюру или соответствует описанию.</string>
+    <string name="triggers_needs_search">Чтобы использовать триггеры, включите семантический поиск.</string>
+    <string name="triggers_none">Для этой камеры триггеров пока нет.</string>
+    <string name="triggers_never">Никогда</string>
+    <string name="triggers_last">Последнее срабатывание: %1$s</string>
+    <string name="triggers_action_notification">Отправить уведомление</string>
+    <string name="triggers_action_sub_label">Добавить доп. метку</string>
+    <string name="triggers_action_attribute">Добавить атрибут</string>
+    <string name="triggers_name_short">Не менее 2 символов.</string>
+    <string name="triggers_name_taken">У этой камеры уже есть триггер с таким именем.</string>
+    <string name="triggers_new">Новый триггер</string>
+    <string name="triggers_trigger">Триггер</string>
+    <string name="triggers_name_placeholder">например, Фургон доставки</string>
+    <string name="triggers_content">Содержимое</string>
+    <string name="triggers_text_placeholder">например, белый фургон на подъездной дорожке</string>
+    <string name="triggers_thumbnail_footer">Frigate срабатывает, когда отслеживаемый объект похож на этот. Показаны последние 100 объектов этой камеры; для более старого используйте «Добавить триггер» у объекта в разделе Поиск.</string>
+    <string name="triggers_text_footer">Frigate срабатывает, когда описание отслеживаемого объекта похоже на этот текст.</string>
+    <string name="triggers_when_fires">При срабатывании</string>
+    <string name="triggers_actions_footer">Чем выше порог, тем точнее должно быть совпадение. Frigate всегда отправляет сообщение MQTT; доп. метка добавляет имя триггера к метке объекта, атрибут сохраняет его у объекта для поиска.</string>
+    <string name="triggers_delete">Удалить триггер</string>
+    <string name="triggers_chosen_object">Выбранный объект</string>
+    <string name="triggers_search_placeholder">Поиск по объекту или доп. метке</string>
+    <string name="triggers_no_objects">Для этой камеры пока нет отслеживаемых объектов.</string>
+    <string name="triggers_nothing_found">Ничего не найдено.</string>
+</resources>

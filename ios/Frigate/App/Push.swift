@@ -293,14 +293,14 @@ final class PushManager {
 
     /// The headers the notification extension sends: the server's extra headers and the cookies of
     /// its sign-in on a proxy's login page.
-    private static func headers(_ server: ServerConfig) -> [String: String]? {
+    static func headers(_ server: ServerConfig) -> [String: String]? {
         var h = ProxyHeaders.all(for: server)
         if let cookie = ProxyLogin.header(for: server) { h["Cookie"] = cookie }
         return h.isEmpty ? nil : h
     }
 
     /// Frigate's sign-in cookie for the server, when it has auth on.
-    private static func authToken(_ server: ServerConfig) -> String? {
+    static func authToken(_ server: ServerConfig) -> String? {
         urls(server).compactMap(URL.init(string:))
             .flatMap { HTTPCookieStorage.shared.cookies(for: $0) ?? [] }
             .first { $0.name == "frigate_token" }?.value
@@ -335,7 +335,7 @@ final class PushManager {
         sub.trustedCertificates = trusted.isEmpty ? nil : trusted
     }
 
-    private static func urls(_ server: ServerConfig) -> [String] {
+    static func urls(_ server: ServerConfig) -> [String] {
         [server.url, server.remoteURL].compactMap { $0 }.filter { !$0.isEmpty }
     }
 
@@ -499,12 +499,10 @@ struct PushSettingsView: View {
             Spacer()
             Menu {
                 ForEach(PushShared.Sound.allCases, id: \.self) { choice in
-                    Button {
+                    MenuCheck(choice.title, isOn: choice == sound) {
                         sound = choice
                         PushShared.sound = choice
                         SoundPreview.play(choice)
-                    } label: {
-                        if choice == sound { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
                     }
                 }
             } label: {

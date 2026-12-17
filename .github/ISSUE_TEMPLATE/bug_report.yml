@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Tender does not work as it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What goes wrong, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a camera
+        2. Tap ...
+        3. See ...
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where do you see it? Pick all that apply.
+      multiple: true
+      options:
+        - iPhone
+        - iPad
+        - Mac
+        - Android phone
+        - Android tablet or foldable
+        - Android TV
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS version
+      placeholder: e.g. iPhone 16 Pro, iOS 26.2 / Pixel 8, Android 16
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Tender version
+      description: At the bottom of the Settings tab. Say if it is a TestFlight or beta build.
+      placeholder: e.g. Version 1.2.5 (202612141636), TestFlight
+    validations:
+      required: true
+  - type: input
+    id: frigate-version
+    attributes:
+      label: Frigate version
+      placeholder: e.g. 0.17.0
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How does the app reach Frigate?
+      options:
+        - Local network
+        - VPN (Tailscale, WireGuard, ...)
+        - Reverse proxy
+        - Proxy with a login page (Cloudflare Access, Authentik, ...)
+        - Other or not sure
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or recordings
+      description: Drag files here. Leave out passwords, addresses and anything else private.

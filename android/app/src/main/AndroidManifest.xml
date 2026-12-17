@@ -89,6 +89,60 @@
         <receiver
             android:name=".push.NotificationActions"
             android:exported="false" />
+        <!-- Home screen widgets, as the iOS app's: a camera, cameras, what is left to review, the latest alert. -->
+        <receiver
+            android:name=".widgets.CameraWidgetReceiver"
+            android:label="@string/widget_camera"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_camera" />
+        </receiver>
+        <receiver
+            android:name=".widgets.CamerasWidgetReceiver"
+            android:label="@string/widget_cameras"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cameras" />
+        </receiver>
+        <receiver
+            android:name=".widgets.ReviewWidgetReceiver"
+            android:label="@string/widget_review"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_review" />
+        </receiver>
+        <receiver
+            android:name=".widgets.LatestAlertWidgetReceiver"
+            android:label="@string/widget_latest_alert"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_latest_alert" />
+        </receiver>
+        <activity
+            android:name=".widgets.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Tender">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

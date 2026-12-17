@@ -4,10 +4,10 @@ import SwiftUI
 /// Handles `frigate://` links:
 ///   frigate://add?url=http://host:8971&name=Home      add a server (asks nothing, tests on connect)
 ///   frigate://live | review | explore | settings      switch tab
-///   frigate://camera/<camera>[?server=<name>]         open a camera's live view
+///   frigate://camera/<camera>[?server=<name or id>]   open a camera's live view
 ///   frigate://playback/<camera>[?day=yyyy-MM-dd&view=timeline]  open playback
 ///   frigate://playback/<camera>?t=<unix seconds>          open playback at that moment
-///   frigate://event/<review id>[?server=<name>]       open a review item
+///   frigate://event/<review id>[?server=<name or id>] open a review item
 extension AppModel {
     func handle(_ url: URL) async {
         guard url.scheme == "frigate" else { return }
@@ -16,7 +16,11 @@ extension AppModel {
         let arg = url.pathComponents.dropFirst().first
 
         let conn: ServerConnection? = {
-            if let name = q("server") { return orderedConnections.first { $0.server.name.caseInsensitiveCompare(name) == .orderedSame } }
+            if let name = q("server") {
+                // The widgets name the server by its id, which stays when it is renamed.
+                if let id = UUID(uuidString: name), let conn = connections[id] { return conn }
+                return orderedConnections.first { $0.server.name.caseInsensitiveCompare(name) == .orderedSame }
+            }
             if case .server(let id) = scope { return connections[id] }
             return orderedConnections.first
         }()

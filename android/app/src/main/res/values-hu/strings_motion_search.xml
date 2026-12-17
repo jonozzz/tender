@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Motion Search (Frigate 0.18) -->
+    <string name="motion_search">Mozgáskeresés</string>
+    <string name="motion_search_new">Új keresés</string>
+    <string name="motion_search_camera_options">Kamerabeállítások</string>
+    <string name="motion_search_description">Rajzolj egy sokszöget a vizsgálandó terület kijelöléséhez, és adj meg egy időtartományt, amelyen belül a mozgásváltozásokat keresed ezen a területen.</string>
+    <string name="motion_search_undo">Utolsó pont visszavonása</string>
+    <string name="motion_search_reset">Sokszög törlése</string>
+    <string name="motion_search_draw_hint">Koppints a képre pontok hozzáadásához. Koppints az első pontra a sokszög lezárásához.</string>
+    <string name="motion_search_edit_hint">Húzd el a pontot az áthelyezéshez; tartsd lenyomva az eltávolításához.</string>
+    <string name="motion_search_close_polygon">Sokszög lezárása</string>
+    <string name="motion_search_point">%1$d. pont</string>
+    <string name="motion_search_range">Keresési tartomány</string>
+    <string name="motion_search_start_time">Kezdés ideje</string>
+    <string name="motion_search_end_time">Befejezés ideje</string>
+    <string name="motion_search_invalid_range">A befejezésnek a kezdés után kell lennie</string>
+    <string name="motion_search_settings">Keresési beállítások</string>
+    <string name="motion_search_threshold">Érzékenységi küszöb</string>
+    <string name="motion_search_threshold_desc">Az alacsonyabb értékek kisebb változásokat is észlelnek (1–255)</string>
+    <string name="motion_search_min_area">Minimális változási terület</string>
+    <string name="motion_search_min_area_desc">Egyetlen mozgó terület minimális mérete a vizsgált terület százalékában</string>
+    <string name="motion_search_parallel">Párhuzamos mód</string>
+    <string name="motion_search_parallel_desc">Több felvételi tartomány egyidejű vizsgálata (gyorsabb, de több dekódolási erőforrást használ)</string>
+    <string name="motion_search_max_results">Találatok maximális száma</string>
+    <string name="motion_search_max_results_desc">Leállás ennyi találat után</string>
+    <string name="motion_search_start">Keresés indítása</string>
+    <string name="motion_search_polygon_too_small">A sokszögnek legalább 3 pontból kell állnia</string>
+    <string name="motion_search_close_hint">Koppints az első pontra a sokszög lezárásához.</string>
+    <string name="motion_search_scanning">Vizsgálat: %1$s</string>
+    <string name="motion_search_in_progress">Keresés folyamatban.</string>
+    <string name="motion_search_cancelled">Keresés megszakítva</string>
+    <string name="motion_search_complete">A keresés befejeződött</string>
+    <string name="motion_search_metrics">Keresési statisztika</string>
+    <string name="motion_search_segments_scanned">Átvizsgált szegmensek</string>
+    <string name="motion_search_processed">Feldolgozva</string>
+    <string name="motion_search_skipped_inactive">Kihagyva (nincs aktivitás)</string>
+    <string name="motion_search_skipped_heatmap">Kihagyva (nincs átfedés a területtel)</string>
+    <string name="motion_search_fallback">Tartalék teljes tartományú vizsgálat</string>
+    <string name="motion_search_frames_decoded">Dekódolt képkockák</string>
+    <string name="motion_search_time">Keresési idő</string>
+    <string name="motion_search_segment_errors">Szegmenshibák</string>
+    <string name="motion_search_no_changes">A kijelölt területen nem történt pixelváltozás</string>
+    <string name="motion_search_jump">Ugrás erre az időpontra</string>
+    <string name="motion_search_already_running">Már fut egy mozgáskeresésed. Várd meg, amíg befejeződik, vagy szakítsd meg.</string>
+    <string name="motion_search_too_many">Túl sok mozgáskeresés fut. Próbáld újra, ha valamelyik befejeződött.</string>
+    <string name="motion_search_failed">A keresés sikertelen: %1$s</string>
+    <string name="motion_search_unknown_error">Ismeretlen hiba</string>
+    <plurals name="motion_search_points">
+        <item quantity="one">%1$d pont</item>
+        <item quantity="other">%1$d pont</item>
+    </plurals>
+    <plurals name="motion_search_found">
+        <item quantity="one">%1$d mozgásváltozás található</item>
+        <item quantity="other">%1$d mozgásváltozás található</item>
+    </plurals>
+</resources>

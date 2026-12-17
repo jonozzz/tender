@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Birdseye, live playback, timestamp style and ONVIF settings. -->
+<resources>
+    <string name="cam_birdseye">Birdseye-overzicht</string>
+    <string name="cam_live_playback">Live afspelen</string>
+    <string name="cam_timestamp_style">Tijdstempelstijl</string>
+    <string name="cam_activity">Activiteit</string>
+    <string name="cam_activity_footer">Een camera verschijnt in Birdseye tijdens de gekozen activiteit.</string>
+    <string name="cam_show_camera">Camera tonen</string>
+    <string name="cam_with_objects">Bij gevolgde objecten</string>
+    <string name="cam_with_motion">Bij beweging</string>
+    <string name="cam_quality_footer">Kwaliteit: 1 is het best, 31 het laagst.</string>
+    <string name="cam_birdseye_intro">Eén beeld van alle camera\'s dat laat zien waar iets gebeurt, in de webinterface van Frigate en als stream.</string>
+    <string name="cam_hide_after">Verbergen na inactiviteit</string>
+    <string name="cam_restream">Herstreamen via RTSP</string>
+    <string name="cam_restream_footer">Maakt van Birdseye een stream voor andere apps; het draait dan altijd.</string>
+    <string name="cam_width">Breedte</string>
+    <string name="cam_height">Hoogte</string>
+    <string name="cam_live_intro">De jsmpeg-stream van de webinterface van Frigate, gebruikt als een camera geen go2rtc-stream heeft.</string>
+    <string name="cam_height_footer">Hoogte: hoogstens de detectiehoogte van de camera.</string>
+    <string name="cam_timestamp_intro">Hoe datum en tijd eruitzien op snapshots die ze tonen.</string>
+    <string name="cam_color_footer">Elk 0 tot 255; alle drie op 255 is wit.</string>
+    <string name="cam_position">Positie</string>
+    <string name="cam_top_left">Linksboven</string>
+    <string name="cam_top_right">Rechtsboven</string>
+    <string name="cam_bottom_left">Linksonder</string>
+    <string name="cam_bottom_right">Rechtsonder</string>
+    <string name="cam_format">Opmaak</string>
+    <string name="cam_format_footer">In de strftime-codes van Python. Leeg gelaten gebruikt Frigate de eigen opmaak.</string>
+    <string name="cam_thickness">Dikte</string>
+    <string name="cam_color">Kleur</string>
+    <string name="cam_red">Rood</string>
+    <string name="cam_green">Groen</string>
+    <string name="cam_blue">Blauw</string>
+    <string name="cam_onvif_intro">De ONVIF-verbinding van de camera, voor draaien, kantelen en zoomen en voor automatisch volgen.</string>
+    <string name="cam_host">Host</string>
+    <string name="cam_host_placeholder">bijv. 192.168.1.10</string>
+    <string name="cam_port">Poort</string>
+    <string name="cam_tls_insecure">TLS-controle overslaan</string>
+    <string name="cam_ignore_time">Tijdsverschil negeren</string>
+    <string name="cam_autotracking">Automatisch volgen</string>
+    <string name="cam_autotracking_footer">De camera beweegt mee met een gevolgd object en houdt het in het midden.</string>
+    <string name="cam_start_zones">Starten in zones</string>
+    <string name="cam_start_zones_none">Automatisch volgen heeft een zone nodig om in te starten: voeg er een toe onder Zones en maskers.</string>
+    <string name="cam_start_zones_footer">Het volgen begint zodra een object een van deze zones binnengaat.</string>
+    <string name="cam_absolute">Absoluut</string>
+    <string name="cam_relative">Relatief</string>
+    <string name="cam_zoom_footer">Zoom: absoluut werkt met de meeste camera\'s, relatief zoomt tijdens het draaien en kantelen.</string>
+    <string name="cam_zoom_factor">Zoomfactor</string>
+    <string name="cam_zoom_factor_footer">Zoomfactor: hoger zoomt verder in, maar kan het object kwijtraken.</string>
+    <string name="cam_return_preset">Terug naar voorinstelling</string>
+    <string name="cam_return_after">Terug na</string>
+    <string name="cam_calibrate">Kalibreren bij opstarten</string>
+    <string name="cam_calibrate_footer">Meet de motoren van de camera als Frigate start, voor preciezer volgen.</string>
+</resources>

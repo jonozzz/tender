@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generative AI settings (ui/settings/GenAIScreens.kt). -->
+<resources>
+    <string name="genai_title">Generatív MI</string>
+    <string name="genai_intro">Egy nyelvi modell, amely leírja, mit láttak a kamerák, és válaszol a kérdésekre a Csevegésben.</string>
+    <string name="genai_providers">Szolgáltatók</string>
+    <string name="genai_add_provider">Szolgáltató hozzáadása</string>
+    <string name="genai_no_provider">Nincs beállított szolgáltató.</string>
+    <string name="genai_object_descriptions">Objektumleírások</string>
+    <string name="genai_describe_objects">Objektumok leírása</string>
+    <string name="genai_objects">Objektumok</string>
+    <string name="genai_none_selected">Ha egy sincs kiválasztva: minden objektum.</string>
+    <string name="genai_prompt">Prompt</string>
+    <string name="genai_prompt_default">A Frigate saját promptja</string>
+    <string name="genai_prompt_for">Prompt ehhez: %1$s</string>
+    <string name="genai_prompt_above">A fenti prompt</string>
+    <string name="genai_review_summaries">Áttekintési összefoglalók</string>
+    <string name="genai_summarize_reviews">Áttekintések összefoglalása</string>
+    <string name="genai_alerts">Riasztások</string>
+    <string name="genai_detections">Észlelések</string>
+    <string name="genai_review_footer">Mindkettő a Leírások szerepkörű szolgáltatót használja.</string>
+    <string name="genai_new_provider">Új szolgáltató</string>
+    <string name="genai_name">Név</string>
+    <string name="genai_provider">Szolgáltató</string>
+    <string name="genai_api_key">API-kulcs</string>
+    <string name="genai_saved">Mentve</string>
+    <string name="genai_base_url">Alap URL</string>
+    <string name="genai_model">Modell</string>
+    <string name="genai_get_models">Modellek lekérése</string>
+    <string name="genai_models_note">A ↻ megkérdezi a szolgáltatótól, milyen modelljei vannak. Nevet mindig beírhatsz.</string>
+    <string name="genai_models">Modellek</string>
+    <string name="genai_roles">Szerepkörök</string>
+    <string name="genai_role_embeddings">Beágyazás</string>
+    <string name="genai_role_descriptions">Leírások</string>
+    <string name="genai_role_chat">Csevegés</string>
+    <string name="genai_role_transcribe">Átírás</string>
+    <string name="genai_roles_note">A Leírások objektumleírásokat és áttekintési összefoglalókat ír, a Csevegés a Csevegésben válaszol. Minden szerepkör egy szolgáltatóhoz tartozik.</string>
+    <string name="genai_role_with">%1$s: %2$s</string>
+    <string name="genai_advanced">Speciális</string>
+    <string name="genai_provider_options">Szolgáltatói beállítások</string>
+    <string name="genai_runtime_options">Futásidejű beállítások</string>
+    <string name="genai_options_note">Soronként egy beállítás, kulcs: érték formában. A szolgáltatói beállítások a szolgáltató kliensének szólnak, a futásidejűek minden kéréssel mennek.</string>
+    <string name="genai_delete_provider">Szolgáltató törlése</string>
+    <string name="genai_delete_title">Törlöd? (%1$s)</string>
+    <string name="genai_delete_message">Ami a szerepköreit használja, leáll, amíg egy másik szolgáltató át nem veszi őket.</string>
+    <string name="genai_name_pattern">Csak betűket, számokat, kötőjelet és aláhúzást használj (szóköz nélkül)</string>
+    <string name="genai_name_taken">Már van %1$s nevű szolgáltató.</string>
+    <string name="genai_choose_model">Válassz modellt.</string>
+    <string name="genai_options_format">Minden beállítást külön sorba írj, kulcs: érték formában.</string>
+</resources>

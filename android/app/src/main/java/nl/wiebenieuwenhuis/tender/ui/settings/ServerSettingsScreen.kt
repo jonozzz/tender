@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
@@ -57,6 +59,7 @@ import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.api.bool
 import nl.wiebenieuwenhuis.tender.api.dbl
 import nl.wiebenieuwenhuis.tender.api.get
+import nl.wiebenieuwenhuis.tender.api.obj
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.ServerConfig
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
@@ -100,12 +103,19 @@ fun NavGraphBuilder.settingsDestinations() {
     composable<CameraSettingsRoute> { CameraSettingsScreen(it.toRoute()) }
     composable<ConfigSectionRoute> { ConfigFormScreen(it.toRoute()) }
     composable<EnrichmentsRoute> { EnrichmentsScreen(it.toRoute()) }
+    composable<GenAIProviderRoute> { GenAIProviderScreen(it.toRoute()) }
     composable<ProfilesRoute> { ProfilesScreen(it.toRoute()) }
     composable<ProfileEditRoute> { ProfileEditScreen(it.toRoute()) }
     composable<UsersRoute> { UsersScreen(it.toRoute()) }
     composable<ZonesMasksRoute> { ZonesMasksScreen(it.toRoute()) }
     composable<MqttRoute> { MqttScreen(it.toRoute()) }
     composable<CameraOrderRoute> { CameraOrderScreen(it.toRoute()) }
+    composable<KnownPlatesRoute> { KnownPlatesScreen(it.toRoute()) }
+    composable<ReplaceRulesRoute> { ReplaceRulesScreen(it.toRoute()) }
+    composable<RolesRoute> { RolesScreen(it.toRoute()) }
+    composable<RoleEditRoute> { RoleEditScreen(it.toRoute()) }
+    composable<TriggersRoute> { TriggersScreen(it.toRoute()) }
+    composable<TriggerEditRoute> { TriggerEditScreen(it.toRoute()) }
     composable<SystemStatusRoute> { SystemStatusScreen(it.toRoute()) }
     composable<TelemetryRoute> { TelemetryScreen(it.toRoute()) }
     composable<TelemetryReportRoute> { TelemetryReportScreen(it.toRoute()) }
@@ -189,12 +199,26 @@ fun ServerSettingsScreen(route: ServerSettingsRoute) {
                 SettingsRow(EnrichmentsIcon, stringResource(R.string.settings_enrichments), enrichmentSummary(config)) {
                     nav.navigate(EnrichmentsRoute(serverId))
                 }
+                // Named providers came with Frigate 0.18.
+                if (Format.versionAtLeast(conn.version, 0, 18)) {
+                    RowDivider()
+                    val providers = GenAI.providers(config).map { it.first }
+                    SettingsRow(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.genai_title),
+                        if (providers.isEmpty()) stringResource(R.string.settings_off) else providers.joinToString(", ")) {
+                        nav.navigate(ConfigSectionRoute(serverId, GenAI.SECTION))
+                    }
+                }
             }
 
             SectionLabel(stringResource(R.string.settings_system), Modifier.padding(top = 10.dp))
             SectionCard {
                 if (isAdmin && authEnabled) {
                     SettingsRow(Icons.Outlined.AccountCircle, stringResource(R.string.settings_users)) { nav.navigate(UsersRoute(serverId)) }
+                    RowDivider()
+                    val customRoles = config["auth"]["roles"].obj()?.keys?.count { it != "admin" && it != "viewer" } ?: 0
+                    SettingsRow(Icons.Outlined.Key, stringResource(R.string.roles_title), if (customRoles > 0) "$customRoles" else "") {
+                        nav.navigate(RolesRoute(serverId))
+                    }
                     RowDivider()
                 }
                 // Frigate 0.19's notices: how many need attention.
@@ -226,7 +250,7 @@ fun ServerSettingsScreen(route: ServerSettingsRoute) {
                 if (conn.client != null && !nl.wiebenieuwenhuis.tender.ui.components.Tv.isTv) {
                     RowDivider()
                     SettingsRow(Icons.Outlined.Public, stringResource(R.string.settings_open_web_interface),
-                        stringResource(R.string.settings_all_settings), chevron = false) { nav.navigate(WebInterfaceRoute(serverId)) }
+                        stringResource(R.string.settings_all_settings), chevron = false) { nav.navigate(WebInterfaceRoute(serverId, "settings")) } // Straight to Frigate's settings page.
                 }
                 if (isAdmin) {
                     RowDivider()
@@ -263,8 +287,9 @@ private fun connectionHost(server: ServerConfig): String =
 
 /** "Search, Faces" for the enrichments that are on. */
 private fun enrichmentSummary(config: JsonObject?): String {
-    val names = listOf("semantic_search" to R.string.settings_search, "face_recognition" to R.string.settings_faces, "lpr" to R.string.settings_plates)
-        .filter { config[it.first]["enabled"].bool() == true }.map { L(it.second) }
+    val names = listOf("semantic_search" to R.string.settings_search, "face_recognition" to R.string.settings_faces, "lpr" to R.string.settings_plates,
+        "audio_transcription" to R.string.enrich_transcription, "classification.bird" to R.string.enrich_birds)
+        .filter { config.at(it.first + ".enabled").bool() == true }.map { L(it.second) }
     return if (names.isEmpty()) L(R.string.settings_off) else names.joinToString(", ")
 }
 

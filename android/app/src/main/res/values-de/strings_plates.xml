@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plates_section">Kennzeichen</string>
+    <string name="plates_known">Bekannte Kennzeichen</string>
+    <string name="plates_rules">Ersetzungsregeln</string>
+    <string name="plates_known_intro">Gib Kennzeichen einen Namen: Frigate zeigt ihn beim Auto in Überprüfen und Erkunden. Ein Kennzeichen kann auch ein regulärer Ausdruck sein.</string>
+    <string name="plates_rules_intro">Frigate wendet diese der Reihe nach auf jedes gelesene Kennzeichen an, bevor es mit bekannten Kennzeichen verglichen wird. Das Muster ist ein regulärer Ausdruck; z. B. liest Muster O mit 0 jedes O als Null.</string>
+    <string name="plates_known_none">Noch keine bekannten Kennzeichen.</string>
+    <string name="plates_rules_none">Noch keine Ersetzungsregeln.</string>
+    <string name="plates_name_placeholder">Name, z. B. Mein Auto</string>
+    <string name="plates_plate">Kennzeichen oder regulärer Ausdruck</string>
+    <string name="plates_recognized">Erkannte Kennzeichen</string>
+    <string name="plates_add_plate">Kennzeichen hinzufügen</string>
+    <string name="plates_remove_plate">%1$s entfernen</string>
+    <string name="plates_add_name">Namen hinzufügen</string>
+    <string name="plates_pattern">Muster</string>
+    <string name="plates_replace_with">Ersetzen durch</string>
+    <string name="plates_add_rule">Regel hinzufügen</string>
+</resources>

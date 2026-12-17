@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roles_title">Szerepkörök</string>
+    <string name="roles_add">Szerepkör hozzáadása</string>
+    <string name="roles_intro">A megtekintői szerepkör határozza meg, mely kamerákat láthat valaki. A szerepkört a Felhasználók alatt adhatod egy felhasználónak.</string>
+    <string name="roles_none">Még nincsenek saját szerepkörök.</string>
+    <string name="roles_name_rule">Csak betűk, számok, pontok és aláhúzásjelek.</string>
+    <string name="roles_name_taken">Már van ilyen nevű szerepkör.</string>
+    <string name="roles_new">Új szerepkör</string>
+    <string name="roles_name_placeholder">pl. kert</string>
+    <string name="roles_cameras_footer">Aki ezt a szerepkört kapja, csak ezeket a kamerákat látja. Válassz legalább egyet.</string>
+    <string name="roles_delete">Szerepkör törlése</string>
+    <string name="roles_delete_message">Az ilyen szerepkörű felhasználók megtekintők lesznek, akik minden kamerát látnak.</string>
+    <string name="triggers_title">Triggerek</string>
+    <string name="triggers_add">Trigger hozzáadása</string>
+    <string name="triggers_card_footer">A Frigate akkor lép működésbe, ha egy követett objektum hasonlít egy kiválasztott bélyegképre, vagy illik egy leíráshoz.</string>
+    <string name="triggers_intro">A Frigate akkor lép működésbe, ha egy követett objektum ezen a kamerán (%1$s) hasonlít egy kiválasztott bélyegképre, vagy illik egy leíráshoz.</string>
+    <string name="triggers_needs_search">A triggerek használatához be kell kapcsolni a szemantikus keresést.</string>
+    <string name="triggers_none">Ehhez a kamerához még nincs trigger.</string>
+    <string name="triggers_never">Soha</string>
+    <string name="triggers_last">Utoljára triggerelve: %1$s</string>
+    <string name="triggers_action_notification">Értesítés küldése</string>
+    <string name="triggers_action_sub_label">Alcímke hozzáadása</string>
+    <string name="triggers_action_attribute">Attribútum hozzáadása</string>
+    <string name="triggers_name_short">Legalább 2 karakter.</string>
+    <string name="triggers_name_taken">Ennek a kamerának már van ilyen nevű triggere.</string>
+    <string name="triggers_new">Új trigger</string>
+    <string name="triggers_trigger">Trigger</string>
+    <string name="triggers_name_placeholder">pl. Futárautó</string>
+    <string name="triggers_content">Tartalom</string>
+    <string name="triggers_text_placeholder">pl. egy fehér furgon a kocsibeállón</string>
+    <string name="triggers_thumbnail_footer">A Frigate akkor indít, ha egy követett objektum hasonlít erre. A kamera legutóbbi 100 objektumát látod; régebbihez használd a Trigger hozzáadása gombot az objektumnál a Felfedezésben.</string>
+    <string name="triggers_text_footer">A Frigate akkor indít, ha egy követett objektum leírása hasonlít erre a szövegre.</string>
+    <string name="triggers_when_fires">Indításkor</string>
+    <string name="triggers_actions_footer">Magasabb küszöbértékhez pontosabb egyezés kell. A Frigate mindig küld MQTT-üzenetet; az alcímke a trigger nevét az objektum címkéjéhez adja, az attribútum keresés céljából az objektumnál tárolja.</string>
+    <string name="triggers_delete">Trigger törlése</string>
+    <string name="triggers_chosen_object">Kiválasztott objektum</string>
+    <string name="triggers_search_placeholder">Keresés objektum vagy alcímke szerint</string>
+    <string name="triggers_no_objects">Ehhez a kamerához még nincsenek követett objektumok.</string>
+    <string name="triggers_nothing_found">Nincs találat.</string>
+</resources>

@@ -31,6 +31,9 @@ struct CameraView: View {
     /// Swapped for the next camera with the arrow keys while filling the window: that one fills
     /// it too, so leaving does not take the window out of full screen.
     @State private var handingOverFill = false
+    /// Swapped for another camera while the phone was turned to full screen: that one stays in
+    /// full screen, so leaving does not turn the phone back upright.
+    @State private var handingOverTurn = false
     /// iPhone Duo half folded on a table: video on the upper half, controls and events below.
     @State private var tabletop = false
     @State private var showPTZ = false
@@ -39,9 +42,12 @@ struct CameraView: View {
     @State private var landscapePTZ = false
     /// The part of a panoramic picture on screen, for the position bar.
     @State private var panoramaViewport = CGRect(x: 0, y: 0, width: 1, height: 1)
+    /// The picture is zoomed in or being pinched: a sideways drag pans it instead of swiping to
+    /// the next camera.
+    @State private var pictureZoomed = false
     @State private var snapshotBusy = false
     /// The phone was turned to landscape by the full-screen button (not by hand).
-    @State private var turnedForFullscreen = false
+    @State private var turnedForFullscreen: Bool
     /// Screens on the navigation stacks when this one appeared: more when it disappears means a
     /// screen was opened on top of it, fewer that this one was closed.
     @State private var depthOnAppear = 0
@@ -61,6 +67,7 @@ struct CameraView: View {
     init(route: CameraRoute) {
         self.route = route
         _filling = State(initialValue: route.fill)
+        _turnedForFullscreen = State(initialValue: route.turned)
     }
 
     private var conn: ServerConnection? { model.connection(for: route.serverID) }
@@ -102,6 +109,7 @@ struct CameraView: View {
             }
         }
         .background { keyCommands }
+        .keepsScreenOn()
         .sheet(item: $share) { ShareSheet(items: $0.items) }
         .navigationDestination(isPresented: $showDebug) { CameraDebugView(serverID: route.serverID, camera: route.camera) }
         .overlay(alignment: .top) { ExportToast(state: toast) }
@@ -127,7 +135,7 @@ struct CameraView: View {
             // where it came from (Live), or the app stays in landscape with the phone held
             // upright. Opening playback from here keeps landscape; back from it, this screen is
             // still in full screen.
-            if turnedForFullscreen && navigationDepth <= depthOnAppear { setPhoneFullscreen(false) }
+            if turnedForFullscreen && !handingOverTurn && navigationDepth <= depthOnAppear { setPhoneFullscreen(false) }
             player.suspended = true; player.talking = false
             // Like Frigate's web view: leaving the camera ends a manual recording.
             stopManualRecording()
@@ -260,7 +268,9 @@ struct CameraView: View {
                                     // Exactly the picture's size: as wide as fits, never so tall
                                     // that today's row drops out of the window. Full screen: the
                                     // whole window, so a zoomed picture can fill it.
-                                    .frame(width: filling ? geo.size.width : videoHeight(geo.size, camera) * videoAspect(camera),
+                                    // An upright camera (a hallway view, a doorbell): the full width,
+                                    // black bars beside the picture, so the controls over it fit.
+                                    .frame(width: filling ? geo.size.width : isUpright(camera) ? geo.size.width - 32 : videoHeight(geo.size, camera) * videoAspect(camera),
                                            height: filling ? geo.size.height : videoHeight(geo.size, camera))
                                     .frame(maxWidth: .infinity)
                                 if !filling {
@@ -328,6 +338,7 @@ struct CameraView: View {
                 BackButtonLabel()
             }
             .accessibilityLabel("Back")
+            .clearOfWindowControls(.leading)
             Spacer()
             VStack(spacing: 2) {
                 Text(camera?.displayName ?? FrigateFormat.prettyName(route.camera))
@@ -347,13 +358,11 @@ struct CameraView: View {
             Menu {
                 // The stream is picked on the video itself (streamChip). The playback type is
                 // remembered per camera, also for its tile in Live.
-                // Plain buttons: a Picker in a Menu becomes a "Playback ›" submenu on the Mac.
+                // MenuCheck, not a Picker: a Picker in a Menu becomes a "Playback ›" submenu on the Mac.
                 ForEach([(LivePlayerState.Mode.auto, L("Automatic")), (.mse, "MSE"), (.webrtc, "WebRTC"), (.mjpeg, "MJPEG")], id: \.0) { mode, title in
-                    Button {
+                    MenuCheck(title, isOn: player.preferred == mode) {
                         player.preferred = mode
                         LivePlayerState.saveMode(mode, server: route.serverID, camera: route.camera)
-                    } label: {
-                        if player.preferred == mode { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
                 }
                 Divider()
@@ -394,12 +403,14 @@ struct CameraView: View {
             .zoomable(contentAspect: videoAspect(camera),
                       fill: fillsPanorama(camera) ? Panorama.fill(server: route.serverID, camera: camera.name) : nil,
                       // Only for a panorama: it redraws the screen on every pinch frame.
-                      onViewport: fillsPanorama(camera) ? { panoramaViewport = $0 } : nil)
+                      onViewport: fillsPanorama(camera) ? { panoramaViewport = $0 } : nil,
+                      zoomedIn: $pictureZoomed)
             // Wide screens: a tap shows or hides the controls over the video, as in playback.
             .onTapGesture { if isWide { toggleOverlay() } }
             streamStatus
             offCover(camera: camera)
         }
+        .modifier(swipe(client: client))
         // Full screen on a wide screen: the whole window, the picture fitted inside it.
         .modifier(FitAspect(ratio: isWide && filling ? nil : (fillsPanorama(camera) ? Panorama.boxAspect : videoAspect(camera))))
         .overlay(alignment: .bottom) {
@@ -407,8 +418,11 @@ struct CameraView: View {
                 PanoramaPosition(viewport: panoramaViewport).padding(.bottom, 8)
             }
         }
-        // Wide: the video fits the height too, so its overlays must hug the picture.
-        .frame(maxWidth: isWide ? nil : .infinity)
+        // Wide: the video fits the height too, so its overlays must hug the picture. An upright
+        // camera has black bars beside the picture instead, as a wide one has above and below on
+        // a phone: its overlays then have the full width.
+        .frame(maxWidth: isWide && !isUpright(camera) ? nil : .infinity)
+        .background(Color.black)
         // Time top left, like the playback screens.
         .overlay(alignment: .topLeading) {
             if cameraOn {
@@ -524,11 +538,9 @@ struct CameraView: View {
     private var streamChip: some View {
         if streams.count > 1 {
             Menu {
-                // Plain buttons: a Picker in a Menu becomes a "Stream ›" submenu on the Mac.
+                // MenuCheck, not a Picker: a Picker in a Menu becomes a "Stream ›" submenu on the Mac.
                 ForEach(streams, id: \.name) { s in
-                    Button { streamChoice.wrappedValue = s.name } label: {
-                        if s.name == player.stream { Label(s.title, systemImage: "checkmark") } else { Text(s.title) }
-                    }
+                    MenuCheck(s.title, isOn: s.name == player.stream) { streamChoice.wrappedValue = s.name }
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -582,13 +594,17 @@ struct CameraView: View {
     private func landscapeBody(conn: ServerConnection, client: FrigateClient, camera: CameraConfig) -> some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            LivePlayerView(client: client, camera: camera.name, state: player, pip: true)
-                .zoomable(contentAspect: videoAspect(camera))
-                .ignoresSafeArea()
-                .onTapGesture { toggleOverlay() }
-            if !player.playing { LivePoster(client: client, camera: camera.name).ignoresSafeArea().allowsHitTesting(false) }
+            ZStack {
+                Color.black
+                LivePlayerView(client: client, camera: camera.name, state: player, pip: true)
+                    .zoomable(contentAspect: videoAspect(camera), zoomedIn: $pictureZoomed)
+                    .onTapGesture { toggleOverlay() }
+                if !player.playing { LivePoster(client: client, camera: camera.name).allowsHitTesting(false) }
+                offCover(camera: camera)
+            }
+            .modifier(swipe(client: client))
+            .ignoresSafeArea()
             streamStatus
-            offCover(camera: camera).ignoresSafeArea()
             if landscapePTZ {
                 PTZControls(client: client, camera: camera.name, overlay: true)
                     .padding(.leading, 24)
@@ -755,6 +771,9 @@ struct CameraView: View {
         player.videoSize.width > 0 ? player.videoSize.width / player.videoSize.height : camera.aspectRatio
     }
 
+    /// A picture taller than wide: a hallway view, a doorbell.
+    private func isUpright(_ camera: CameraConfig) -> Bool { videoAspect(camera) < 1 }
+
     /// A panoramic camera on a phone held upright: a 16:9 box, filled and panned. Wide screens
     /// (iPad, Mac, an open iPhone Duo) have room for the whole picture.
     private func fillsPanorama(_ camera: CameraConfig) -> Bool {
@@ -788,8 +807,10 @@ struct CameraView: View {
         guard let conn, !model.livePath.isEmpty else { return }
         let order = LiveView.cameraOrder(of: conn, around: route.camera)
         guard order.count > 1, let i = order.firstIndex(of: route.camera) else { return }
-        let next = CameraRoute(serverID: route.serverID, camera: order[(i + step + order.count) % order.count], fill: filling)
+        let next = CameraRoute(serverID: route.serverID, camera: order[(i + step + order.count) % order.count], fill: filling,
+                               turned: turnedForFullscreen && isLandscape)
         handingOverFill = filling
+        handingOverTurn = next.turned
         if model.openCamera != nil { model.openCamera = next }
         var instant = Transaction()
         instant.disablesAnimations = true
@@ -797,6 +818,21 @@ struct CameraView: View {
             model.livePath.removeLast()
             model.livePath.append(next)
         }
+    }
+
+    /// Swiping sideways on the picture goes to the previous or next camera, as the arrow keys do;
+    /// not while it is zoomed in (the drag pans it), PTZ is being steered or something covers it.
+    private func swipe(client: FrigateClient) -> CameraSwipe {
+        var previous: String?, next: String?
+        if let conn, !model.livePath.isEmpty {
+            let order = LiveView.cameraOrder(of: conn, around: route.camera)
+            if order.count > 1, let i = order.firstIndex(of: route.camera) {
+                previous = order[(i - 1 + order.count) % order.count]
+                next = order[(i + 1) % order.count]
+            }
+        }
+        return CameraSwipe(client: client, previous: previous, next: next,
+                           enabled: !pictureZoomed && inFront && !landscapePTZ && !fullscreen) { switchCamera(by: $0) }
     }
 
     private func setFilling(_ on: Bool) {
@@ -1226,6 +1262,7 @@ struct FullscreenLiveView: View {
             .padding(16)
         }
         .statusBarHidden()
+        .keepsScreenOn()
     }
 }
 

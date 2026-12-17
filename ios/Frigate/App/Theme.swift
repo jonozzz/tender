@@ -353,6 +353,7 @@ struct ScreenTitle: View {
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.bottom, sizeClass == .regular ? 6 : 0)
+            .clearOfWindowControls(.leading)
         } else {
             LargeTitle(text: text)
         }
@@ -367,6 +368,7 @@ struct LargeTitle: View {
             .kerning(-0.5)
             .foregroundStyle(Theme.text)
             .lineLimit(1).minimumScaleFactor(0.6)
+            .clearOfWindowControls(.leading)
     }
 }
 
@@ -411,9 +413,7 @@ struct PickerRow<T: Hashable>: View {
             Spacer()
             Menu {
                 ForEach(options, id: \.self) { option in
-                    Button { set(option) } label: {
-                        if option == selection { Label(label(option), systemImage: "checkmark") } else { Text(label(option)) }
-                    }
+                    MenuCheck(label(option), isOn: option == selection) { set(option) }
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -643,6 +643,84 @@ extension View {
     /// taps on its lower part. A bar lower down (in a sheet, the tabletop's bottom half) or on the
     /// Mac gets nothing extra.
     func headerBarPadding() -> some View { padding(.horizontal, 16).modifier(ClearOfTopEdge()) }
+
+    /// iPadOS 26 and later draw the window controls in a window's top-leading corner, over
+    /// whatever is there (#58). A view that the controls would cover moves out of their way: down
+    /// for `.top` (the rail), right for `.leading` (a screen title). Anywhere else nothing
+    /// changes, and the Mac keeps its own title-bar handling.
+    @ViewBuilder
+    func clearOfWindowControls(_ edge: Edge = .top) -> some View {
+        if #available(iOS 26.0, *), !ProcessInfo.processInfo.isMacCatalystApp {
+            modifier(WindowControlsInset(edge: edge))
+        } else {
+            self
+        }
+    }
+}
+
+/// Pads a view by the room the window controls take from it. SwiftUI's `containerCornerInsets`
+/// and `containerCornerOffset` only know the window's rounded corner, so UIKit gives the area
+/// instead: the window's corner-adapted safe area is the controls' width along the top and their
+/// height down the side. The view's own frame in the window then says whether they cover it.
+@available(iOS 26.0, *)
+private struct WindowControlsInset: ViewModifier {
+    let edge: Edge
+    @State private var inset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(edge == .leading ? .leading : .top, inset)
+            // Measured around the padding: its outer edges do not move with it.
+            .background(WindowControlsProbe(edge: edge) { inset = $0 })
+    }
+}
+
+@available(iOS 26.0, *)
+private struct WindowControlsProbe: UIViewRepresentable {
+    let edge: Edge
+    let report: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        view.edge = edge
+        view.report = report
+        view.measure()
+    }
+
+    final class ProbeView: UIView {
+        var edge: Edge = .top
+        var report: ((CGFloat) -> Void)?
+        private var last: CGFloat?
+
+        override func layoutSubviews() { super.layoutSubviews(); measure() }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); measure() }
+
+        func measure() {
+            guard let window else { return }
+            let plain = window.directionalEdgeInsets(for: .safeArea())
+            // Where the controls end, from the window's leading and top edges. Only there when
+            // the corner pushes the safe area past its plain value.
+            let right = window.directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).leading
+            let bottom = window.directionalEdgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top
+            var needed: CGFloat = 0
+            if right > plain.leading || bottom > plain.top {
+                let frame = convert(bounds, to: window)
+                let leading = window.effectiveUserInterfaceLayoutDirection == .rightToLeft
+                    ? window.bounds.maxX - frame.maxX : frame.minX
+                if leading < right, frame.minY < bottom {
+                    needed = edge == .leading ? right - leading : bottom - frame.minY
+                }
+            }
+            guard needed != last else { return }
+            last = needed
+            DispatchQueue.main.async { [report] in report?(needed) }
+        }
+    }
 }
 
 extension EnvironmentValues {

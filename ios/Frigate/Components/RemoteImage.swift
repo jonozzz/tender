@@ -53,16 +53,23 @@ struct RemoteImage: View {
             image = cached
             return
         }
+        // A picture that loads once gets two more tries when Frigate did not answer (a timeout,
+        // a 5xx while it is busy): one slow moment left object cards empty for good.
+        var retries = 0
         repeat {
             var req = URLRequest(url: url)
             req.cachePolicy = .reloadIgnoringLocalCacheData
             ProxyHeaders.apply(to: &req)
-            if let (data, response) = try? await session.data(for: req),
-               (response as? HTTPURLResponse)?.statusCode ?? 200 < 300,
-               let img = await decode(data) {
+            let result = try? await session.data(for: req)
+            let status = (result?.1 as? HTTPURLResponse)?.statusCode ?? 200
+            if let (data, _) = result, status < 300, let img = await decode(data) {
                 image = img
                 failed = false
                 ImageCache.shared.set(img, for: url)
+            } else if refresh == nil, retries < 2, status >= 500 || result == nil, !Task.isCancelled {
+                retries += 1
+                try? await Task.sleep(for: .seconds(2 * Double(retries)))
+                continue
             } else if image == nil {
                 failed = true
             }

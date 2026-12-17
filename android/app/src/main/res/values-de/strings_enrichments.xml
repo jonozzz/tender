@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enrichment settings: semantic search, face and plate recognition, audio transcription, birds. -->
+<resources>
+    <string name="enrich_unknown_footer">Ein Gesicht unter der Unbekannt-Schwelle bleibt unbekannt; ab der Erkennungsschwelle bekommt es den Namen der Person.</string>
+    <string name="enrich_language_footer">Ein Sprachcode wie en oder de, oder auto, damit das Modell die Sprache selbst erkennt.</string>
+    <string name="enrich_format_footer">Ein regulärer Ausdruck, dem Kennzeichen entsprechen müssen, z. B. ^[A-Z]{2}-[0-9]{3}-[A-Z]$. Leer: jedes Kennzeichen.</string>
+    <string name="enrich_any">Beliebig</string>
+    <string name="enrich_audio_transcription">Audio-Transkription</string>
+    <string name="enrich_birds_title">Vogelklassifizierung</string>
+    <string name="enrich_birds">Vögel</string>
+    <string name="enrich_blur_filter">Unschärfefilter</string>
+    <string name="enrich_reindex_footer">Baut die Suchdaten aller verfolgten Objekte neu auf. Das läuft im Hintergrund und kann den Prozessor lange auslasten.</string>
+    <string name="enrich_detection_threshold">Detektionsschwelle</string>
+    <string name="enrich_plate_thresholds_footer">Detektionsschwelle: wie sicher Frigate sein muss, dass es ein Kennzeichen sieht. Erkennungsschwelle: wie sicher es sich beim Text sein muss, bevor er zum Objekt kommt.</string>
+    <string name="enrich_enhancement">Verbesserungsstufe</string>
+    <string name="enrich_semantic_intro">Finde verfolgte Objekte in Erkunden, indem du sie beschreibst oder ein ähnliches Bild nimmst.</string>
+    <string name="enrich_birds_intro">Frigate benennt die Art der Vögel, die es sieht. Deine eigenen Klassifizierungsmodelle findest du unter Klassifizierung.</string>
+    <string name="enrich_face_intro">Frigate gibt den Gesichtern, die es aus der Gesichtsbibliothek kennt, einen Namen.</string>
+    <string name="enrich_lpr_intro">Frigate liest die Kennzeichen verfolgter Autos und benennt bekannte Kennzeichen.</string>
+    <string name="enrich_transcription_intro">Frigate schreibt die Sprache auf, die die Audioerkennung hört; der Text steht beim Objekt in Erkunden.</string>
+    <string name="enrich_match_distance_footer">Wie viele Zeichen von einem bekannten Kennzeichen abweichen dürfen.</string>
+    <string name="enrich_save_attempts_footer">Wie viele der letzten Versuche die Gesichtsbibliothek behält.</string>
+    <string name="enrich_min_faces_footer">Wie oft das Gesicht einer Person erkannt werden muss, bevor der Name vergeben wird.</string>
+    <string name="enrich_model_footer">Jina CLIP v2 ist genauer und versteht mehr Sprachen, braucht aber mehr Speicher. Ein GenAI-Anbieter mit der Rolle Einbettung geht auch.</string>
+    <string name="enrich_debug_plates_footer">Speichert ein Bild jedes Kennzeichens, das Frigate liest, um herauszufinden, warum eines verpasst wird.</string>
+    <string name="enrich_blur_footer">Senkt die Punktzahl unscharfer Gesichter, gegen falsche Treffer.</string>
+    <string name="enrich_match_distance">Abweichung</string>
+    <string name="enrich_min_plate_length">Mindestlänge</string>
+    <string name="enrich_min_face_area">Mindestgröße des Gesichts</string>
+    <string name="enrich_min_faces">Mindestanzahl Gesichter</string>
+    <string name="enrich_min_plate_area">Mindestgröße des Kennzeichens</string>
+    <string name="enrich_model_size">Modellgröße</string>
+    <string name="enrich_lpr_size_footer">Für die meisten Server ist klein am besten.</string>
+    <string name="enrich_format">Kennzeichenformat (Regex)</string>
+    <string name="enrich_recognition">Erkennung</string>
+    <string name="enrich_recognition_threshold">Erkennungsschwelle</string>
+    <string name="enrich_reindex">Neu indizieren</string>
+    <string name="enrich_reindex_confirm">Alle verfolgten Objekte neu indizieren?</string>
+    <string name="enrich_reindex_now">Jetzt neu indizieren</string>
+    <string name="enrich_reindex_started">Die Neuindizierung hat begonnen. Den Fortschritt kannst du in Erkunden verfolgen.</string>
+    <string name="enrich_save_attempts">Gespeicherte Versuche</string>
+    <string name="enrich_debug_plates">Kennzeichen zur Fehlersuche speichern</string>
+    <string name="enrich_enhancement_footer">Schärft Kennzeichen vor dem Lesen. Stufen über 5 helfen vor allem bei Kennzeichen in der Nacht.</string>
+    <string name="enrich_size_footer">Klein läuft auf dem Prozessor; groß braucht meist eine Grafikkarte.</string>
+    <string name="enrich_min_face_area_footer">Kleinere Gesichter werden nicht erkannt; in Pixeln der Erkennungsauflösung.</string>
+    <string name="enrich_gpu_footer">Die GPU funktioniert nur mit einer NVIDIA-Grafikkarte.</string>
+    <string name="enrich_reindex_confirm_message">Das kann lange dauern und den Prozessor auslasten. Den Fortschritt kannst du in Erkunden verfolgen.</string>
+    <string name="enrich_device">Gerät für die Transkription</string>
+    <string name="enrich_language">Transkriptionssprache</string>
+    <string name="enrich_whisper_footer">Whisper läuft auf diesem Server; ein GenAI-Anbieter mit der Rolle Transkription geht auch.</string>
+    <string name="enrich_unknown_threshold">Unbekannt-Schwelle</string>
+    <string name="enrich_small">Klein</string>
+    <string name="enrich_large">Groß</string>
+    <string name="enrich_transcription">Transkription</string>
+</resources>

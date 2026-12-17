@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Enrichment settings: semantic search, face and plate recognition, audio transcription, birds. -->
+<resources>
+    <string name="enrich_unknown_footer">Az ismeretlen küszöb alatti arc ismeretlen marad; a felismerési küszöbtől megkapja a személy nevét.</string>
+    <string name="enrich_language_footer">Nyelvkód, például en vagy hu, vagy auto, hogy a modell maga ismerje fel a nyelvet.</string>
+    <string name="enrich_format_footer">Reguláris kifejezés, amelynek a rendszámoknak meg kell felelniük, pl. ^[A-Z]{2}-[0-9]{3}-[A-Z]$. Üresen: bármilyen rendszám.</string>
+    <string name="enrich_any">Bármilyen</string>
+    <string name="enrich_audio_transcription">Hangátírás</string>
+    <string name="enrich_birds_title">Madárosztályozás</string>
+    <string name="enrich_birds">Madarak</string>
+    <string name="enrich_blur_filter">Elmosódásszűrő</string>
+    <string name="enrich_reindex_footer">Újraépíti az összes követett objektum keresési adatait. A háttérben fut, és sokáig leterhelheti a processzort.</string>
+    <string name="enrich_detection_threshold">Észlelési küszöb</string>
+    <string name="enrich_plate_thresholds_footer">Észlelési küszöb: mennyire kell biztosnak lennie a Frigate-nek abban, hogy rendszámot lát. Felismerési küszöb: mennyire kell biztosnak lennie a szövegben, mielőtt az objektumhoz adja.</string>
+    <string name="enrich_enhancement">Javítási szint</string>
+    <string name="enrich_semantic_intro">Keress követett objektumokat a Felfedezésben leírás vagy egy hasonló kép alapján.</string>
+    <string name="enrich_birds_intro">A Frigate megnevezi a látott madarak faját. A saját osztályozási modelljeidet az Osztályozás alatt találod.</string>
+    <string name="enrich_face_intro">A Frigate nevet ad azoknak az arcoknak, amelyeket az arckönyvtárból ismer.</string>
+    <string name="enrich_lpr_intro">A Frigate leolvassa a követett autók rendszámát, és megnevezi az ismert rendszámokat.</string>
+    <string name="enrich_transcription_intro">A Frigate leírja a hangészlelés által hallott beszédet; a szöveg az objektumnál látható a Felfedezésben.</string>
+    <string name="enrich_match_distance_footer">Hány karakter térhet el egy ismert rendszámtól.</string>
+    <string name="enrich_save_attempts_footer">Hány legutóbbi próbálkozást őriz meg az arckönyvtár.</string>
+    <string name="enrich_min_faces_footer">Hányszor kell felismerni egy személy arcát, mielőtt megkapja a nevet.</string>
+    <string name="enrich_model_footer">A Jina CLIP v2 pontosabb és több nyelvet ért, de több memóriát igényel. Beágyazás szerepkörű GenAI-szolgáltató is választható.</string>
+    <string name="enrich_debug_plates_footer">Minden leolvasott rendszámról képet ment, hogy kideríthesd, miért marad ki egy.</string>
+    <string name="enrich_blur_footer">Csökkenti az elmosódott arcok pontszámát a téves egyezések ellen.</string>
+    <string name="enrich_match_distance">Egyezési távolság</string>
+    <string name="enrich_min_plate_length">Minimális rendszámhossz</string>
+    <string name="enrich_min_face_area">Minimális arcméret</string>
+    <string name="enrich_min_faces">Minimális arcszám</string>
+    <string name="enrich_min_plate_area">Minimális rendszámméret</string>
+    <string name="enrich_model_size">Modellméret</string>
+    <string name="enrich_lpr_size_footer">A legtöbb szerveren a kicsi a legjobb.</string>
+    <string name="enrich_format">Rendszámformátum (regex)</string>
+    <string name="enrich_recognition">Felismerés</string>
+    <string name="enrich_recognition_threshold">Felismerési küszöb</string>
+    <string name="enrich_reindex">Újraindexelés</string>
+    <string name="enrich_reindex_confirm">Újraindexeled az összes követett objektumot?</string>
+    <string name="enrich_reindex_now">Újraindexelés most</string>
+    <string name="enrich_reindex_started">Az újraindexelés elindult. A haladást a Felfedezésben követheted.</string>
+    <string name="enrich_save_attempts">Mentett próbálkozások</string>
+    <string name="enrich_debug_plates">Rendszámok mentése hibakereséshez</string>
+    <string name="enrich_enhancement_footer">Olvasás előtt élesíti a rendszámokat. Az 5 feletti szintek főleg éjszakai rendszámoknál segítenek.</string>
+    <string name="enrich_size_footer">A kicsi a processzoron fut; a nagyhoz általában videokártya kell.</string>
+    <string name="enrich_min_face_area_footer">A kisebb arcokat nem ismeri fel; az észlelési felbontás képpontjaiban.</string>
+    <string name="enrich_gpu_footer">A GPU csak NVIDIA videokártyával működik.</string>
+    <string name="enrich_reindex_confirm_message">Ez sokáig tarthat, és leterhelheti a processzort. A haladást a Felfedezésben követheted.</string>
+    <string name="enrich_device">Átírási eszköz</string>
+    <string name="enrich_language">Átírás nyelve</string>
+    <string name="enrich_whisper_footer">A Whisper ezen a szerveren fut; Átírás szerepkörű GenAI-szolgáltató is választható.</string>
+    <string name="enrich_unknown_threshold">Ismeretlen küszöb</string>
+    <string name="enrich_small">Kicsi</string>
+    <string name="enrich_large">Nagy</string>
+    <string name="enrich_transcription">Átírás</string>
+</resources>

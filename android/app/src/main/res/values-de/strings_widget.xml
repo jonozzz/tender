@@ -2,7 +2,6 @@
 <resources>
     <string name="widget_label">Kamera</string>
     <string name="widget_description">Das neueste Bild einer Kamera. Tippe darauf, um die Kamera in Tender zu öffnen.</string>
-    <string name="widget_choose_camera">Kamera auswählen</string>
     <string name="widget_no_servers">Füge zuerst einen Server in Tender hinzu.</string>
     <string name="widget_server_removed">Server entfernt</string>
 </resources>

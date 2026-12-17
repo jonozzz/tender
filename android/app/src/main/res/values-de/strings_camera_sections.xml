@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Birdseye, live playback, timestamp style and ONVIF settings. -->
+<resources>
+    <string name="cam_birdseye">Birdseye</string>
+    <string name="cam_live_playback">Live-Wiedergabe</string>
+    <string name="cam_timestamp_style">Zeitstempel-Stil</string>
+    <string name="cam_activity">Aktivität</string>
+    <string name="cam_activity_footer">Eine Kamera erscheint in Birdseye während der gewählten Aktivität.</string>
+    <string name="cam_show_camera">Kamera zeigen</string>
+    <string name="cam_with_objects">Bei verfolgten Objekten</string>
+    <string name="cam_with_motion">Bei Bewegung</string>
+    <string name="cam_quality_footer">Qualität: 1 ist die beste, 31 die niedrigste.</string>
+    <string name="cam_birdseye_intro">Eine Ansicht aller Kameras, die jene mit Aktivität zeigt, in Frigates Weboberfläche und als Stream.</string>
+    <string name="cam_hide_after">Ausblenden nach Inaktivität</string>
+    <string name="cam_restream">Per RTSP restreamen</string>
+    <string name="cam_restream_footer">Macht Birdseye zu einem Stream für andere Apps; es läuft dann ständig.</string>
+    <string name="cam_width">Breite</string>
+    <string name="cam_height">Höhe</string>
+    <string name="cam_live_intro">Der jsmpeg-Stream von Frigates Weboberfläche, genutzt, wenn eine Kamera keinen go2rtc-Stream hat.</string>
+    <string name="cam_height_footer">Höhe: höchstens die Erkennungshöhe der Kamera.</string>
+    <string name="cam_timestamp_intro">Wie Datum und Uhrzeit auf Schnappschüssen aussehen, die sie zeigen.</string>
+    <string name="cam_color_footer">Jeweils 0 bis 255; alle drei auf 255 ist Weiß.</string>
+    <string name="cam_position">Position</string>
+    <string name="cam_top_left">Oben links</string>
+    <string name="cam_top_right">Oben rechts</string>
+    <string name="cam_bottom_left">Unten links</string>
+    <string name="cam_bottom_right">Unten rechts</string>
+    <string name="cam_format">Format</string>
+    <string name="cam_format_footer">In Pythons strftime-Codes. Leer gelassen nutzt Frigate sein eigenes Format.</string>
+    <string name="cam_thickness">Stärke</string>
+    <string name="cam_color">Farbe</string>
+    <string name="cam_red">Rot</string>
+    <string name="cam_green">Grün</string>
+    <string name="cam_blue">Blau</string>
+    <string name="cam_onvif_intro">Die ONVIF-Verbindung der Kamera, für Schwenken, Neigen und Zoomen und für die automatische Verfolgung.</string>
+    <string name="cam_host">Host</string>
+    <string name="cam_host_placeholder">z. B. 192.168.1.10</string>
+    <string name="cam_port">Port</string>
+    <string name="cam_tls_insecure">TLS-Prüfung überspringen</string>
+    <string name="cam_ignore_time">Zeitabweichung ignorieren</string>
+    <string name="cam_autotracking">Automatische Verfolgung</string>
+    <string name="cam_autotracking_footer">Die Kamera bewegt sich mit einem verfolgten Objekt mit und hält es in der Bildmitte.</string>
+    <string name="cam_start_zones">Start in Zonen</string>
+    <string name="cam_start_zones_none">Die automatische Verfolgung braucht eine Startzone: Füge eine unter Zonen und Masken hinzu.</string>
+    <string name="cam_start_zones_footer">Das Verfolgen beginnt, sobald ein Objekt eine dieser Zonen betritt.</string>
+    <string name="cam_absolute">Absolut</string>
+    <string name="cam_relative">Relativ</string>
+    <string name="cam_zoom_footer">Zoom: absolut funktioniert mit den meisten Kameras, relativ zoomt beim Schwenken und Neigen.</string>
+    <string name="cam_zoom_factor">Zoomfaktor</string>
+    <string name="cam_zoom_factor_footer">Zoomfaktor: höher zoomt näher heran, kann das Objekt aber verlieren.</string>
+    <string name="cam_return_preset">Zurück zur Voreinstellung</string>
+    <string name="cam_return_after">Zurück nach</string>
+    <string name="cam_calibrate">Beim Start kalibrieren</string>
+    <string name="cam_calibrate_footer">Misst die Motoren der Kamera beim Start von Frigate, für genaueres Verfolgen.</string>
+</resources>

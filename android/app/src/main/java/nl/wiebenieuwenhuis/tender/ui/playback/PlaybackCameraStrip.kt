@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import nl.wiebenieuwenhuis.tender.R
@@ -24,9 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,20 +79,22 @@ internal fun PlaybackCameraStrip(
 ) {
     val conn = state.conn ?: return
     if (conn.cameras.size < 2) return
-    val open = AppModel.playbackCameraStrip
-    val color = if (onVideo) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
-    val title = stringResource(R.string.playback_other_cameras)
+    val expanded = AppModel.playbackCameraStrip
+    val textColor = if (onVideo) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier) {
         Row(
-            Modifier.fillMaxWidth().height(STRIP_HEADER).clickable(onClickLabel = title) { AppModel.updatePlaybackCameraStrip(!open); onUse() }
-                .padding(horizontal = margin),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().clickable { AppModel.updatePlaybackCameraStrip(!expanded); onUse() }
+                .heightIn(min = 44.dp).padding(horizontal = margin),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(title, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = color)
+            Text(stringResource(R.string.playback_other_cameras), color = textColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.size(18.dp), tint = textColor)
         }
-        AnimatedVisibility(open) {
-            CameraStrip(conn, state.camera, { state.wallTime }, state.dayStart, state.dayEnd, height, Modifier, onVideo, margin) {
+        AnimatedVisibility(expanded) {
+            CameraStrip(
+                conn, state.camera, { state.wallTime }, { state.player.wantsToPlay && state.scrubTime == null }, { state.player.rate },
+                state.dayStart, state.dayEnd, height, Modifier, onVideo, margin,
+            ) {
                 state.switchCamera(it)
                 onUse()
             }
@@ -101,14 +102,15 @@ internal fun PlaybackCameraStrip(
     }
 }
 
-/** The height of the header that folds the row. */
-internal val STRIP_HEADER = 32.dp
-
 @Composable
 private fun CameraStrip(
     conn: ServerConnection,
     current: String,
     wallTime: () -> Double,
+    /** Plays on (not paused, not scrubbed). */
+    playing: () -> Boolean,
+    /** The speed the video plays at. */
+    rate: () -> Float,
     dayStart: Double,
     dayEnd: Double,
     height: Dp,
@@ -125,17 +127,12 @@ private fun CameraStrip(
     var loaded by remember(conn.id) { mutableStateOf(false) }
     // Each moment once per second: previews have about one frame a second.
     val second by remember { derivedStateOf { wallTime().toLong() } }
+    val isPlaying by remember { derivedStateOf { playing() } }
+    val speed by remember { derivedStateOf { rate() } }
+    val shown = remember(conn.id) { StripMoment(previews, current) }
+    // Folded away, or left: the previews stop playing along.
+    DisposableEffect(shown) { onDispose { shown.stop() } }
     val names = conn.cameras.map { it.name }
-    val listState = rememberLazyListState()
-    // Each preview is a video decoder, and a phone has only so many: only the cameras on screen
-    // run one (a server with many cameras otherwise runs the decoders out, and the recording
-    // being played fails to start).
-    val visible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() } }
-    fun showVisible() {
-        val t = wallTime()
-        for ((n, p) in previews) if (n in visible) p.show(t) else p.release()
-    }
-    DisposableEffect(conn.id) { onDispose { previews.values.forEach { it.release() } } }
 
     LaunchedEffect(conn.id, names, dayStart) {
         for (n in names) if (previews[n] == null) previews[n] = PreviewScrubber(scope)
@@ -149,22 +146,25 @@ private fun CameraStrip(
             jobs.awaitAll()
         }
         loaded = true
-        showVisible()
     }
-    // Cameras scrolled into view start showing.
-    LaunchedEffect(visible) { if (loaded) showVisible() }
-    // While the timeline flies by, a few times a second: each is a seek in every camera's preview.
-    // A newer second restarts this with less of the wait left, so the latest moment always shows.
+    // While the video plays on, the previews play along (a seek in every preview each second would
+    // take the decoders and the connection from the recording). Paused or scrubbed, each moment shows
+    // a few times a second at most; a newer second restarts this with less of the wait left, so the
+    // latest moment always shows.
     val lastShow = remember { longArrayOf(0L) }
-    LaunchedEffect(second) {
+    LaunchedEffect(second, current, isPlaying, speed, loaded) {
+        if (!loaded) return@LaunchedEffect
+        shown.follow(current)
+        if (isPlaying) { shown.play(wallTime(), speed); return@LaunchedEffect }
+        shown.stop()
         val wait = 250 - (SystemClock.uptimeMillis() - lastShow[0])
         if (wait > 0) delay(wait)
         lastShow[0] = SystemClock.uptimeMillis()
-        showVisible()
+        shown.show(wallTime())
     }
 
     val shape = RoundedCornerShape(7.dp)
-    LazyRow(modifier, state = listState, contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(conn.cameras.filter { it.name != current }, key = { it.name }) { cam ->
             val width = height * cam.aspectRatio.coerceIn(1f, 2.4f)
             val active = hasMotion(activity[cam.name], second.toDouble())
@@ -203,4 +203,22 @@ private fun hasMotion(list: List<MotionActivity>?, t: Double): Boolean {
     }
     if (found < 0 || t - list[found].startTime >= STRIP_BUCKET) return false
     return (list[found].motion ?: 0.0) > 0
+}
+
+/** The strip's previews, and the camera playing (its preview is not in the row). */
+private class StripMoment(private val previews: Map<String, PreviewScrubber>, var current: String) {
+    fun follow(camera: String) { current = camera }
+
+    fun show(t: Double) {
+        for ((name, p) in previews) if (name != current) p.show(t)
+    }
+
+    /** Plays the row's previews along with the video, from [t] at [rate]. */
+    fun play(t: Double, rate: Float) {
+        for ((name, p) in previews) if (name == current) p.stopFollowing() else p.follow(t, rate)
+    }
+
+    fun stop() {
+        for (p in previews.values) p.stopFollowing()
+    }
 }

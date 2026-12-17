@@ -324,6 +324,7 @@ fun LiveScreen() {
         if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
     }
 
+    nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn(AppModel.keepScreenOn)
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.tab_live)) },

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plates_section">Kentekens</string>
+    <string name="plates_known">Bekende kentekens</string>
+    <string name="plates_rules">Vervangregels</string>
+    <string name="plates_known_intro">Geef kentekens een naam: Frigate toont die bij de auto in Beoordelen en Verkennen. Een kenteken mag ook een reguliere expressie zijn.</string>
+    <string name="plates_rules_intro">Frigate past deze op volgorde toe op elk kenteken dat het leest, voordat het dat vergelijkt met bekende kentekens. Het patroon is een reguliere expressie; bijv. patroon O met 0 leest elke O als een nul.</string>
+    <string name="plates_known_none">Nog geen bekende kentekens.</string>
+    <string name="plates_rules_none">Nog geen vervangregels.</string>
+    <string name="plates_name_placeholder">Naam, bijv. Mijn auto</string>
+    <string name="plates_plate">Kenteken of reguliere expressie</string>
+    <string name="plates_recognized">Herkende kentekens</string>
+    <string name="plates_add_plate">Kenteken toevoegen</string>
+    <string name="plates_remove_plate">%1$s verwijderen</string>
+    <string name="plates_add_name">Naam toevoegen</string>
+    <string name="plates_pattern">Patroon</string>
+    <string name="plates_replace_with">Vervangen door</string>
+    <string name="plates_add_rule">Regel toevoegen</string>
+</resources>

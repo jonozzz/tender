@@ -30,6 +30,14 @@
     <string name="headers_invalid_value">A header value can\'t contain a line break.</string>
     <string name="remove_client_certificate">Remove the client certificate?</string>
     <string name="remove_client_certificate_message">It is removed when you save. The certificate stays installed on this device.</string>
+    <string name="client_certificate_from_file">From a file</string>
+    <string name="client_certificate_installed">Installed on this device</string>
+    <string name="certificate_password">Certificate password</string>
+    <string name="certificate_password_message">The password that protects the certificate file.</string>
+    <string name="certificate_wrong_password">Wrong password for this certificate.</string>
+    <string name="certificate_invalid">This file does not hold a certificate with its private key.</string>
+    <string name="certificate_unreadable">The file could not be read.</string>
+    <string name="remove_client_certificate_file_message">It is removed when you save. The file you added it from stays where it is.</string>
     <string name="no_recordings_in_span">No recordings in this span</string>
     <string name="problem_disk_small">The disk is too small to keep recordings as long as set</string>
     <string name="problem_detector_very_slow">Detector %1$s is very slow (%2$d ms)</string>
@@ -47,6 +55,7 @@
     <string name="local">Local</string>
     <string name="not_reachable">Not reachable</string>
     <string name="all_servers">All servers</string>
+    <string name="filter_servers">Servers</string>
     <string name="server">Server</string>
     <string name="back">Back</string>
     <string name="try_again">Try again</string>

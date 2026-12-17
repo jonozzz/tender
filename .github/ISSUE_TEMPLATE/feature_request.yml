@@ -1,0 +1,31 @@
+name: Feature request
+description: An idea for Tender
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe what you want to do, and why. Screenshots of Frigate's web UI help, if it already does this there.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Where would you use it? Pick all that apply.
+      multiple: true
+      options:
+        - iPhone
+        - iPad
+        - Mac
+        - Android phone
+        - Android tablet or foldable
+        - Android TV
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: e.g. iPhone 16 Pro / Pixel 8

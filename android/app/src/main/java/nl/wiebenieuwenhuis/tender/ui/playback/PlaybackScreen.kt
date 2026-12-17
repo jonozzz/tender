@@ -7,6 +7,7 @@ import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -145,6 +146,8 @@ import nl.wiebenieuwenhuis.tender.api.toDate
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.ui.AppChrome
 import nl.wiebenieuwenhuis.tender.ui.CameraRoute
+import nl.wiebenieuwenhuis.tender.ui.MotionSearchRoute
+import androidx.compose.material.icons.outlined.Search
 import nl.wiebenieuwenhuis.tender.ui.LiveTab
 import nl.wiebenieuwenhuis.tender.ui.LocalNav
 import nl.wiebenieuwenhuis.tender.ui.PlaybackRoute
@@ -183,8 +186,8 @@ fun PlaybackScreen(route: PlaybackRoute) {
     val tallEnough = sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     /** Tablet: video with a horizontal timeline under it, events beside. */
     val wide = nl.wiebenieuwenhuis.tender.ui.components.isWideLayout() && tallEnough
-    /** Phone held sideways: full-screen video with an overlay, like an NVR app. */
-    val landscape = !wide && !tallEnough
+    /** Phone held sideways (or a window too low for the portrait/tablet layout): full-screen video with an overlay, like an NVR app. */
+    val landscape = nl.wiebenieuwenhuis.tender.ui.components.isPhoneLandscape() || (!wide && !tallEnough)
     /** A TV: always the full-screen view, with controls the remote moves through. */
     val tv = Tv.isTv
 
@@ -205,15 +208,11 @@ fun PlaybackScreen(route: PlaybackRoute) {
         delay(800)
         if (!player.wantsToPlay) { state.overlayVisible = true; state.keepOverlay() }
     }
-    LaunchedEffect(state.overlayToken) {
+    LaunchedEffect(state.overlayToken, player.wantsToPlay, state.overlayVisible, state.scrubTime != null, state.showEventsPanel, state.menusOpen) {
         // Hide the video controls after 4 seconds of playback without touches.
-        while (true) {
-            delay(4000)
-            if (!player.wantsToPlay || state.scrubTime != null || state.showEventsPanel) return@LaunchedEffect
-            if (state.menusOpen > 0) continue // a menu over the video is open: check again later
-            state.overlayVisible = false
-            return@LaunchedEffect
-        }
+        if (!state.overlayVisible || !player.wantsToPlay || state.scrubTime != null || state.showEventsPanel || state.menusOpen > 0) return@LaunchedEffect
+        delay(4000)
+        state.overlayVisible = false
     }
     // Phone: leaving the landscape view (turned upright) ends full screen.
     LaunchedEffect(landscape) { if (!landscape && !wide) state.fullscreen = false }
@@ -289,6 +288,10 @@ fun PlaybackScreen(route: PlaybackRoute) {
                     ClipExporter.exportName(state.camera, state.cameraConfig?.displayName, a, r?.labels?.firstOrNull()), cams)
             }
         },
+        // As the web UI's recording view: Motion Search on this camera over the day shown.
+        motionSearch = if (!Tv.isTv && state.client?.servesMotionSearch == true) ({
+            nav.navigate(MotionSearchRoute(route.serverId, state.camera, state.dayStart, minOf(state.dayEnd, nowSeconds())))
+        }) else null,
         delete = { deleting = it },
         openLive = {
             selectTab(nav, LiveTab)
@@ -378,6 +381,8 @@ internal class PlaybackActions(
     /** The same, to the share sheet. */
     val sharePicture: (Double) -> Unit,
     val exportSpan: () -> Unit,
+    /** Frigate's Motion Search, when the server has it. */
+    val motionSearch: (() -> Unit)?,
     val delete: (ReviewItem) -> Unit,
     val openLive: () -> Unit,
     val pickDay: () -> Unit,
@@ -459,10 +464,11 @@ private fun CameraMenu(state: PlaybackState, onVideo: Boolean) {
     val conn = state.conn
     val textColor = if (onVideo) Color.White else MaterialTheme.colorScheme.onSurface
     val secondary = if (onVideo) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
-    fun close() { open = false; state.menusOpen--; state.keepOverlay() }
+    fun close() { if (open) { open = false; state.menusOpen--; state.keepOverlay() } }
+    DisposableEffect(Unit) { onDispose { if (open) { open = false; state.menusOpen-- } } }
     Box {
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true; state.menusOpen++; state.keepOverlay() }
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable { if (!open) { open = true; state.menusOpen++; state.keepOverlay() } }
                 .heightIn(min = 44.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -580,7 +586,7 @@ private fun TimelineCard(state: PlaybackState) {
 
 /** The horizontal timeline with the playhead line over its middle. */
 @Composable
-private fun PlayheadTimeline(state: PlaybackState, onVideo: Boolean, onUse: () -> Unit) {
+private fun PlayheadTimeline(state: PlaybackState, onVideo: Boolean, barArea: Dp = 30.dp, onUse: () -> Unit) {
     Box(contentAlignment = Alignment.TopCenter) {
         HorizontalTimeline(
             state.dayStart, state.dayEnd, { state.wallTime }, state.motion, state.visibleReviews, state.map,
@@ -590,8 +596,9 @@ private fun PlayheadTimeline(state: PlaybackState, onVideo: Boolean, onUse: () -
             modifier = Modifier.padding(top = 6.dp),
             onVideo = onVideo, onInteract = onUse, onScrubCancel = state::cancelScrub,
             onSelect = { state.play(it); onUse() },
+            barArea = barArea,
         )
-        Box(Modifier.width(2.dp).height(74.dp).background(MaterialTheme.colorScheme.primary))
+        Box(Modifier.width(2.dp).height(barArea + 44.dp).background(MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -608,13 +615,13 @@ private fun VideoArea(state: PlaybackState, exporter: ClipExporter, actions: Pla
         VideoStatus(state, large)
         if (!state.map.isEmpty) {
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // The time and the object icons fade with the controls; the low-quality note below stays.
-                FadingControls(state.overlayVisible) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TimeLabel(state, Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp), 12)
-                        // Every object in the event, as icons.
-                        for (l in state.currentReview?.labels ?: emptyList()) LabelIcon(l, size = 24.dp)
-                    }
+                // Fades with the controls, so the picture is clear while it plays; a tap brings it
+                // back. Faded rather than removed, so the low quality note below stays in place.
+                val timeAlpha by animateFloatAsState(if (state.overlayVisible) 1f else 0f, tween(if (state.overlayVisible) 200 else 250), label = "time")
+                Row(Modifier.alpha(timeAlpha), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TimeLabel(state, Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp), 12)
+                    // Every object in the event, as icons.
+                    for (l in state.currentReview?.labels ?: emptyList()) LabelIcon(l, size = 24.dp)
                 }
                 LowQualityNote(state)
             }
@@ -755,13 +762,16 @@ private fun SaveMenu(state: PlaybackState, exporter: ClipExporter, actions: Play
     // Looked up when the menu opens: an open menu must not change under the finger.
     var review by remember { mutableStateOf<ReviewItem?>(null) }
     var at by remember { mutableDoubleStateOf(0.0) }
-    fun close() { open = false; span = null; state.menusOpen--; state.keepOverlay() }
+    fun close() { if (open) { open = false; span = null; state.menusOpen--; state.keepOverlay() } }
+    DisposableEffect(Unit) { onDispose { if (open) { open = false; state.menusOpen-- } } }
     Box {
         OverlayButton(Icons.Filled.Download, stringResource(R.string.playback_save_video), size, busy = exporter.isWorking) {
             review = state.menuReview
             at = state.wallTime
-            open = true
-            state.menusOpen++
+            if (!open) {
+                open = true
+                state.menusOpen++
+            }
             state.keepOverlay()
         }
         DropdownMenu(open, onDismissRequest = ::close) {
@@ -776,6 +786,10 @@ private fun SaveMenu(state: PlaybackState, exporter: ClipExporter, actions: Play
             }
             DropdownMenuItem(text = { Text(stringResource(R.string.playback_export_ellipsis)) }, leadingIcon = { Icon(Icons.Outlined.VideoLibrary, null) },
                 onClick = { close(); actions.exportSpan() })
+            actions.motionSearch?.let { search ->
+                DropdownMenuItem(text = { Text(stringResource(R.string.motion_search)) }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    onClick = { close(); search() })
+            }
             review?.let { r ->
                 val end = (r.endTime ?: nowSeconds()) + 3
                 HorizontalDivider()
@@ -1107,7 +1121,7 @@ private fun LandscapeBody(state: PlaybackState, exporter: ClipExporter, actions:
                     }
                 }
                 // Middle: play controls centred, side buttons on the right.
-                Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(safe)) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(safe)) {
                     Box(Modifier.align(Alignment.TopStart).padding(10.dp)) { LowQualityNote(state) }
                     if (!state.map.isEmpty) {
                         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1119,16 +1133,31 @@ private fun LandscapeBody(state: PlaybackState, exporter: ClipExporter, actions:
                             }
                             OverlayButton(Icons.Filled.Forward10, stringResource(R.string.playback_forward_10), 50.dp) { player.skip(10.0); state.keepOverlay() }
                         }
+                        val sideButtons: List<@Composable () -> Unit> = listOf(
+                            {
+                                OverlayButton(Icons.AutoMirrored.Filled.List, stringResource(R.string.playback_events)) {
+                                    state.showEventsPanel = true; state.keepOverlay()
+                                }
+                            },
+                            { SaveMenu(state, exporter, actions, 44.dp) },
+                            {
+                                OverlayMenuButton(RecordingPlayer.rateTitle(player.rate), stringResource(R.string.playback_speed), RecordingPlayer.rates,
+                                    player.rate, RecordingPlayer::rateTitle, onOpen = { state.menusOpen++; state.keepOverlay() },
+                                    onClose = { state.menusOpen--; state.keepOverlay() }) { player.changeRate(it); state.keepOverlay() }
+                            },
+                            { PlaybackSoundButton(onUse = state::keepOverlay, enabled = player.hasAudio) },
+                        )
+                        // One column, or two when the screen is too low for it: a phone on its side
+                        // with the camera row and the timeline had no room, and the column ran over
+                        // the top bar.
+                        val columns = if (maxHeight >= 44.dp * 4 + 12.dp * 3) 1 else 2
                         Column(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            OverlayButton(Icons.AutoMirrored.Filled.List, stringResource(R.string.playback_events)) {
-                                state.showEventsPanel = true; state.keepOverlay()
+                            for (row in sideButtons.chunked(columns)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    for (button in row) button()
+                                }
                             }
-                            SaveMenu(state, exporter, actions, 44.dp)
-                            OverlayMenuButton(RecordingPlayer.rateTitle(player.rate), stringResource(R.string.playback_speed), RecordingPlayer.rates,
-                                player.rate, RecordingPlayer::rateTitle, onOpen = { state.menusOpen++; state.keepOverlay() },
-                                onClose = { state.menusOpen--; state.keepOverlay() }) { player.changeRate(it); state.keepOverlay() }
-                            PlaybackSoundButton(onUse = state::keepOverlay, enabled = player.hasAudio)
                         }
                     }
                 }
@@ -1139,13 +1168,27 @@ private fun LandscapeBody(state: PlaybackState, exporter: ClipExporter, actions:
                 ) {
                     // The other cameras at this moment, above the timeline.
                     PlaybackCameraStrip(state, 46.dp, Modifier.padding(top = 8.dp), onVideo = true, margin = 8.dp, onUse = state::keepOverlay)
-                    PlayheadTimeline(state, onVideo = true, onUse = state::keepOverlay)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                        HorizontalZoomButtons(state.timelineScale, { state.timelineScale = it }, Color.White.copy(alpha = 0.7f), state::keepOverlay)
-                        Spacer(Modifier.weight(1f))
+                    val liveButton: @Composable () -> Unit = {
                         OutlinedButton(onClick = actions.openLive, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             modifier = Modifier.height(30.dp)) {
                             Text(stringResource(R.string.tab_live), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                    if (wide) {
+                        PlayheadTimeline(state, onVideo = true, onUse = state::keepOverlay)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            HorizontalZoomButtons(state.timelineScale, { state.timelineScale = it }, Color.White.copy(alpha = 0.7f), state::keepOverlay)
+                            Spacer(Modifier.weight(1f))
+                            liveButton()
+                        }
+                    } else {
+                        // A phone on its side: the zoom buttons and Live beside a lower timeline
+                        // instead of under it, so less of the video is covered.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HorizontalZoomButtons(state.timelineScale, { state.timelineScale = it }, Color.White.copy(alpha = 0.7f),
+                                state::keepOverlay, vertical = true)
+                            Box(Modifier.weight(1f)) { PlayheadTimeline(state, onVideo = true, barArea = 20.dp, onUse = state::keepOverlay) }
+                            liveButton()
                         }
                     }
                 }

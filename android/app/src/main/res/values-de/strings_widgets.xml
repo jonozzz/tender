@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widgets -->
+    <string name="widget_camera">Kamera</string>
+    <string name="widget_cameras">Kameras</string>
+    <string name="widget_review">Überprüfen</string>
+    <string name="widget_latest_alert">Letzter Alarm</string>
+    <string name="widget_alerts">Alarme</string>
+    <string name="widget_detections">Erkennungen</string>
+    <string name="widget_alert">Alarm</string>
+    <string name="widget_unreviewed">Ungeprüft</string>
+    <string name="widget_no_alerts">Keine Alarme</string>
+    <string name="widget_add_server">Füge in Tender einen Server hinzu.</string>
+    <string name="widget_camera_description">Das neueste Bild einer Kamera.</string>
+    <string name="widget_cameras_description">Die neuesten Bilder deiner Kameras.</string>
+    <string name="widget_review_description">Alarme und Erkennungen, die du noch überprüfen musst.</string>
+    <string name="widget_latest_alert_description">Der neueste Alarm und was er erkannt hat.</string>
+    <string name="widget_choose_camera">Wähle eine Kamera</string>
+    <string name="widget_choose_cameras">Wähle bis zu 4 Kameras</string>
+    <string name="widget_choose_server">Wähle einen Server</string>
+</resources>

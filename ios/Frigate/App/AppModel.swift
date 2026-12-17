@@ -714,6 +714,19 @@ final class AppModel {
     var renamedCases: [String: String] = [:]
     /// The phone's More tab (exports, chat, settings).
     var morePath = NavigationPath()
+    /// Opens a screen on the stack of the section in front, from a menu where a NavigationLink
+    /// does not work.
+    func push<R: Hashable>(_ route: R) {
+        switch tab {
+        case .live: livePath.append(route)
+        case .review: reviewPath.append(route)
+        case .explore: explorePath.append(route)
+        case .exports: exportsPath.append(route)
+        case .classification: classificationPath.append(route)
+        case .faces: facesPath.append(route)
+        case .chat, .settings, .more: morePath.append(route)
+        }
+    }
     /// Screens pushed on all stacks together: more than when a screen appeared means one was
     /// opened on top of it.
     var navigationDepth: Int {
@@ -742,6 +755,15 @@ final class AppModel {
     /// Show the row of recent alerts at the top of Live.
     var showRecentAlerts: Bool = UserDefaults.standard.object(forKey: "showRecentAlerts") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showRecentAlerts, forKey: "showRecentAlerts") }
+    }
+    /// Keep the screen from dimming and locking while Live is shown (`ScreenAwake`). Off by
+    /// default: the screen then times out as the device is set.
+    static let keepScreenOnKey = "keepScreenOn"
+    var keepScreenOn: Bool = UserDefaults.standard.bool(forKey: AppModel.keepScreenOnKey) {
+        didSet {
+            UserDefaults.standard.set(keepScreenOn, forKey: AppModel.keepScreenOnKey)
+            ScreenAwake.update()
+        }
     }
     /// Live tiles show the camera's whole picture in its own shape instead of a 16:10 crop;
     /// wide cameras take two columns and standing ones two rows, as in Frigate's dashboard.

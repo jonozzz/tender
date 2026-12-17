@@ -25,6 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import android.security.KeyChain
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -140,6 +146,10 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
         mutableStateOf(existing?.let { ProxyHeaders.stored(it.id) } ?: emptyList())
     }
     LaunchedEffect(certAlias) { certName = certAlias?.let { a -> withContext(Dispatchers.IO) { ClientCertificate.name(a) } } }
+    var certMenu by remember { mutableStateOf(false) }
+    /** A .p12 file picked here, waiting for its password. */
+    var certFile by remember { mutableStateOf<ByteArray?>(null) }
+    var readingCert by remember { mutableStateOf(false) }
     val activity = LocalActivity.current
     var testing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -304,6 +314,7 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
             if (signIn == "page") ProxyLogin.save(server)
             else if (existing?.webLogin == true) ProxyLogin.signOut(existing)
             AppModel.save(server, password.ifEmpty { null })
+            if (existing?.certAlias != certAlias) ClientCertificate.delete(existing?.certAlias)
             if (!onboarding) nav.popBackStack()
         } finally {
             testing = false
@@ -311,7 +322,17 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
         }
     }
 
-    /** The system's picker: installed certificates, or install one from a file. */
+    val pickCertificate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        readingCert = true
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+            readingCert = false
+            if (bytes == null) error = L(R.string.certificate_unreadable) else { error = null; certFile = bytes }
+        }
+    }
+
+    /** The system's picker of certificates installed on this device; it shows nothing when there are none. */
     fun chooseCertificate() {
         val act = activity ?: return
         val host = ServerAddress.candidates(if (useRemote && remoteUrl.isNotBlank()) remoteUrl else url).firstOrNull()
@@ -416,7 +437,20 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
                             Text(certAlias?.let { certName ?: it } ?: stringResource(R.string.client_certificate_subtitle),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (certAlias == null) TextButton(onClick = { chooseCertificate() }) { Text(stringResource(R.string.add)) }
+                        if (readingCert) SmallSpinner(Modifier.padding(12.dp))
+                        else if (certAlias == null) Box {
+                            TextButton(onClick = { certMenu = true }) { Text(stringResource(R.string.add)) }
+                            DropdownMenu(certMenu, { certMenu = false }) {
+                                DropdownMenuItem({ Text(stringResource(R.string.client_certificate_from_file)) }, {
+                                    certMenu = false
+                                    pickCertificate.launch(arrayOf("application/x-pkcs12", "application/pkcs12", "application/octet-stream", "*/*"))
+                                })
+                                DropdownMenuItem({ Text(stringResource(R.string.client_certificate_installed)) }, {
+                                    certMenu = false
+                                    chooseCertificate()
+                                })
+                            }
+                        }
                         else TextButton(onClick = { confirmRemoveCertificate = true }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -460,9 +494,29 @@ fun ConnectScreen(route: ConnectRoute, onboarding: Boolean = false) {
             destructive = false,
         )
     }
+    certFile?.let { file ->
+        CertificatePasswordDialog(
+            onDismiss = { certFile = null },
+            onAdd = { pass ->
+                // Reading the file derives its key from the password, which takes a moment.
+                withContext(Dispatchers.IO) {
+                    try {
+                        val alias = ClientCertificate.add(file, pass)
+                        withContext(Dispatchers.Main) { certAlias = alias; certFile = null }
+                        null
+                    } catch (e: ClientCertificate.ImportException) {
+                        if (e.wrongPassword) L(R.string.certificate_wrong_password)
+                        else { withContext(Dispatchers.Main) { error = L(R.string.certificate_invalid); certFile = null }; null }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) { error = e.message; certFile = null }; null
+                    }
+                }
+            },
+        )
+    }
     if (confirmRemoveCertificate) ConfirmDialog(
         title = stringResource(R.string.remove_client_certificate),
-        message = stringResource(R.string.remove_client_certificate_message),
+        message = stringResource(if (ClientCertificate.isFile(certAlias)) R.string.remove_client_certificate_file_message else R.string.remove_client_certificate_message),
         confirmText = stringResource(R.string.remove),
         onConfirm = { certAlias = null },
         onDismiss = { confirmRemoveCertificate = false },
@@ -683,3 +737,32 @@ private fun isOnline(context: android.content.Context): Boolean {
 
 /** The proxy's login page to open; Test and save runs again once signed in when [thenSave]. */
 private data class LoginPage(val address: HttpUrl, val thenSave: Boolean, val tried: Set<String> = emptySet())
+
+/** Asks for the password of a .p12 file; `onAdd` returns a problem to show (a wrong password) or null. */
+@Composable
+private fun CertificatePasswordDialog(onDismiss: () -> Unit, onAdd: suspend (String) -> String?) {
+    var password by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.certificate_password)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.certificate_password_message), style = MaterialTheme.typography.bodyMedium)
+                PasswordField(password, { password = it; problem = null }, stringResource(R.string.password))
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                busy = true
+                scope.launch { problem = onAdd(password); busy = false; if (problem != null) password = "" }
+            }, enabled = !busy) {
+                if (busy) SmallSpinner() else Text(stringResource(R.string.add))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) } },
+    )
+}

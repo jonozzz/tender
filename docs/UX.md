@@ -8,6 +8,9 @@ screen breaks one, it is a bug.
 
 - When Frigate's web UI does something a certain way, the app does it the same way: the same
   names (Live, Review, Explore), the same flows, the same capitalisation of labels.
+- Cameras and zones go by the friendly name from Frigate's config, written as the user wrote it
+  (no lowercasing); without one, the name tidied up. Zones that share a name in a filter get their
+  camera behind it: "Front door (Doorbell)".
 - Features that do not work reliably are left out, not shipped half-working (as with 4× playback).
 - Hide what does not apply: no plate search without plates, no talk or PTZ on a camera that is
   offline, no user management when Frigate runs without authentication.
@@ -85,6 +88,9 @@ screen breaks one, it is a bug.
 
 - iPhone: no sidebar. Side lists (such as the events next to a video) open as an overlay from
   a button, not by default.
+- A phone shows review items as a list; a button beside the title switches to pictures two per row,
+  and the choice is remembered. Filters and what a tap does stay the same. Where a text button no
+  longer fits beside the title it becomes an icon.
 - iPad and Mac: use the room. Use grids and side panels instead of one stretched column, and
   give every page the same maximum readable width (`readableWidth`).
 - Mac: controls are large enough to click. Video controls appear when the pointer moves over
@@ -101,23 +107,52 @@ screen breaks one, it is a bug.
   In playback (recordings, an event, an export) the keys follow Frigate's player: left and right
   go back and forward 10 seconds, down and up 1 second, Space plays and pauses, M turns the sound
   off and on. There the arrows
-  never switch cameras. On iOS these keys are listed in the View menu (Mac menu bar, the iPad's
+  never switch cameras. While PTZ is open on a camera's live view the keys follow Frigate's web
+  view: the arrows pan and tilt, + and - zoom (with Shift they focus), 1 to 9 go to the presets,
+  and Esc closes PTZ. On iOS these keys are listed in the View menu (Mac menu bar, the iPad's
   Command-hold list). Keys only act on the screen in front, not on one under a pushed screen or
   a sheet, and never while text is being typed in a field.
 - What should stay put stays put: when a list under a video scrolls, the video does not move.
 - A menu or panel the user opened does not hide by itself.
 - Nothing flickers: no menus that redraw while a video plays, no header that flashes when you
-  switch pages.
-- Full screen on an iPhone in portrait turns to landscape; leaving full screen returns to portrait.
+  switch pages. A menu never reads the player's clock in its body (it is then rebuilt on every
+  frame and shakes); wrap it in `Stable` with a key that changes only when its items change.
+- Nothing jumps: a row or bar does not appear and disappear with what plays (an event starting
+  or ending). What is only there sometimes sits on the picture, such as Playback's event seek line.
+- Content that scrolls runs to the bottom of the screen, under the floating tab bar, and on
+  iOS 26 shrinks the tab bar while scrolling down, also in custom timelines that scroll by drag.
+  It comes back at the top of the list or on a tap, as the system does it; a scroll up halfway
+  does not bring it back.
+- Full screen on a phone in portrait turns to landscape; leaving full screen returns to portrait.
+  A picture taller than wide (a doorbell) fills the upright screen instead and the phone is not
+  turned. Turning the phone by hand still works, and going on to a wide camera turns the screen.
+
+## Arranging by hand
+
+- Dragging has its own mode with its own title, a line that says what to do, and Done (`ArrangeGrid`,
+  Live's cameras). Everything that is not being arranged leaves the screen, and nothing plays.
+- What is dragged stays under the finger and floats above the rest; a dashed place shows where it
+  lands, and the others make room at once. It lands nearest to where it is, without gaps where
+  that is possible.
+- A finger holds for a moment before it picks something up, so a swipe still scrolls; the pointer
+  picks it up at once. Held near an edge, the page scrolls along.
+- No banner or bar may appear while something is being dragged: it moves the grid under the finger.
+- An arrangement changes nothing in Frigate and needs no admin rights: it is kept on the device.
+  Reset (with a confirmation) is only there when something was arranged. Saving a new order in
+  Frigate itself goes before an older one on the device.
+- Dragging is never the only way: VoiceOver and TalkBack get the same moves and sizes as actions.
 
 ## Video
 
 - Playback starts by itself; a paused video looks paused, not stuck or loading.
 - Tapping a moment or object in a timeline jumps exactly there, and scrubbing shows the same
   moment the video then plays.
-- Choices about the video itself sit at its top right, the same place on every screen: the
-  stream in live view, the quality in playback. Picture in picture sits at the bottom right, clear
-  of the playback controls. A choice that is a different thing gets its own icon (layers for the
+- On a timeline every object in an event has its own icon where it came into view, also when
+  Frigate joined several into one event; the tinted band shows the whole event. Icons that would
+  overlap are left out until zoomed in. Time labels less than a minute apart show seconds.
+- Choices about the video itself (the stream in live view, the quality in playback) sit in the
+  same place on every screen: in full screen at the top right of the picture, otherwise in the
+  controls row's ⋯ menu. A choice that is a different thing gets its own icon (layers for the
   stream, HQ for the quality, as in Frigate).
 - Recordings play without sound until the sound button next to the speed turns it on, as in
   Frigate's player. The choice holds for every recording after it (playback, events, exports);
@@ -128,6 +163,40 @@ screen breaks one, it is a bug.
 - Video and everything drawn on it (chips, buttons, overlays, full-screen players) stays dark in
   the light look too: `.onPicture()` on iOS. Every other colour comes from the theme, with a light
   and a dark value; the app starts dark.
+
+## Video controls
+
+Every video screen (Live, Playback, an event, an export, motion review) uses the same controls,
+so a change to one is checked on all of them.
+
+- Outside full screen the buttons sit in one compact row under the video, never on the picture.
+  Icons only, no labels under them (the name goes in the accessibility label and the Mac's
+  tooltip). Playback order: sound, back 10 s, play/pause (the one filled accent circle),
+  forward 10 s, speed, ⋯. The row is the same height on every screen.
+- On the picture stay only what describes it: the time chip and the object icons at the top left.
+- PTZ never covers the middle of the picture: on a phone held upright it opens under the video,
+  everywhere else (landscape, full screen, tablets, the Mac) in the picture's bottom left corner.
+  Pan and tilt is one round pad: hold it, and slide around it to change direction. Letting go,
+  closing PTZ or leaving the app always stops the camera.
+- A seek line that is always there (an event, an export) is a row in the controls card, above the
+  buttons: the bar across the full width, and under it the position and the length at the right
+  ("0:05 / 0:20") and, for an event, the time of day at the left. In Playback the event's seek line comes and goes with
+  the event, so it is a thin line on the picture's bottom edge instead, with its knob fully visible
+  above the controls row.
+- The ⋯ menu stays short: Full screen, Quality, Save (a submenu with every export and save
+  option) and Motion search. Long groups go in a submenu, never as a long flat list.
+- Full screen looks the same on every video screen (one shared overlay): leave full screen at the
+  top left, once only; the title and the video's choices along the top; at the bottom one compact
+  row of the same icons on a gradient from clear to dark, with the seek line or timeline under it.
+  No cards or boxes, no buttons stretched across the width, no column of buttons at the side.
+  The overlay hides after 4 seconds of playback and a tap brings it back.
+  On an upright phone (an upright picture) the time, chips and objects get a second line under the
+  title, and Playback's other cameras a line above the buttons.
+- An upright picture on a phone page gets a taller box than 16:9, but never so tall that the
+  controls under it leave the screen.
+- The screen stays on while a video screen is open, playing or paused. There is no setting for it.
+- Check a change to the controls on iPhone portrait and landscape, iPad and Mac, on each video
+  screen, before calling it done.
 
 ## Text
 

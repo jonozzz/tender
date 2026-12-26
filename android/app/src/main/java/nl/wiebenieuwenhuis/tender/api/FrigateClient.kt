@@ -80,7 +80,11 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
     // MARK: Raw requests
 
     suspend fun data(path: String, query: Map<String, String?> = emptyMap(), timeoutSeconds: Long? = null): ByteArray {
-        val req = Request.Builder().url(url(path, query)).header("Cache-Control", "no-cache").build()
+        val req = Request.Builder().url(url(path, query)).header("Cache-Control", "no-cache")
+            // Frigate's nginx keeps API answers for 5 seconds, so a list read right after a change still
+            // showed the old one. Its web UI skips that cache with this header, on every request.
+            .header("X-CACHE-BYPASS", "1")
+            .build()
         return perform(req, timeoutSeconds)
     }
 
@@ -365,7 +369,7 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
         val obj = json("api/profiles")
         val list = obj["profiles"].arr()?.mapNotNull { p ->
             val name = p["name"].str() ?: return@mapNotNull null
-            FrigateProfile(name, p["friendly_name"].str()?.takeIf { it.isNotEmpty() } ?: Format.prettyName(name))
+            FrigateProfile(name, p["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: Format.prettyName(name))
         } ?: emptyList()
         return list to obj["active_profile"].str()
     }
@@ -498,7 +502,8 @@ class FrigateClient(val baseUrl: HttpUrl, private val base: OkHttpClient? = null
 
     fun latestImageUrl(camera: String, height: Int? = null): String = urlString("api/$camera/latest.jpg", mapOf("height" to height?.toString()))
     fun mjpegUrl(camera: String, height: Int = 720): String = urlString("api/$camera", mapOf("height" to height.toString()))
-    fun thumbnailUrl(event: FrigateEvent): String = urlString("api/events/${event.id}/thumbnail.webp")
+    fun thumbnailUrl(event: FrigateEvent): String = thumbnailUrl(event.id)
+    fun thumbnailUrl(eventId: String): String = urlString("api/events/$eventId/thumbnail.webp")
     /** Snapshot of an object with its bounding box drawn in. */
     fun snapshotUrl(event: FrigateEvent, bbox: Boolean = true): String =
         urlString("api/events/${event.id}/snapshot.jpg", if (bbox) mapOf("bbox" to "1") else emptyMap())

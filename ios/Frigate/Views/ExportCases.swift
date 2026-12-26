@@ -83,6 +83,8 @@ struct SaveToFrigateRequest: Identifiable {
     var cameras: [CameraConfig] = []
     /// Cases are for admins, as in Frigate's Export dialog.
     var isAdmin = true
+    /// Starts with several cameras, these ones ticked (motion review: those that moved in the span).
+    var preselected: Set<String>? = nil
     var showsCases: Bool { isAdmin && client.servesCases }
 }
 
@@ -114,10 +116,15 @@ struct SaveToFrigateSheet: View {
     init(request: SaveToFrigateRequest, exporter: ClipExporter) {
         self.request = request
         self.exporter = exporter
-        _name = State(initialValue: request.name)
+        let several = request.preselected != nil && request.client.servesCases && request.cameras.count > 1
+        _name = State(initialValue: several ? "" : request.name)
         _start = State(initialValue: Date(timeIntervalSince1970: request.start))
         _end = State(initialValue: Date(timeIntervalSince1970: request.end))
-        _selected = State(initialValue: [request.camera])
+        _multi = State(initialValue: several)
+        let ticked = request.preselected ?? []
+        _selected = State(initialValue: several && !ticked.isEmpty ? ticked : [request.camera])
+        // Ticked by the caller: not replaced by the cameras with tracked objects.
+        _touched = State(initialValue: several)
     }
 
     private static let newID = "\u{1}new"

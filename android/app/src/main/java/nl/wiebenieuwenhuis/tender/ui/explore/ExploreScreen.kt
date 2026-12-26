@@ -378,18 +378,17 @@ private fun FilterRow(vm: ExploreViewModel, canSearchText: Boolean) {
             OptionItem(stringResource(R.string.explore_all_labels), vm.filter.labels.isEmpty()) { vm.filter = vm.filter.copy(labels = emptySet()); close() }
             for (l in labelOptions) OptionItem(Format.labelName(l), l in vm.filter.labels) { vm.filter = vm.filter.copy(labels = vm.filter.labels.toggled(l)) }
         }
-        if (vm.zoneOptions().isNotEmpty()) {
+        val zonesByServer = vm.zonesByServer()
+        if (zonesByServer.isNotEmpty() || filter.zones.isNotEmpty()) {
             MenuChip(
-                if (filter.zones.isEmpty()) stringResource(R.string.explore_zones) else filter.zones.map { Format.prettyName(it) }.sorted().joinToString(", "),
+                if (filter.zones.isEmpty()) stringResource(R.string.explore_zones) else Format.zonesTitle(filter.zones, zonesByServer.map { it.second } + connections.map { it.zones() }),
                 active = filter.zones.isNotEmpty(),
             ) { close ->
                 OptionItem(stringResource(R.string.explore_all_zones), vm.filter.zones.isEmpty()) { vm.filter = vm.filter.copy(zones = emptySet()); close() }
                 // With several servers, zones are grouped under their server's name.
-                for (conn in connections) {
-                    val zones = conn.zones(vm.filter.cameras)
-                    if (zones.isEmpty()) continue
+                for ((conn, zones) in zonesByServer) {
                     if (connections.size > 1) MenuHeader(conn.server.name)
-                    for (z in zones) OptionItem(Format.prettyName(z), z in vm.filter.zones) { vm.filter = vm.filter.copy(zones = vm.filter.zones.toggled(z)) }
+                    for ((z, name) in zones) OptionItem(name, z in vm.filter.zones) { vm.filter = vm.filter.copy(zones = vm.filter.zones.toggled(z)) }
                 }
             }
         }

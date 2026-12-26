@@ -116,7 +116,7 @@ struct ObjectDetailView: View {
     }
 
     private var tiles: some View {
-        let zones = (event.zones ?? []).map(FrigateFormat.prettyName)
+        let zones = FrigateFormat.zoneNames(event.zones, camera)
         let duration = event.endTime.map { $0 - event.startTime }
         return HStack(spacing: 8) {
             tile(L("SCORE"), event.bestScore.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
@@ -152,7 +152,7 @@ struct ObjectDetailView: View {
                 ForEach(Array(timeline.enumerated()), id: \.offset) { _, entry in
                     HStack(spacing: 12) {
                         Circle().fill(dotColor(entry)).frame(width: 8, height: 8)
-                        Text(entry.description).font(.system(size: 14)).foregroundStyle(Theme.text)
+                        Text(entry.description(camera: camera)).font(.system(size: 14)).foregroundStyle(Theme.text)
                         Spacer()
                         Text(FrigateFormat.time(Date(timeIntervalSince1970: entry.timestamp), seconds: true))
                             .font(.system(size: 13).monospacedDigit()).foregroundStyle(Theme.textSecondary)
@@ -330,6 +330,56 @@ struct ObjectOrEventView: View {
             review = try? await client.review(forEvent: route.event.id)
             resolved = true
         }
+    }
+}
+
+/// The object screen for a tracked object known only by its id (one Chat found). It does not
+/// open the event it belongs to: opening a review item marks it reviewed.
+struct ObjectByIDView: View {
+    let route: ObjectIDRoute
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var event: FrigateEvent?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let event {
+                ObjectDetailView(route: ObjectRoute(serverID: route.serverID, event: event))
+            } else {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button { dismiss() } label: { BackButtonLabel() }
+                            .accessibilityLabel("Back")
+                            .clearOfWindowControls(.leading)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16).padding(.top, 8)
+                    Spacer()
+                    if failed {
+                        VStack(spacing: 12) {
+                            EmptyStateView(systemImage: "exclamationmark.triangle", title: L("Could not load objects"))
+                            Button(L("Try again")) { Task { await load() } }.font(.system(size: 15, weight: .semibold))
+                        }
+                    } else {
+                        ProgressView()
+                    }
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+                .screenBackground()
+                .toolbar(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .tabBar)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard event == nil else { return }
+        failed = false
+        guard let client = model.connection(for: route.serverID)?.client else { failed = true; return }
+        do { event = try await client.event(id: route.eventID) } catch { failed = true }
     }
 }
 

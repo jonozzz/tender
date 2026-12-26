@@ -6,8 +6,11 @@ struct CameraView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var currentVerticalSize
+    @Environment(\.horizontalSizeClass) private var currentHorizontalSize
+    /// The layout as it was when the app was left with the video in picture in picture, kept until
+    /// the app is back (`holdLayout`).
+    @State private var heldLayout: HeldLayout?
     @State private var overlayVisible = true
     @State private var overlayToken = 0
     /// The pointer rests on the controls over the video: keep them.
@@ -35,18 +38,20 @@ struct CameraView: View {
     /// full screen, so leaving does not turn the phone back upright.
     @State private var handingOverTurn = false
     /// iPhone Duo half folded on a table: video on the upper half, controls and events below.
-    @State private var tabletop = false
+    @State private var currentTabletop = false
     @State private var showPTZ = false
     @State private var showDebug = false
-    /// PTZ pads drawn on the video in landscape (a sheet would cover the picture).
-    @State private var landscapePTZ = false
+    /// PTZ controls in a corner of the video, wherever a sheet would cover the picture: in
+    /// landscape, on wide screens and on the Mac.
+    @State private var ptzOnPicture = false
     /// The part of a panoramic picture on screen, for the position bar.
     @State private var panoramaViewport = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// The picture is zoomed in or being pinched: a sideways drag pans it instead of swiping to
     /// the next camera.
     @State private var pictureZoomed = false
     @State private var snapshotBusy = false
-    /// The phone was turned to landscape by the full-screen button (not by hand).
+    /// Full screen by the button, not by turning the phone: it turned the phone to landscape, or
+    /// for an upright picture kept it upright.
     @State private var turnedForFullscreen: Bool
     /// Screens on the navigation stacks when this one appeared: more when it disappears means a
     /// screen was opened on top of it, fewer that this one was closed.
@@ -94,15 +99,38 @@ struct CameraView: View {
         })
     }
 
+    private struct HeldLayout {
+        let vertical: UserInterfaceSizeClass?
+        let horizontal: UserInterfaceSizeClass?
+        let tabletop: Bool
+    }
+    private var verticalSizeClass: UserInterfaceSizeClass? { heldLayout.map(\.vertical) ?? currentVerticalSize }
+    private var horizontalSizeClass: UserInterfaceSizeClass? { heldLayout.map(\.horizontal) ?? currentHorizontalSize }
+    private var tabletop: Bool { heldLayout?.tabletop ?? currentTabletop }
+
+    /// Another layout builds another player, and the picture-in-picture window closes with the old
+    /// one. The size can change while the app is away: on an unfolded iPhone Duo the window closed
+    /// about two seconds after leaving, most likely as the system also draws the app at its closed
+    /// size for the app switcher. So the layout stays as it was until the app is back.
+    private func holdLayout(_ hold: Bool) {
+        heldLayout = hold ? HeldLayout(vertical: currentVerticalSize, horizontal: currentHorizontalSize, tabletop: currentTabletop) : nil
+    }
+
     /// iPhone held sideways: full-screen live video with an overlay that hides itself.
     /// The full-screen landscape layout is for phones; wide screens get `wideBody`.
     private var isLandscape: Bool { verticalSizeClass == .compact && horizontalSizeClass != .regular }
     /// iPad full screen and the Mac: video and today's events side by side.
     private var isWide: Bool { horizontalSizeClass == .regular }
 
+    /// Leaving the app takes the playing video into picture in picture (the setting in Live settings).
+    private var pipOnLeaving: Bool {
+        player.pipPossible && !ProcessInfo.processInfo.isMacCatalystApp
+            && UserDefaults.standard.bool(forKey: AppModel.autoPiPKey)
+    }
+
     var body: some View {
         Group {
-            if isLandscape, let conn, let client = conn.client, let camera {
+            if isLandscape || (turnedForFullscreen && !isWide), let conn, let client = conn.client, let camera {
                 landscapeBody(conn: conn, client: client, camera: camera).onPicture()
             } else {
                 portraitBody
@@ -114,11 +142,7 @@ struct CameraView: View {
         .navigationDestination(isPresented: $showDebug) { CameraDebugView(serverID: route.serverID, camera: route.camera) }
         .overlay(alignment: .top) { ExportToast(state: toast) }
         .sheet(isPresented: $showPTZ) {
-            if let client = conn?.client { PTZSheet(client: client, camera: route.camera)
-                .presentationDetents([.height(320)])
-                // Keep the video undimmed and usable while steering the camera.
-                .presentationBackgroundInteraction(.enabled)
-                .presentationDragIndicator(.visible) }
+            if let client = conn?.client { PTZSheet(client: client, camera: route.camera) }
         }
         .alert("Something went wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -128,6 +152,8 @@ struct CameraView: View {
         .task { await watchRecording() }
         // The window left full screen on the Mac (green button, Esc): the video stops filling it.
         .onChange(of: model.immersive) { _, on in if !on && filling { setFilling(false) } }
+        // The other layout has its PTZ controls elsewhere.
+        .onChange(of: ptzFitsPicture) { _, fits in if fits { showPTZ = false } else { ptzOnPicture = false } }
         // Closed (iPhone Duo) while the video filled the window: the phone's layout has no such state.
         .onChange(of: isWide) { _, wide in if !wide && filling { setFilling(false) } }
         .onDisappear {
@@ -192,16 +218,37 @@ struct CameraView: View {
             switchingOn = false
         }
         // Turned back to portrait by hand: no longer "full screen".
-        .onChange(of: isLandscape) { _, landscape in if !landscape { turnedForFullscreen = false } }
+        // An upright picture is full screen that way too, so it stays.
+        .onChange(of: isLandscape) { _, landscape in if !landscape && !isUprightCamera { turnedForFullscreen = false } }
+        // Swiped from an upright camera to a wide one in full screen: turn the screen for it.
+        .onAppear { if turnedForFullscreen && isNarrow && !isUprightCamera { setPhoneFullscreen(true) } }
         .onChange(of: AppVisibility.shared.isVisible) { _, visible in
+            holdLayout(!visible && (player.pipActive || pipOnLeaving))
             // Stop when it cannot be seen (in the background; on the Mac also a covered or
             // minimised window), start fresh when it can; picture in picture keeps it running.
             guard !player.pipActive else { return }
+            // Leaving the app with "Picture in picture on leaving the app" on: the system takes the
+            // video into its window only as the app goes, after this. Stopping the stream now would
+            // leave it nothing to show, so that waits for the background (below).
+            if !visible && pipOnLeaving { return }
             player.suspended = !visible || !cameraOn
         }
         .onChange(of: scenePhase) { _, phase in
+            guard phase == .background else { return }
             // A manual recording ends with the app; picture in picture keeps it going.
-            if phase == .background && !player.pipActive { stopManualRecording() }
+            Task {
+                // Picture in picture says it started a moment after the app went.
+                if pipOnLeaving { try? await Task.sleep(for: .seconds(1)) }
+                guard !player.pipActive, !AppVisibility.shared.isVisible else { return }
+                stopManualRecording()
+                player.suspended = true
+            }
+        }
+        // The picture-in-picture window closed while the app is away: nobody sees the video now.
+        .onChange(of: player.pipActive) { _, active in
+            guard !active, !AppVisibility.shared.isVisible else { return }
+            stopManualRecording()
+            player.suspended = true
         }
         .onAppear {
             depthOnAppear = navigationDepth
@@ -247,6 +294,7 @@ struct CameraView: View {
                                 today(conn: conn, grid: true).frame(maxHeight: .infinity, alignment: .top)
                             }
                         }
+                        .task(id: overlayToken) { await hideOverlaySoon() }
                     } else if isWide {
                         // Video as large as the window allows with today's events in a row
                         // under it; the controls float over the video.
@@ -254,9 +302,23 @@ struct CameraView: View {
                             VStack(spacing: 0) {
                                 playerView(client: client, camera: camera)
                                     .clipShape(RoundedRectangle(cornerRadius: filling ? 0 : 12))
+                                    // Full screen has no room under the picture: the controls float over it.
                                     .overlay(alignment: .bottom) {
-                                        overlayControls(client: client, camera: camera)
-                                            .fadingControls(showOverlayControls, pointerOver: $pointerOnControls)
+                                        if filling {
+                                            overlayControls(client: client, camera: camera)
+                                                .fadingControls(showOverlayControls, pointerOver: $pointerOnControls)
+                                        }
+                                    }
+                                    // Leaving full screen: top left, once, as on every full screen.
+                                    .overlay(alignment: .topLeading) {
+                                        if filling {
+                                            FullscreenButton(isOn: true, size: 40) { setFilling(false) }
+                                                .keyboardShortcut(.cancelAction)
+                                                // Mac: below the window buttons in the corner.
+                                                .padding(.top, ProcessInfo.processInfo.isMacCatalystApp ? 34 : 8)
+                                                .padding(.leading, 8)
+                                                .fadingControls(showOverlayControls, pointerOver: $pointerOnControls)
+                                        }
                                     }
                                     // With a mouse the controls show while the pointer moves over the video.
                                     .onContinuousHover { phase in
@@ -274,6 +336,11 @@ struct CameraView: View {
                                            height: filling ? geo.size.height : videoHeight(geo.size, camera))
                                     .frame(maxWidth: .infinity)
                                 if !filling {
+                                    // Under the video, as in playback: the picture stays clear.
+                                    controls(client: client, camera: camera) { setFilling(true) }
+                                        // As wide as the picture, as in playback.
+                                        .frame(width: isUpright(camera) ? nil : videoHeight(geo.size, camera) * videoAspect(camera) + 32)
+                                        .frame(maxWidth: .infinity)
                                     // A narrow window (iPhone Duo open and upright) has room under
                                     // the video for all of today's events instead of one row.
                                     let grid = Theme.stacksWide(geo.size.width)
@@ -287,22 +354,24 @@ struct CameraView: View {
                         }
                         .background(filling ? Color.black.ignoresSafeArea() : nil)
                         // The controls hide after 4 seconds without use, as in playback.
-                        .task(id: overlayToken) {
-                            try? await Task.sleep(for: .seconds(4))
-                            guard !Task.isCancelled, !player.talking, !showPTZ else { return }
-                            if MenuPresence.isShowing { overlayToken += 1; return }
-                            if pointerOnControls { overlayToken += 1; return }
-            withAnimation(.easeOut(duration: 0.25)) { overlayVisible = false }
-                        }
+                        .task(id: overlayToken) { await hideOverlaySoon() }
                     } else {
                         // Video, controls and the Today header stay put; only the events
                         // scroll beneath them.
                         VStack(spacing: 0) {
                             playerView(client: client, camera: camera)
+                                // With a mouse what lies over the video shows while the pointer moves over it.
+                                .onContinuousHover { phase in
+                                    guard case .active = phase else { return }
+                                    if !overlayVisible { withAnimation(.easeOut(duration: 0.25)) { overlayVisible = true } }
+                                    keepOverlay()
+                                }
                             controls(client: client, camera: camera)
                             today(conn: conn)
                                 .frame(maxHeight: .infinity, alignment: .top)
                         }
+                        // What lies over the video hides after 4 seconds, as in playback.
+                        .task(id: overlayToken) { await hideOverlaySoon() }
                     }
                 }
                 .fullScreenCover(isPresented: $fullscreen) {
@@ -321,7 +390,7 @@ struct CameraView: View {
                 Spacer()
             }
         }
-        .onTabletop($tabletop)
+        .onTabletop($currentTabletop)
         .screenBackground()
         .statusBarHidden(tabletop)
         .reviewActionsHost(reviewActions)
@@ -354,16 +423,31 @@ struct CameraView: View {
         .padding(.bottom, 8)
     }
 
+    /// The playback methods, with their names and icons.
+    private var playbackModes: [(mode: LivePlayerState.Mode, title: String, icon: String)] {
+        [(.auto, L("Automatic"), "sparkles"), (.mse, "MSE", "play.rectangle"),
+         (.webrtc, "WebRTC", "antenna.radiowaves.left.and.right"), (.mjpeg, "MJPEG", "photo.stack")]
+    }
+
     private var moreMenu: some View {
             Menu {
-                // The stream is picked on the video itself (streamChip). The playback type is
-                // remembered per camera, also for its tile in Live.
-                // MenuCheck, not a Picker: a Picker in a Menu becomes a "Playback ›" submenu on the Mac.
-                ForEach([(LivePlayerState.Mode.auto, L("Automatic")), (.mse, "MSE"), (.webrtc, "WebRTC"), (.mjpeg, "MJPEG")], id: \.0) { mode, title in
-                    MenuCheck(title, isOn: player.preferred == mode) {
-                        player.preferred = mode
-                        LivePlayerState.saveMode(mode, server: route.serverID, camera: route.camera)
+                // The stream is picked on the video itself (streamChip). The playback method in a
+                // submenu, with the choice under its name; remembered per camera, also for its tile
+                // in Live. Toggles, not a Picker: a Picker in a Menu becomes a submenu of its own on the Mac.
+                Menu {
+                    ForEach(playbackModes, id: \.mode) { m in
+                        Toggle(isOn: Binding(get: { player.preferred == m.mode }, set: { _ in
+                            player.preferred = m.mode
+                            LivePlayerState.saveMode(m.mode, server: route.serverID, camera: route.camera)
+                        })) {
+                            Label(m.title, systemImage: m.icon)
+                        }
+                        .toggleStyle(.automatic)
                     }
+                } label: {
+                    Text("Playback method")
+                    Text(playbackModes.first { $0.mode == player.preferred }?.title ?? "")
+                    Image(systemName: "play.rectangle.on.rectangle")
                 }
                 Divider()
                 Button { player.reloadToken += 1 } label: { Label("Reload stream", systemImage: "arrow.clockwise") }
@@ -405,8 +489,8 @@ struct CameraView: View {
                       // Only for a panorama: it redraws the screen on every pinch frame.
                       onViewport: fillsPanorama(camera) ? { panoramaViewport = $0 } : nil,
                       zoomedIn: $pictureZoomed)
-            // Wide screens: a tap shows or hides the controls over the video, as in playback.
-            .onTapGesture { if isWide { toggleOverlay() } }
+            // A tap shows or hides what lies over the video, as in playback.
+            .onTapGesture { toggleOverlay() }
             streamStatus
             offCover(camera: camera)
         }
@@ -427,19 +511,38 @@ struct CameraView: View {
         .overlay(alignment: .topLeading) {
             if cameraOn {
             HStack(spacing: 6) {
-                // A running manual recording always shows: it is the way to see it is on.
-                if model.liveLabels {
+                // Shown with the controls and gone with them, so no setting turns them off (the one in
+                // Live settings is for the tiles, where nothing fades).
+                HStack(spacing: 6) {
                     clock(size: 12)
                     recBadge
                     if let conn { SwitchedOffChips(conn: conn, camera: camera) }
                 }
+                .fadingControls(overlayVisible, pointerOver: $pointerOnControls)
+                // A running manual recording hides with the rest: the red stop button in the
+                // controls shows it is on, and a chip left alone on the picture looks stray.
                 manualRecordingBadge
+                    .fadingControls(overlayVisible)
                 // Objects being tracked, like the label beside the time in playback.
-                if model.liveLabels {
-                    ForEach(conn?.activeObjects[camera.name] ?? [], id: \.self) { LabelIcon(label: $0, size: VideoChip.height) }
+                HStack(spacing: 6) {
+                    ForEach(conn?.activeObjects(camera.name) ?? [], id: \.self) { LabelIcon(label: $0, size: VideoChip.height) }
                 }
+                .fadingControls(overlayVisible)
             }
             .padding(10)
+            // Full screen on a wide screen: right of the way out at the top left.
+            .padding(.leading, isWide && filling ? 48 : 0)
+            .padding(.top, isWide && filling && ProcessInfo.processInfo.isMacCatalystApp ? 26 : 0)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if ptzOnPicture && cameraOn {
+                PTZControls(client: client, camera: camera.name, overlay: true)
+                    .onPicture()
+                    .padding(16)
+                    // Full screen: above the row of controls.
+                    .padding(.bottom, filling ? 60 : 0)
+                    .transition(.opacity)
             }
         }
         // Phone: picture in picture on the video itself (the row under it is full), bottom right:
@@ -456,9 +559,17 @@ struct CameraView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Picture in picture")
+                .fadingControls(overlayVisible, pointerOver: $pointerOnControls)
             }
         }
-        .overlay(alignment: .topTrailing) { if cameraOn { streamChip.padding(8) } }
+        // Which stream plays, top right; like the rest over the video it hides after a while.
+        .overlay(alignment: .topTrailing) {
+            if cameraOn {
+                streamChip.padding(8)
+                    .simultaneousGesture(TapGesture().onEnded { keepOverlay() })
+                    .fadingControls(overlayVisible, pointerOver: $pointerOnControls)
+            }
+        }
 
     }
 
@@ -605,15 +716,17 @@ struct CameraView: View {
             .modifier(swipe(client: client))
             .ignoresSafeArea()
             streamStatus
-            if landscapePTZ {
+            if ptzOnPicture && cameraOn {
                 PTZControls(client: client, camera: camera.name, overlay: true)
+                    .onPicture()
                     .padding(.leading, 24)
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 88)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .transition(.opacity)
                     .simultaneousGesture(TapGesture().onEnded { keepOverlay() })
             }
                 VStack(spacing: 0) {
+                    VStack(spacing: 4) {
                     HStack(spacing: 12) {
                         if turnedForFullscreen {
                             // Turned sideways by the full-screen button: this turns it back.
@@ -628,68 +741,70 @@ struct CameraView: View {
                             Text(camera.displayName).font(.system(size: 17, weight: .semibold))
                             Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                         }
-                        Spacer()
-                        if model.liveLabels {
-                            recBadge
-                            SwitchedOffChips(conn: conn, camera: camera)
-                        }
-                        streamChip.simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
-                        if model.liveLabels { clock(size: 13) }
+                        Spacer(minLength: 0)
+                        if !isNarrow { fullscreenChips(conn: conn, camera: camera) }
                         moreMenu.simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
+                    }
+                    // Upright: the chips on a line of their own.
+                    if isNarrow {
+                        HStack(spacing: 8) {
+                            ForEach(conn.activeObjects(camera.name), id: \.self) { LabelIcon(label: $0, size: 22) }
+                            Spacer(minLength: 0)
+                            fullscreenChips(conn: conn, camera: camera)
+                        }
+                        .padding(.bottom, 8)
+                    }
                     }
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 8)
                     .background(Color.black.opacity(0.55).ignoresSafeArea(edges: [.top, .horizontal]))
                     .onPicture()
 
-                    HStack {
-                        Spacer()
-                        VStack(spacing: 12) {
-                            OverlayButton(systemImage: player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                          label: player.muted ? "Unmute" : "Mute") {
-                                toggleSound(); keepOverlay()
-                            }
-                            OverlayButton(systemImage: "camera.fill", label: "Snapshot", busy: snapshotBusy) {
-                                Task { await snapshot(client: client, camera: camera) }; keepOverlay()
-                            }
-                            OverlayButton(systemImage: manualEventID == nil ? "record.circle" : "stop.fill", label: "Record", busy: recordBusy) {
-                                Task { await toggleManualRecording() }; keepOverlay()
-                            }
-                            .overlay(Circle().stroke(manualEventID != nil ? Theme.recording : .clear, lineWidth: 2))
-                            if player.pipSupported || player.pipActive {
-                                OverlayButton(systemImage: "pip.enter", label: "Picture in picture") {
-                                    player.togglePiP?(); keepOverlay()
-                                }
-                            }
+                    // The picture stays clear: the buttons are in the row at the bottom.
+                    Spacer(minLength: 0)
+
+                    // One row at the bottom, as in playback's full screen: the same icons as under
+                    // the video in portrait, on a shade that fades in from the picture.
+                    HStack(spacing: isNarrow ? 0 : 8) {
+                        HStack(spacing: isNarrow ? 0 : 4) {
+                            controlButton(player.muted ? "speaker.slash" : "speaker.wave.2", "Audio", active: !player.muted,
+                                          enabled: player.hasAudio || player.activeMode != "mjpeg", spread: false) { toggleSound() }
                             if canTalk {
-                                OverlayButton(systemImage: player.talking ? "mic.fill" : "mic", label: "Talk") {
-                                    Task { await toggleTalk() }; keepOverlay()
+                                controlButton(player.talking ? "mic.fill" : "mic", "Talk", active: player.talking, spread: false) {
+                                    Task { await toggleTalk() }
                                 }
-                                .overlay(Circle().stroke(player.talking ? Theme.accent : .clear, lineWidth: 2))
+                            }
+                            controlButton("camera", "Snapshot", busy: snapshotBusy, spread: false) {
+                                Task { await snapshot(client: client, camera: camera) }
+                            }
+                            controlButton(manualEventID == nil ? "record.circle" : "stop.circle.fill", "Record",
+                                          active: manualEventID != nil, activeColor: Theme.recording, busy: recordBusy, spread: false) {
+                                Task { await toggleManualRecording() }
+                            }
+                            if player.pipSupported || player.pipActive {
+                                controlButton("pip.enter", "Picture in picture", active: player.pipActive, spread: false) {
+                                    player.togglePiP?()
+                                }
                             }
                             if camera.hasOnvif {
-                                OverlayButton(systemImage: landscapePTZ ? "xmark" : "arrow.up.and.down.and.arrow.left.and.right",
-                                              label: "PTZ") {
-                                    withAnimation(.easeOut(duration: 0.2)) { landscapePTZ.toggle() }; keepOverlay()
-                                }
+                                controlButton(Self.ptzIcon, "PTZ", active: ptzOnPicture, spread: false) { togglePTZ() }
                             }
                         }
-                        .padding(.trailing, 12)
                         .disabled(!cameraOn)
                         .opacity(cameraOn ? 1 : 0.4)
-                    }
-                    .frame(maxHeight: .infinity)
-
-                    HStack(spacing: 8) {
-                        let objects = conn.activeObjects[camera.name] ?? []
-                        ForEach(objects, id: \.self) { LabelIcon(label: $0, size: 22) }
-                        Spacer()
+                        .simultaneousGesture(TapGesture().onEnded { keepOverlay() })
+                        Spacer(minLength: 0)
+                        if !isNarrow { ForEach(conn.activeObjects(camera.name), id: \.self) { LabelIcon(label: $0, size: 22) } }
                         // On this screen's own stack, as in portrait: back returns here, still in
                         // full screen. (It used to open in Explore, where back left the app in
                         // landscape on a screen made for portrait.)
                         NavigationLink(value: PlaybackRoute(serverID: route.serverID, camera: route.camera,
                                                             day: Calendar.current.startOfDay(for: Date()))) {
-                            Label("Playback", systemImage: "clock.arrow.circlepath")
+                            // Upright only the icon fits beside the buttons.
+                            Group {
+                                if isNarrow { Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Playback") }
+                                else { Label("Playback", systemImage: "clock.arrow.circlepath") }
+                            }
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -699,7 +814,10 @@ struct CameraView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
+                    .padding(.top, 28)
+                    .padding(.bottom, 6)
+                    .background(FullscreenShade.gradient.ignoresSafeArea(edges: [.bottom, .horizontal]))
+                    .onPicture()
                 }
                 .fadingControls(overlayVisible)
         }
@@ -713,12 +831,21 @@ struct CameraView: View {
         .task(id: overlayToken) {
             // Hide the overlay after 4 seconds without touches.
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, !showPTZ, !landscapePTZ else { return }
+            guard !Task.isCancelled, !showPTZ, !ptzOnPicture else { return }
             // Keep the overlay while one of its menus is open; check again later.
             if menuOpen || MenuPresence.isShowing { menuOpen = false; overlayToken += 1; return }
             if pointerOnControls { overlayToken += 1; return }
             withAnimation(.easeOut(duration: 0.25)) { overlayVisible = false }
         }
+    }
+
+    /// What full screen says at the top besides the name: recording, switched off, stream, time.
+    @ViewBuilder
+    private func fullscreenChips(conn: ServerConnection, camera: CameraConfig) -> some View {
+        recBadge
+        SwitchedOffChips(conn: conn, camera: camera)
+        streamChip.simultaneousGesture(TapGesture().onEnded { menuOpen = true; keepOverlay() })
+        clock(size: 13)
     }
 
     private func toggleOverlay() {
@@ -729,7 +856,38 @@ struct CameraView: View {
 
     private func keepOverlay() { overlayToken += 1 }
 
+    /// Hides what lies over the video after 4 seconds without use, unless a menu is open or the
+    /// pointer rests on it (portrait and wide screens; landscape has its own).
+    private func hideOverlaySoon() async {
+        try? await Task.sleep(for: .seconds(4))
+        // The way to close PTZ stays in full screen; under the video it is always there.
+        guard !Task.isCancelled, !player.talking, !showPTZ, !(ptzOnPicture && filling) else { return }
+        if MenuPresence.isShowing { overlayToken += 1; return }
+        if pointerOnControls { overlayToken += 1; return }
+        withAnimation(.easeOut(duration: 0.25)) { overlayVisible = false }
+    }
+
     // MARK: Controls
+
+    private static let ptzIcon = "arrow.up.and.down.and.arrow.left.and.right"
+
+    /// Room for the PTZ controls in a corner of the picture. Only a phone (or a narrow iPad
+    /// window) held upright opens them in a sheet, which there lies under the video.
+    private var ptzFitsPicture: Bool {
+        isWide || isLandscape || turnedForFullscreen || ProcessInfo.processInfo.isMacCatalystApp
+    }
+
+    private func togglePTZ() {
+        if ptzOnPicture {
+            // At once: while the controls fade out they would still take the arrow keys.
+            ptzOnPicture = false
+        } else if ptzFitsPicture {
+            withAnimation(.easeOut(duration: 0.2)) { ptzOnPicture = true }
+        } else {
+            showPTZ = true
+        }
+        keepOverlay()
+    }
 
     /// `fullscreen`: what Fullscreen does; by default (phone) it turns the screen to landscape.
     private func controls(client: FrigateClient, camera: CameraConfig, fullscreen: (() -> Void)? = nil) -> some View {
@@ -752,18 +910,25 @@ struct CameraView: View {
                 Task { await toggleManualRecording() }
             }
             if camera.hasOnvif {
-                controlButton("arrow.up.and.down.and.arrow.left.and.right", "PTZ") { showPTZ = true }
+                controlButton(Self.ptzIcon, "PTZ", active: ptzOnPicture) { togglePTZ() }
+            }
+            if isWide && (player.pipSupported || player.pipActive) {
+                controlButton("pip.enter", "Picture in picture", active: player.pipActive) { player.togglePiP?() }
             }
             // Full screen on the phone is the landscape view, as in playback: turn the screen.
             controlButton("arrow.up.left.and.arrow.down.right", "Fullscreen") {
                 if let fullscreen { fullscreen() } else { setPhoneFullscreen(true) }
             }
         }
+        .padding(.vertical, 2)
+        // The same card as playback's controls under the video.
+        .card(radius: 16)
         // Nothing to hear, capture or record while the camera is off.
         .disabled(!cameraOn)
         .opacity(cameraOn ? 1 : 0.35)
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
+        // Wide: as wide as the video above it.
+        .padding(.horizontal, isWide ? 16 : 12)
+        .padding(.top, 10)
         .padding(.bottom, 4)
     }
 
@@ -773,6 +938,10 @@ struct CameraView: View {
 
     /// A picture taller than wide: a hallway view, a doorbell.
     private func isUpright(_ camera: CameraConfig) -> Bool { videoAspect(camera) < 1 }
+    /// Full screen of an upright picture keeps the phone upright (#72).
+    private var isUprightCamera: Bool { camera.map { isUpright($0) } ?? false }
+    /// Full screen on a phone held upright: less fits on one line.
+    private var isNarrow: Bool { !isWide && !isLandscape }
 
     /// A panoramic camera on a phone held upright: a 16:9 box, filled and panned. Wide screens
     /// (iPad, Mac, an open iPhone Duo) have room for the whole picture.
@@ -780,18 +949,22 @@ struct CameraView: View {
         !isWide && Panorama.isPanoramic(videoAspect(camera))
     }
 
+    /// The bar of controls under the video on wide screens.
+    private static let wideControlsHeight: CGFloat = 64
+
     private func videoHeight(_ size: CGSize, _ camera: CameraConfig) -> CGFloat {
         if filling { return min(size.width / videoAspect(camera), size.height) }
-        return max(160, min((size.width - 32) / videoAspect(camera), size.height - Self.wideStripHeight))
+        return max(160, min((size.width - 32) / videoAspect(camera), size.height - Self.wideStripHeight - Self.wideControlsHeight))
     }
 
-    /// Keyboard (Mac, iPad): Esc leaves full screen, or else goes back to where the camera was
-    /// opened from; the left and right arrows open the previous and next camera (`ScreenKeys`).
+    /// Keyboard (Mac, iPad): Esc closes PTZ, leaves full screen, or else goes back to where the camera was
+    /// opened from; the left and right arrows open the previous and next camera (`ScreenKeys`),
+    /// or steer the camera while PTZ is open (`PTZKeys`).
     private var keyCommands: some View {
         Color.clear
             .accessibilityHidden(true)
             .screenKeys(active: inFront) {
-                ScreenKeys.Actions(back: { if filling { setFilling(false) } else { dismiss() } },
+                ScreenKeys.Actions(back: { if ptzOnPicture { togglePTZ() } else if filling { setFilling(false) } else { dismiss() } },
                                    stepCamera: { switchCamera(by: $0) })
             }
     }
@@ -805,10 +978,10 @@ struct CameraView: View {
     /// the window keeps filling it.
     private func switchCamera(by step: Int) {
         guard let conn, !model.livePath.isEmpty else { return }
-        let order = LiveView.cameraOrder(of: conn, around: route.camera)
+        let order = LiveView.cameraOrder(of: conn, around: route.camera, model: model)
         guard order.count > 1, let i = order.firstIndex(of: route.camera) else { return }
         let next = CameraRoute(serverID: route.serverID, camera: order[(i + step + order.count) % order.count], fill: filling,
-                               turned: turnedForFullscreen && isLandscape)
+                               turned: turnedForFullscreen && !isWide)
         handingOverFill = filling
         handingOverTurn = next.turned
         if model.openCamera != nil { model.openCamera = next }
@@ -825,21 +998,26 @@ struct CameraView: View {
     private func swipe(client: FrigateClient) -> CameraSwipe {
         var previous: String?, next: String?
         if let conn, !model.livePath.isEmpty {
-            let order = LiveView.cameraOrder(of: conn, around: route.camera)
+            let order = LiveView.cameraOrder(of: conn, around: route.camera, model: model)
             if order.count > 1, let i = order.firstIndex(of: route.camera) {
                 previous = order[(i - 1 + order.count) % order.count]
                 next = order[(i + 1) % order.count]
             }
         }
         return CameraSwipe(client: client, previous: previous, next: next,
-                           enabled: !pictureZoomed && inFront && !landscapePTZ && !fullscreen) { switchCamera(by: $0) }
+                           enabled: !pictureZoomed && inFront && !ptzOnPicture && !fullscreen) { switchCamera(by: $0) }
     }
 
     private func setFilling(_ on: Bool) {
         // Mac: the window animates into full screen itself; animating the layout as well made
         // the controls jump about.
         let animation: Animation? = ProcessInfo.processInfo.isMacCatalystApp ? nil : .easeInOut(duration: 0.3)
-        withAnimation(animation) { filling = on; model.immersive = on }
+        withAnimation(animation) {
+            filling = on
+            model.immersive = on
+            // The button that closes PTZ is among the controls.
+            if on && ptzOnPicture { overlayVisible = true }
+        }
         keepOverlay()
     }
 
@@ -849,75 +1027,60 @@ struct CameraView: View {
     /// Over the video on wide screens; shown and hidden like the playback controls.
     private var showOverlayControls: Bool { overlayVisible || player.talking }
 
+    /// Full screen on wide screens: the icons from under the video in one row at the bottom.
     private func overlayControls(client: FrigateClient, camera: CameraConfig) -> some View {
-        HStack(spacing: 16) {
-            overlayButton(player.muted ? "speaker.slash" : "speaker.wave.2", "Audio", active: !player.muted,
-                          enabled: player.hasAudio || player.activeMode != "mjpeg") { toggleSound() }
-            if canTalk {
-                overlayButton(player.talking ? "mic.fill" : "mic", "Talk", active: player.talking) { Task { await toggleTalk() } }
-            }
-            overlayButton("camera", "Snapshot", busy: snapshotBusy) { Task { await snapshot(client: client, camera: camera) } }
-            overlayButton(manualEventID == nil ? "record.circle" : "stop.fill", "Record", active: manualEventID != nil,
-                          activeColor: Theme.recording, busy: recordBusy) { Task { await toggleManualRecording() } }
-            if camera.hasOnvif {
-                overlayButton("arrow.up.and.down.and.arrow.left.and.right", "PTZ") { showPTZ = true }
-            }
-            if player.pipSupported || player.pipActive {
-                overlayButton("pip.enter", "Picture in picture", active: player.pipActive) { player.togglePiP?() }
-            }
-            overlayButton(filling ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                          filling ? "Exit full screen" : "Fullscreen") { setFilling(!filling) }
-        }
-        .disabled(!cameraOn)
-        .opacity(cameraOn ? 1 : 0.4)
-        .padding(16)
-    }
-
-    private func overlayButton(_ icon: String, _ label: LocalizedStringKey, active: Bool = false, activeColor: Color = Theme.accent,
-                               enabled: Bool = true, busy: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            // The same round buttons as OverlayButton in playback, with an on state.
-            ZStack {
-                Circle().fill(active ? activeColor : .black.opacity(0.6))
-                if busy { ProgressView().tint(.white) } else {
-                    Image(systemName: icon).font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(active ? Theme.onColor : .white)
-                        // Swapped at once: animated, the old icon stayed put while the screen moved.
-                        .transaction { $0.animation = nil }
+        HStack(spacing: 4) {
+            Group {
+                controlButton(player.muted ? "speaker.slash" : "speaker.wave.2", "Audio", active: !player.muted,
+                              enabled: player.hasAudio || player.activeMode != "mjpeg", spread: false) { toggleSound() }
+                if canTalk {
+                    controlButton(player.talking ? "mic.fill" : "mic", "Talk", active: player.talking, spread: false) {
+                        Task { await toggleTalk() }
+                    }
+                }
+                controlButton("camera", "Snapshot", busy: snapshotBusy, spread: false) { Task { await snapshot(client: client, camera: camera) } }
+                controlButton(manualEventID == nil ? "record.circle" : "stop.circle.fill", "Record", active: manualEventID != nil,
+                              activeColor: Theme.recording, busy: recordBusy, spread: false) { Task { await toggleManualRecording() } }
+                if camera.hasOnvif {
+                    controlButton(Self.ptzIcon, "PTZ", active: ptzOnPicture, spread: false) { togglePTZ() }
+                }
+                if player.pipSupported || player.pipActive {
+                    controlButton("pip.enter", "Picture in picture", active: player.pipActive, spread: false) { player.togglePiP?() }
                 }
             }
-            .frame(width: 56, height: 56)
-            .opacity(enabled ? 1 : 0.4)
-            .contentShape(Circle())
+            .disabled(!cameraOn)
+            .opacity(cameraOn ? 1 : 0.4)
+            // The way out is at the top left, as on every full screen.
+            Spacer()
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled || busy)
-        .help(Text(label))
-        .accessibilityLabel(label)
+        .padding(.horizontal, 16)
+        .padding(.top, 32)
+        .padding(.bottom, 8)
+        .background(FullscreenShade.gradient.ignoresSafeArea(edges: [.bottom, .horizontal]))
+        .onPicture()
     }
 
     private func controlButton(_ icon: String, _ label: LocalizedStringKey, active: Bool = false, activeColor: Color = Theme.accent,
-                               enabled: Bool = true, busy: Bool = false, action: @escaping () -> Void) -> some View {
+                               enabled: Bool = true, busy: Bool = false, spread: Bool = true,
+                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(active ? activeColor : Theme.control)
-                    Circle().stroke(Theme.controlBorder, lineWidth: 1)
-                    if busy { ProgressView() } else {
-                        Image(systemName: icon).font(.system(size: 19))
-                            .foregroundStyle(active ? Theme.onColor : Theme.text)
-                    }
+            // As the buttons in playback's bar: icons only, one size, weight and colour; on, it
+            // takes the colour of what it does. The name is for VoiceOver and the pointer.
+            ZStack {
+                if busy { ProgressView() } else {
+                    Image(systemName: icon).font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(active ? activeColor : Theme.text)
                 }
-                .frame(width: 48, height: 48)
-                Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .frame(maxWidth: spread ? .infinity : nil)
             .opacity(enabled ? 1 : 0.35)
         }
         .buttonStyle(.plain)
         .disabled(!enabled || busy)
         .accessibilityLabel(label)
+        .help(Text(label))
     }
 
     // MARK: Manual recording
@@ -987,10 +1150,11 @@ struct CameraView: View {
 
     private func setPhoneFullscreen(_ on: Bool) {
         turnedForFullscreen = on
+        keepOverlay()
+        if on && isUprightCamera { return }
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: on ? .landscapeRight : .portrait)) { _ in }
         }
-        keepOverlay()
     }
 
     /// Turns the sound on or off and remembers it for the next camera opened.
@@ -1263,126 +1427,6 @@ struct FullscreenLiveView: View {
         }
         .statusBarHidden()
         .keepsScreenOn()
-    }
-}
-
-// MARK: - PTZ
-
-struct PTZSheet: View {
-    let client: FrigateClient
-    let camera: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        PTZControls(client: client, camera: camera, overlay: false)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .overlay(alignment: .topTrailing) {
-                Button { closePresented(dismiss) } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.textSecondary)
-                        .frame(width: 30, height: 30).background(Theme.control, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityLabel("Close")
-                .padding(12)
-            }
-            // The Mac has no detents: a small window of its own size.
-            .frame(width: ProcessInfo.processInfo.isMacCatalystApp ? 380 : nil, height: ProcessInfo.processInfo.isMacCatalystApp ? 320 : nil)
-            .background(Theme.card)
-            .presentationBackground(Theme.card)
-            .fittedSheet()
-    }
-}
-
-/// Pan, tilt and zoom pads for a camera. Shows only what the camera supports (from
-/// /api/<camera>/ptz/info) plus its presets. `overlay` is the compact style drawn on top of
-/// the video in landscape.
-struct PTZControls: View {
-    let client: FrigateClient
-    let camera: String
-    var overlay: Bool
-    @State private var socket: URLSessionWebSocketTask?
-    @State private var info: PTZInfo?
-
-    struct PTZInfo: Decodable {
-        var features: [String]?
-        var presets: [String]?
-    }
-
-    // Unknown capabilities: show everything.
-    private var canMove: Bool { info?.features.map { $0.contains("pt") } ?? true }
-    private var canZoom: Bool { info?.features.map { $0.contains("zoom") } ?? true }
-    private var presets: [String] { info?.presets ?? [] }
-    private var size: CGFloat { overlay ? 46 : 56 }
-
-    var body: some View {
-        VStack(spacing: overlay ? 10 : 16) {
-            if !overlay {
-                Text(canMove ? "Pan, tilt and zoom" : "Zoom").font(.headline).padding(.top, 20)
-            }
-            HStack(alignment: .center, spacing: overlay ? 20 : 36) {
-                if canMove {
-                    VStack(spacing: overlay ? 4 : 8) {
-                        pad("chevron.up", "MOVE_UP")
-                        HStack(spacing: overlay ? 4 : 8) {
-                            pad("chevron.left", "MOVE_LEFT")
-                            Color.clear.frame(width: size, height: size)
-                            pad("chevron.right", "MOVE_RIGHT")
-                        }
-                        pad("chevron.down", "MOVE_DOWN")
-                    }
-                }
-                if canZoom {
-                    VStack(spacing: 8) {
-                        pad("plus.magnifyingglass", "ZOOM_IN")
-                        pad("minus.magnifyingglass", "ZOOM_OUT")
-                    }
-                }
-            }
-            if !presets.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(presets, id: \.self) { preset in
-                            Button { send("preset_\(preset)") } label: {
-                                Chip(title: preset.capitalizedFirst, systemImage: "scope")
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, overlay ? 0 : 16)
-                }
-                .frame(maxWidth: overlay ? 320 : .infinity)
-            }
-        }
-        .task {
-            if let i = try? await client.get(PTZInfo.self, "api/\(camera)/ptz/info"), i.features != nil { info = i }
-        }
-        .onAppear {
-            var comps = URLComponents(url: client.url("ws"), resolvingAgainstBaseURL: false)!
-            comps.scheme = client.baseURL.scheme == "https" ? "wss" : "ws"
-            let task = client.session.webSocketTask(with: comps.url!)
-            task.resume()
-            socket = task
-        }
-        .onDisappear { socket?.cancel(with: .goingAway, reason: nil) }
-    }
-
-    private func send(_ command: String) {
-        let msg = #"{"topic":"\#(camera)/ptz","payload":"\#(command)","retain":false}"#
-        socket?.send(.string(msg)) { _ in }
-    }
-
-    private func pad(_ icon: String, _ command: String) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: overlay ? 18 : 20, weight: .semibold))
-            .foregroundStyle(overlay ? .white : Theme.text)
-            .frame(width: size, height: size)
-            .background(overlay ? AnyShapeStyle(.black.opacity(0.55)) : AnyShapeStyle(Theme.control), in: Circle())
-            .overlay(Circle().stroke(overlay ? Color.white.opacity(0.15) : Theme.controlBorder, lineWidth: 1))
-            .onLongPressGesture(minimumDuration: 0, maximumDistance: 40, pressing: { down in
-                send(down ? command : "STOP")
-            }, perform: {})
-            .accessibilityLabel(command.replacingOccurrences(of: "_", with: " ").lowercased())
     }
 }
 

@@ -17,6 +17,8 @@
 
     <string name="playback_back_10">10 Sekunden zurück</string>
     <string name="playback_forward_10">10 Sekunden vor</string>
+    <string name="playback_event_position">Position im Ereignis</string>
+    <string name="playback_event_position_value">%1$s von %2$s</string>
     <string name="playback_play">Abspielen</string>
     <string name="playback_pause">Pause</string>
     <string name="playback_playing">Wird abgespielt</string>
@@ -77,20 +79,10 @@
 
     <string name="playback_save_video">Video speichern</string>
     <string name="playback_export_ellipsis">Exportieren…</string>
-    <string name="playback_save_event_gallery">Ereignis in Galerie speichern</string>
-    <string name="playback_save_event_frigate">Ereignis in Frigate speichern</string>
-    <string name="playback_share_event">Ereignis teilen</string>
-    <string name="playback_delete_event">Ereignis löschen</string>
     <string name="playback_save_picture_gallery">Bild in Galerie speichern</string>
     <string name="playback_saving_picture">Bild wird gespeichert…</string>
     <string name="playback_from_playhead">Ab der Abspielposition</string>
-    <string name="playback_save_seconds">%1$d Sekunden speichern</string>
-    <plurals name="playback_save_minutes">
-        <item quantity="one">%1$d Minute speichern</item>
-        <item quantity="other">%1$d Minuten speichern</item>
-    </plurals>
-    <string name="playback_to_gallery">In die Galerie</string>
-    <string name="playback_to_frigate_exports">In die Exporte von Frigate</string>
+    <string name="playback_to_gallery">In der Galerie speichern</string>
     <string name="playback_delete_title">Dieses Element und seine Aufnahmen löschen?</string>
     <string name="playback_deleting">Wird gelöscht…</string>
     <string name="playback_something_wrong">Etwas ist schiefgelaufen</string>

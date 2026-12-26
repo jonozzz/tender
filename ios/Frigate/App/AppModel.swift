@@ -34,6 +34,27 @@ struct LiveObject: Equatable, Identifiable {
     }
 }
 
+/// What a camera's tile shows of its activity. One per camera and set only on a change: Frigate
+/// sends a message for every step of every object, and each would redraw all tiles, also in
+/// mid-scroll.
+@Observable @MainActor
+final class CameraNow {
+    fileprivate(set) var motion = false
+    /// An object is moving in view.
+    fileprivate(set) var tracking = false
+    /// Labels of the tracked objects, parked ones too.
+    fileprivate(set) var labels: [String] = []
+
+    fileprivate func set(_ act: CameraActivity?) {
+        let act = act ?? CameraActivity()
+        if motion != act.motion { motion = act.motion }
+        if tracking == act.tracking.isEmpty { tracking.toggle() }
+        var seen = Set<String>()
+        let now = act.objects.map(\.label).filter { seen.insert($0).inserted }
+        if labels != now { labels = now }
+    }
+}
+
 /// Live state of one configured server.
 @Observable @MainActor
 final class ServerConnection: Identifiable {
@@ -64,6 +85,8 @@ final class ServerConnection: Identifiable {
     /// for cameras without a restream. Nil until loaded.
     var go2rtcStreams: Set<String>?
     var stats: FrigateStats?
+    /// When `stats` came in: its uptime was measured then.
+    private(set) var statsAt: Date?
     /// Detection on or off per camera, as the last stats said. Kept apart from `stats` and only set
     /// when it changes: an open tile menu reads it, and every stats refresh would redraw (flash) it.
     private(set) var statsDetect: [String: Bool] = [:]
@@ -74,12 +97,8 @@ final class ServerConnection: Identifiable {
     var describesReviewsOnRequest = false
     /// Labels of objects currently being tracked, per camera: from Frigate's websocket while it
     /// is connected (at once, as the web UI), else from the last poll of in-progress events.
-    var activeObjects: [String: [String]] {
-        guard feedLive else { return polledObjects }
-        return activity.mapValues { act in
-            var seen = Set<String>()
-            return act.objects.map(\.label).filter { seen.insert($0).inserted }
-        }
+    func activeObjects(_ cam: String) -> [String] {
+        feedLive ? now(cam).labels : polledObjects[cam] ?? []
     }
     private var polledObjects: [String: [String]] = [:]
     /// The websocket has sent its first snapshot of tracked objects and is still open.
@@ -88,8 +107,26 @@ final class ServerConnection: Identifiable {
     var lastActivity: [String: Date] = [:]
     /// When the config was last fetched; it is fetched again now and then to pick up new cameras.
     private var configLoaded = Date.distantPast
-    /// Live motion and tracking per camera, pushed by Frigate over its websocket.
-    var activity: [String: CameraActivity] = [:]
+    /// Live motion and tracking per camera, pushed by Frigate over its websocket. Changes with
+    /// every step of an object: a view that needs less reads `now(_:)` or `movingCameras`.
+    private(set) var activity: [String: CameraActivity] = [:] {
+        didSet {
+            for (cam, now) in nowByCamera { now.set(activity[cam]) }
+            let moving = Set(activity.filter { !$0.value.tracking.isEmpty }.keys)
+            if moving != movingCameras { movingCameras = moving }
+        }
+    }
+    /// Cameras with a moving object right now.
+    private(set) var movingCameras: Set<String> = []
+    @ObservationIgnored private var nowByCamera: [String: CameraNow] = [:]
+
+    func now(_ cam: String) -> CameraNow {
+        if let now = nowByCamera[cam] { return now }
+        let now = CameraNow()
+        now.set(activity[cam])
+        nowByCamera[cam] = now
+        return now
+    }
     /// Cameras switched on or off at runtime, as Frigate reports over its websocket (or as just
     /// asked); the config's `enabled` until then.
     var cameraEnabled: [String: Bool] = [:]
@@ -144,17 +181,12 @@ final class ServerConnection: Identifiable {
     }
 
     /// Zones configured on this server's cameras (all, or only `only` when it names cameras).
-    func zones(only: Set<String> = []) -> [String] {
-        zones(of: cameras.filter { only.isEmpty || only.contains($0.name) })
+    func zones(only: Set<String> = []) -> [ZoneOption] {
+        ZoneOption.list(cameras.filter { only.isEmpty || only.contains($0.name) })
     }
 
     /// Zones configured on this server's cameras in a filter of `cameraKey`s (all when it is empty).
-    func zones(in filter: Set<String>) -> [String] { zones(of: cameras(in: filter)) }
-
-    private func zones(of cams: [CameraConfig]) -> [String] {
-        Set(cams.flatMap { $0.zones?.keys.map { $0 } ?? [] })
-            .sorted { FrigateFormat.prettyName($0).localizedStandardCompare(FrigateFormat.prettyName($1)) == .orderedAscending }
-    }
+    func zones(in filter: Set<String>) -> [ZoneOption] { ZoneOption.list(cameras(in: filter)) }
 
     var lastSeen: Date? {
         get { UserDefaults.standard.object(forKey: "lastSeen.\(server.id)") as? Date }
@@ -565,8 +597,8 @@ final class ServerConnection: Identifiable {
                 next[cam] = CameraActivity(motion: info["motion"] as? Bool ?? false, tracking: moving,
                                            objects: objects.compactMap(LiveObject.init))
             }
-            activity = next
-            feedLive = true
+            if activity != next { activity = next }
+            if !feedLive { feedLive = true }
         } else if topic == "events", let payload = (msg["payload"] as? String)?.data(using: .utf8),
                   let event = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] {
             applyTrackedObjectEvent(event)
@@ -593,7 +625,8 @@ final class ServerConnection: Identifiable {
         } else if topic.hasSuffix("/motion"), let state = msg["payload"] as? String {
             let cam = String(topic.dropLast("/motion".count))
             guard !cam.contains("/") else { return }
-            activity[cam, default: CameraActivity()].motion = state == "ON"
+            let on = state == "ON"
+            if activity[cam]?.motion ?? false != on { activity[cam, default: CameraActivity()].motion = on }
         }
     }
 
@@ -645,10 +678,11 @@ final class ServerConnection: Identifiable {
                 return
             }
         }
-        status = .online
+        if status != .online { status = .online }
         lastSeen = Date()
         startActivityFeed()
         if let s {
+            statsAt = Date()
             stats = s
             // A problem that is gone is forgotten, so it shows again if it comes back.
             let now = Set(allProblems.map(\.key))
@@ -663,12 +697,12 @@ final class ServerConnection: Identifiable {
             for e in active where map[e.camera]?.contains(e.label) != true {
                 map[e.camera, default: []].append(e.label)
             }
-            polledObjects = map
+            if polledObjects != map { polledObjects = map }
         }
         if let recent {
             var map: [String: Date] = [:]
             for r in recent where (map[r.camera] ?? .distantPast) < r.start { map[r.camera] = r.start }
-            lastActivity = map
+            if lastActivity != map { lastActivity = map }
         }
     }
 }
@@ -756,13 +790,14 @@ final class AppModel {
     var showRecentAlerts: Bool = UserDefaults.standard.object(forKey: "showRecentAlerts") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showRecentAlerts, forKey: "showRecentAlerts") }
     }
-    /// Keep the screen from dimming and locking while Live is shown (`ScreenAwake`). Off by
-    /// default: the screen then times out as the device is set.
-    static let keepScreenOnKey = "keepScreenOn"
-    var keepScreenOn: Bool = UserDefaults.standard.bool(forKey: AppModel.keepScreenOnKey) {
+    /// Leaving the app while a camera's live view plays takes the video along in picture in
+    /// picture (`LivePiP`). Off by default: someone who looked at a camera and goes on to
+    /// something else does not get a window they did not ask for.
+    static let autoPiPKey = "autoPiP"
+    var autoPiP: Bool = UserDefaults.standard.bool(forKey: AppModel.autoPiPKey) {
         didSet {
-            UserDefaults.standard.set(keepScreenOn, forKey: AppModel.keepScreenOnKey)
-            ScreenAwake.update()
+            UserDefaults.standard.set(autoPiP, forKey: AppModel.autoPiPKey)
+            NotificationCenter.default.post(name: LivePiP.autoChanged, object: nil)
         }
     }
     /// Live tiles show the camera's whole picture in its own shape instead of a 16:10 crop;
@@ -788,6 +823,47 @@ final class AppModel {
     func setTileSize(_ size: TileSize?, server: UUID, group: String?, camera: String) {
         tileSizes["\(server.uuidString)|\(group ?? "")|\(camera)"] = size?.rawValue
     }
+    /// The span a camera's tile takes: the size chosen for it, else the camera's shape with whole
+    /// picture on, else one cell.
+    func tileSpan(_ camera: CameraConfig, server: UUID, group: String?) -> TileSpan {
+        tileSize(server: server, group: group, camera: camera.name)?.span ?? (tileWholePicture ? camera.tileSpan : TileSpan())
+    }
+
+    /// The order of the cameras in Live, arranged by hand and kept on this device as the sizes are:
+    /// "<server id>|<group, empty for all>" → camera names. Without one: Frigate's order.
+    var tileOrders: [String: [String]] = UserDefaults.standard.dictionary(forKey: "tileOrders") as? [String: [String]] ?? [:] {
+        didSet { UserDefaults.standard.set(tileOrders, forKey: "tileOrders") }
+    }
+    func setTileOrder(_ names: [String]?, server: UUID, group: String?) {
+        tileOrders["\(server.uuidString)|\(group ?? "")"] = names
+    }
+    func arranged(_ cameras: [CameraConfig], server: UUID, group: String?) -> [CameraConfig] {
+        guard let names = tileOrders["\(server.uuidString)|\(group ?? "")"] else { return cameras }
+        return TileGridPlacement.arranged(cameras, by: names, name: \.name)
+    }
+    /// Whether anything was arranged by hand: an order or a size.
+    func isArranged(server: UUID, group: String?) -> Bool {
+        let key = "\(server.uuidString)|\(group ?? "")"
+        return tileOrders[key] != nil || tileSizes.keys.contains { $0.hasPrefix(key + "|") }
+    }
+    /// Back to Frigate's order and automatic sizes.
+    func resetArrangement(server: UUID, group: String?) {
+        let key = "\(server.uuidString)|\(group ?? "")"
+        tileOrders[key] = nil
+        tileSizes = tileSizes.filter { !$0.key.hasPrefix(key + "|") }
+    }
+    /// A renamed camera group keeps its arrangement.
+    func renameArrangement(server: UUID, from old: String, to new: String) {
+        let from = "\(server.uuidString)|\(old)", to = "\(server.uuidString)|\(new)"
+        if let names = tileOrders.removeValue(forKey: from) { tileOrders[to] = names }
+        for (key, size) in tileSizes where key.hasPrefix(from + "|") {
+            tileSizes[key] = nil
+            tileSizes[to + key.dropFirst(from.count)] = size
+        }
+    }
+    /// Live is in arrange mode (`ArrangeGrid`).
+    var arrangingLive = false
+
     /// Live tiles that play with sound, as on Frigate's dashboard (its tile menu and "Unmute
     /// all cameras"): per camera, kept on this device. All tiles are muted by default.
     var tileSound: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "tileSound") ?? []) {

@@ -605,6 +605,13 @@ enum ServerSections {
         return Array(labels)
     }
 
+    /// Names a camera's zones: their friendly names from the config, or the names tidied up.
+    static func zoneName(_ config: [String: Any], camera: String?) -> (String) -> String {
+        let cam = camera.flatMap { (config["cameras"] as? [String: Any])?[$0] as? [String: Any] }
+        let zones = cam?["zones"] as? [String: Any] ?? [:]
+        return { FrigateNames.friendly((zones[$0] as? [String: Any])?["friendly_name"] as? String, $0) }
+    }
+
     static func zones(_ config: [String: Any], camera: String?) -> [String] {
         guard let camera else { return [] }
         let cam = (config["cameras"] as? [String: Any])?[camera] as? [String: Any]
@@ -612,7 +619,6 @@ enum ServerSections {
     }
 
     private static let label: (String) -> String = { FrigateFormat.labelName($0).capitalizedFirst }
-    private static let zoneName: (String) -> String = { FrigateFormat.prettyName($0) }
 
     static func snapshots(serverID: UUID, camera: String?) -> ConfigFormView {
         ConfigFormView(serverID: serverID, section: "snapshots", camera: camera, title: L("Snapshots"),
@@ -687,10 +693,10 @@ enum ServerSections {
             let zones = zones(config, camera: camera)
             if !zones.isEmpty {
                 alerts.append(ConfigField(path: "alerts.required_zones", title: L("Only in zones"),
-                                          kind: .labels(options: zones, display: zoneName),
+                                          kind: .labels(options: zones, display: zoneName(config, camera: camera)),
                                           footer: L("None selected: anywhere in the picture."), shownWhen: "alerts.enabled"))
                 detections.append(ConfigField(path: "detections.required_zones", title: L("Only in zones"),
-                                              kind: .labels(options: zones, display: zoneName), shownWhen: "detections.enabled"))
+                                              kind: .labels(options: zones, display: zoneName(config, camera: camera)), shownWhen: "detections.enabled"))
             }
             return [ConfigGroup(title: L("Alerts"), fields: alerts), ConfigGroup(title: L("Detections"), fields: detections)]
         }

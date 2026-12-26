@@ -152,6 +152,10 @@ fun CameraGroupEditor(target: GroupTarget, onDismiss: () -> Unit, onDone: (Strin
                 try {
                     client.setConfig(mapOf("camera_groups" to groups), requiresRestart = false, updateTopic = null)
                     conn.refresh(reloadConfig = true)
+                    if (old != null && old != trimmed) AppModel.renameArrangement(conn.id, old, trimmed)
+                    // A new order set here is the one to show, not one arranged in Live before.
+                    val was = had?.cameras
+                    if (was != null && was.filter { it in members } != members.filter { it in was }) AppModel.setTileOrder(null, conn.id, trimmed)
                 } catch (e: Exception) {
                     error = "${conn.server.name}: ${e.message}"; return@launch
                 }

@@ -10,7 +10,11 @@ struct HorizontalTimeline: View {
     let wallTime: Double
     let motion: [MotionActivity]
     let reviews: [ReviewItem]
+    /// The objects in the events, by time: each gets an icon where it came into view.
+    var objects: [TimelineObject] = []
     let map: RecordingMap
+    /// Seconds from event times to the recording (the camera's annotation offset).
+    var annotationOffset: Double = 0
     let onScrub: (Double) -> Void
     /// Release time plus a snap window in seconds (about 24 points at the current zoom).
     let onScrubEnd: (Double, Double) -> Void
@@ -18,8 +22,8 @@ struct HorizontalTimeline: View {
     var onInteract: () -> Void = {}
     /// A drag that turned out to be a click: drop the scrub preview without seeking.
     var onScrubCancel: () -> Void = {}
-    /// A tap on an event's icon above the bars; nil leaves out the icon row.
-    var onSelect: ((ReviewItem) -> Void)? = nil
+    /// A tap on an object's icon above the bars; nil leaves out the icon row.
+    var onSelect: ((TimelineObject) -> Void)? = nil
 
     /// Seconds per point; owned by the parent so its zoom buttons can change it.
     @Binding var scale: Double
@@ -37,9 +41,14 @@ struct HorizontalTimeline: View {
     private let barWidth: CGFloat = 3
     /// Height of the motion bars; lower on a phone on its side, where the timeline covers the video.
     var barArea: CGFloat = 30
-    /// Row of event icons between the time labels and the bars.
+    /// Row of object icons between the time labels and the bars.
     private var iconRow: CGFloat { onSelect == nil ? 0 : 22 }
     private let iconSize: CGFloat = 18
+    /// A span being picked to save: drawn as a band with handles.
+    var clipRange: Binding<ClipRange?>? = nil
+    var clipBounds: ClosedRange<Double> = 0...0
+    var onClipMove: (Double) -> Void = { _ in }
+    var onClipEnd: () -> Void = {}
 
     var body: some View {
         Canvas { ctx, size in draw(ctx, size: size) }
@@ -116,19 +125,40 @@ struct HorizontalTimeline: View {
             // Its width, for turning a tap's x into a time (a preference here never arrived).
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onTapGesture { p in tap(at: p) }
+            // Picking a span: zoom in until it takes about a third of the width; back after.
+            .onChange(of: clipRange?.wrappedValue != nil, initial: true) { _, active in
+                if active, let r = clipRange?.wrappedValue {
+                    zoomBeforeClip = scale
+                    let wanted = min(max(r.duration / Double(max(width, 200) * 0.35), Self.minScale), Self.maxScale)
+                    if wanted < scale { withAnimation(.easeOut(duration: 0.2)) { scale = wanted } }
+                } else if let z = zoomBeforeClip {
+                    zoomBeforeClip = nil
+                    withAnimation(.easeOut(duration: 0.2)) { scale = z }
+                }
+            }
+            // Over the gestures, so a handle moves the span instead of the timeline.
+            .overlay {
+                if let clipRange {
+                    ClipRangeOverlay(range: clipRange, bounds: clipBounds, vertical: false,
+                                     position: { width / 2 + CGFloat(($0 - wallTime) / scale) },
+                                     seconds: { Double($0) * scale },
+                                     onMove: onClipMove, onEnd: onClipEnd)
+                }
+            }
     }
 
-    /// A tap or click: on an event's icon plays that event, elsewhere moves there.
+    /// A tap or click: on an object's icon plays from that object, elsewhere moves there.
     private func tap(at p: CGPoint) {
         onInteract()
-        if let onSelect, p.y >= 14, p.y <= 22 + iconRow, let r = review(atX: p.x) {
-            onSelect(r)
+        if let onSelect, p.y >= 14, p.y <= 22 + iconRow, let o = object(atX: p.x) {
+            onSelect(o)
             return
         }
         onScrubEnd(clamp(wallTime + Double(p.x - width / 2) * scale), scale * 24)
     }
 
     @State private var width: CGFloat = 0
+    @State private var zoomBeforeClip: Double?
 
     static let minScale = 0.25, maxScale = 30.0
 
@@ -150,29 +180,22 @@ struct HorizontalTimeline: View {
         return best
     }
 
-    /// The event whose icon is under `x`, if any.
-    private func review(atX x: CGFloat) -> ReviewItem? {
-        iconPositions(width: width).min { abs($0.x - x) < abs($1.x - x) }.flatMap { abs($0.x - x) <= iconSize ? $0.review : nil }
+    /// The object whose icon is under `x`, if any.
+    private func object(atX x: CGFloat) -> TimelineObject? {
+        iconPositions(width: width).min { abs($0.x - x) < abs($1.x - x) }.flatMap { abs($0.x - x) <= iconSize ? $0.object : nil }
     }
 
-    /// Where event icons go: at each event's start, leaving out icons that would overlap.
-    private func iconPositions(width: CGFloat) -> [(x: CGFloat, review: ReviewItem)] {
-        let center = width / 2
-        var out: [(x: CGFloat, review: ReviewItem)] = []
-        var lastX = -CGFloat.infinity
-        for r in reviews.sorted(by: { $0.startTime < $1.startTime }) {
-            let x = center + CGFloat((r.startTime - wallTime) / scale)
-            guard x > -iconSize, x < width + iconSize else { continue }
-            guard x - lastX >= iconSize + 3 else { continue }
-            out.append((x, r))
-            lastX = x
+    /// Where the icons go: at each object's start, leaving out icons that would overlap.
+    private func iconPositions(width: CGFloat) -> [(x: CGFloat, object: TimelineObject)] {
+        TimelineObject.spaced(objects, by: Double(iconSize + 3) * scale).compactMap { o in
+            let x = width / 2 + CGFloat((o.time + annotationOffset - wallTime) / scale)
+            return x > -iconSize && x < width + iconSize ? (x, o) : nil
         }
-        return out
     }
 
     private func drawIcons(_ ctx: GraphicsContext, size: CGSize) {
-        for (x, r) in iconPositions(width: size.width) {
-            let label = r.labels.first ?? ""
+        for (x, o) in iconPositions(width: size.width) {
+            let label = o.label
             let box = CGRect(x: x - iconSize / 2, y: 20, width: iconSize, height: iconSize)
             ctx.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Theme.labelColor(label)))
             if let symbol = LabelIcon.symbol(for: label) {
@@ -211,7 +234,7 @@ struct HorizontalTimeline: View {
             if map.hasRecording(from: t, to: t + step) {
                 ctx.fill(Path(CGRect(x: x, y: baseline - 2, width: barWidth, height: 2)), with: .color(Theme.accent.opacity(0.7)))
             }
-            if let r = spans.event(from: t, to: t + step) {
+            if let r = spans.event(from: t - annotationOffset, to: t + step - annotationOffset) {
                 // As in Frigate: the event as a tinted band, the motion in it still as a waveform
                 // (in the event's color). Full bars hid how much was going on.
                 let color = Theme.labelColor(r.labels.first ?? "")
@@ -237,7 +260,7 @@ struct HorizontalTimeline: View {
             if x > size.width { break }
             if lt >= dayStart && lt <= dayEnd + interval {
                 ctx.fill(Path(CGRect(x: x, y: 13, width: 1, height: 4)), with: .color(Theme.textSecondary))
-                let text = Text(FrigateFormat.time(Date(timeIntervalSince1970: lt)))
+                let text = Text(FrigateFormat.time(Date(timeIntervalSince1970: lt), seconds: interval < 60))
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundColor(Theme.textSecondary)
                 ctx.draw(text, at: CGPoint(x: x, y: 5), anchor: .center)

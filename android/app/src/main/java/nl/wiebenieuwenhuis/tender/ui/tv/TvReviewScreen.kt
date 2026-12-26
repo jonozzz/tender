@@ -213,7 +213,7 @@ private fun ColumnScope.TvReviewFilters(vm: ReviewModel, close: () -> Unit) {
         TvPanelRow(stringResource(R.string.review_all_zones), leading = { TvCheck(vm.zoneFilter.isEmpty(), it) }) { vm.zoneFilter = emptySet() }
         for ((conn, zones) in zonesByServer) {
             if (several) TvPanelHeader(conn.server.name)
-            for (z in zones) TvPanelRow(Format.prettyName(z), leading = { TvCheck(z in vm.zoneFilter, it) }) {
+            for ((z, name) in zones) TvPanelRow(name, leading = { TvCheck(z in vm.zoneFilter, it) }) {
                 vm.zoneFilter = if (z in vm.zoneFilter) vm.zoneFilter - z else vm.zoneFilter + z
             }
         }

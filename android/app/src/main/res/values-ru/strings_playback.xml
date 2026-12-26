@@ -18,6 +18,9 @@
 
     <string name="playback_back_10">Назад на 10 секунд</string>
     <string name="playback_forward_10">Вперёд на 10 секунд</string>
+    <string name="playback_event_position">Позиция в событии</string>
+    <string name="playback_other_cameras">Другие камеры</string>
+    <string name="playback_event_position_value">%1$s из %2$s</string>
     <string name="playback_play">Воспроизвести</string>
     <string name="playback_pause">Пауза</string>
     <string name="playback_playing">Идёт воспроизведение</string>
@@ -83,22 +86,10 @@
 
     <string name="playback_save_video">Сохранить видео</string>
     <string name="playback_export_ellipsis">Экспорт…</string>
-    <string name="playback_save_event_gallery">Сохранить событие в галерею</string>
-    <string name="playback_save_event_frigate">Сохранить событие в Frigate</string>
-    <string name="playback_share_event">Поделиться событием</string>
-    <string name="playback_delete_event">Удалить событие</string>
     <string name="playback_save_picture_gallery">Сохранить изображение в галерею</string>
     <string name="playback_saving_picture">Сохранение изображения…</string>
     <string name="playback_from_playhead">От позиции воспроизведения</string>
-    <string name="playback_save_seconds">Сохранить %1$d сек</string>
-    <plurals name="playback_save_minutes">
-        <item quantity="one">Сохранить %1$d минуту</item>
-        <item quantity="few">Сохранить %1$d минуты</item>
-        <item quantity="many">Сохранить %1$d минут</item>
-        <item quantity="other">Сохранить %1$d минуты</item>
-    </plurals>
-    <string name="playback_to_gallery">В галерею</string>
-    <string name="playback_to_frigate_exports">В экспорты Frigate</string>
+    <string name="playback_to_gallery">Сохранить в галерею</string>
     <string name="playback_delete_title">Удалить этот элемент обзора и его записи?</string>
     <string name="playback_deleting">Удаление…</string>
     <string name="playback_something_wrong">Что-то пошло не так</string>

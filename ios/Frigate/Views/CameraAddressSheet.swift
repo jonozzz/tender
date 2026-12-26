@@ -87,7 +87,7 @@ struct CameraAddressPlan {
             guard let other = other as? [String: Any] else { continue }
             let otherInputs = (other["ffmpeg"] as? [String: Any])?["inputs"] as? [[String: Any]] ?? []
             if !mine.isDisjoint(with: streamNames(other, inputs: otherInputs)) {
-                shared.append((other["friendly_name"] as? String) ?? FrigateFormat.prettyName(name))
+                shared.append(FrigateNames.friendly(other["friendly_name"] as? String, name))
             }
         }
 

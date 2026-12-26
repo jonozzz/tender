@@ -181,7 +181,7 @@ class CameraAddressPlan internal constructor(
             for ((name, other) in cameras) {
                 if (name == camera) continue
                 if (streamNames(other, other["ffmpeg"]["inputs"].arr() ?: emptyList()).any { it in mine }) {
-                    shared.add(other["friendly_name"].str() ?: Format.prettyName(name))
+                    shared.add(other["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: Format.prettyName(name))
                 }
             }
 

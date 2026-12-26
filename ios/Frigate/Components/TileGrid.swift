@@ -21,6 +21,16 @@ enum TileSize: String, CaseIterable {
         }
     }
 
+    /// The size with this shape.
+    init(_ span: TileSpan) {
+        switch (span.columns > 1, span.rows > 1) {
+        case (false, false): self = .small
+        case (true, false): self = .wide
+        case (false, true): self = .tall
+        case (true, true): self = .large
+        }
+    }
+
     var title: String {
         switch self {
         case .small: return L("Small")
@@ -77,6 +87,33 @@ enum TileGridPlacement {
             defer { column += span.columns }
             return TileCell(row: row, column: column, span: span)
         }
+    }
+
+    /// Where in the order the tile at `moving` belongs for it to land nearest to `point` (its
+    /// middle while it is dragged). Worked out from every place it could take, so the answer
+    /// depends only on the point and tiles of different sizes do not jump back and forth. A wide
+    /// tile can land on one spot from several places in the order: the last of them, so the tiles
+    /// before it fill the gap next to it.
+    static func index(for moving: Int, near point: CGPoint, spans: [TileSpan], columns: Int, center: (TileCell) -> CGPoint) -> Int {
+        var rest = spans
+        let span = rest.remove(at: moving)
+        func distance(_ index: Int) -> CGFloat {
+            var order = rest
+            order.insert(span, at: index)
+            let c = center(place(order, columns: columns)[index])
+            return hypot(c.x - point.x, c.y - point.y)
+        }
+        let distances = (0...rest.count).map(distance)
+        let nearest = distances.min() ?? 0
+        return distances.lastIndex { $0 < nearest + 0.5 } ?? moving
+    }
+
+    /// `items` in the order of `names`; those not in it (a new camera) come last, as they were.
+    static func arranged<T>(_ items: [T], by names: [String], name: (T) -> String) -> [T] {
+        let place = Dictionary(names.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        return items.enumerated().sorted {
+            (place[name($0.element)] ?? .max, $0.offset) < (place[name($1.element)] ?? .max, $1.offset)
+        }.map(\.element)
     }
 
     /// The tiles (indices into `cells`) grouped in bands of rows that no tile crosses, so each

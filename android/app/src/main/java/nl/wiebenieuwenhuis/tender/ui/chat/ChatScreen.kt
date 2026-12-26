@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -69,7 +73,14 @@ import androidx.compose.ui.unit.dp
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.ServerConnection
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.ui.graphics.Color
+import nl.wiebenieuwenhuis.tender.api.Format
+import nl.wiebenieuwenhuis.tender.ui.ItemCache
+import nl.wiebenieuwenhuis.tender.ui.LocalNav
+import nl.wiebenieuwenhuis.tender.ui.ObjectRoute
 import nl.wiebenieuwenhuis.tender.ui.components.EmptyState
+import nl.wiebenieuwenhuis.tender.ui.components.RemoteImage
 import nl.wiebenieuwenhuis.tender.ui.components.ReadableWidth
 import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.ServerBadge
@@ -108,9 +119,13 @@ fun ChatScreen(showsBack: Boolean = true) {
                 }
                 ServerLine(conn, connections)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (session.isEmpty) Intro { send(it) } else Conversation(session) { id, approve ->
+                    if (session.isEmpty) Intro { send(it) } else Conversation(session, conn.id) { id, approve ->
                         conn.client?.let { session.decide(id, approve, it) }
                     }
+                }
+                session.attached?.let { id ->
+                    AttachmentBar(conn.id, id, enabled = !session.busy && session.pending.isEmpty(),
+                        onRemove = { session.attached = null }, onSend = { send(it) })
                 }
                 InputBar(input, { input = it }, busy = session.busy, onSend = { send(input) }, onStop = { session.stop() },
                     waiting = session.pending.isNotEmpty())
@@ -176,11 +191,16 @@ private fun Intro(onAsk: (String) -> Unit) {
 }
 
 @Composable
-private fun Conversation(session: ChatSession, decide: (String, Boolean) -> Unit) {
+private fun Conversation(session: ChatSession, serverId: String, decide: (String, Boolean) -> Unit) {
     val lines = session.lines
     val state = rememberLazyListState()
     val itemCount = lines.size + session.pending.size + (if (session.busy) 1 else 0) + (if (session.error != null) 1 else 0)
+    // Only for something new: coming back from an object keeps the place in the conversation.
+    var scrolledFor by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(itemCount, session.streaming.length, session.busy) {
+        val now = "$itemCount/${session.streaming.length}/${session.busy}"
+        if (now == scrolledFor) return@LaunchedEffect
+        scrolledFor = now
         if (itemCount > 0) state.animateScrollToItem(itemCount - 1, scrollOffset = Int.MAX_VALUE / 2)
     }
     LazyColumn(
@@ -188,7 +208,9 @@ private fun Conversation(session: ChatSession, decide: (String, Boolean) -> Unit
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(lines, key = { it.id }) { ChatLineView(it) }
+        items(lines, key = { it.id }) {
+            if (it.kind == ChatLine.Kind.Objects) ObjectStrip(serverId, it.objectIds, session) else ChatLineView(it, serverId)
+        }
         items(session.pending, key = { "pending-${it.id}" }) { call -> ApprovalCard(call, session.decisions[call.id], decide) }
         if (session.busy) {
             item(key = "busy") {
@@ -214,21 +236,25 @@ private fun Conversation(session: ChatSession, decide: (String, Boolean) -> Unit
 }
 
 @Composable
-private fun ChatLineView(line: ChatLine) {
+private fun ChatLineView(line: ChatLine, serverId: String? = null) {
     when (line.kind) {
         ChatLine.Kind.User -> Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f).widthIn(min = 48.dp))
-            SelectionContainer {
-                Text(
-                    line.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
-                )
+            Column(
+                Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val attached = line.objectIds.firstOrNull()
+                if (attached != null && serverId != null) AttachmentChip(serverId, attached, inBubble = true)
+                SelectionContainer {
+                    Text(line.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary)
+                }
             }
         }
         ChatLine.Kind.Assistant -> Row(Modifier.fillMaxWidth()) {
             SelectionContainer(Modifier.weight(1f, fill = false)) {
-                Text(
-                    chatMarkdown(line.text, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodyLarge,
+                ChatMarkdownText(
+                    line.text,
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
@@ -237,12 +263,116 @@ private fun ChatLineView(line: ChatLine) {
             }
             Spacer(Modifier.width(32.dp))
         }
+        ChatLine.Kind.Objects -> Unit // Conversation draws these: they need the server.
         ChatLine.Kind.Tools -> Row(
             Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Icon(Icons.Outlined.Build, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.chat_used, line.text), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * The objects a search found, as thumbnails that scroll sideways, like Frigate's web chat. A tap
+ * attaches the object to the next question; the button in its corner opens the object screen
+ * (not its review item, which opening would mark reviewed).
+ */
+@Composable
+private fun ObjectStrip(serverId: String, ids: List<String>, session: ChatSession) {
+    val nav = LocalNav.current
+    val client = AppModel.connection(serverId)?.client ?: return
+    // Runs to the edge of the screen, past the conversation's padding.
+    LazyRow(
+        Modifier.layout { measurable, constraints ->
+            val extra = 32.dp.roundToPx()
+            val p = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra, minWidth = constraints.minWidth + extra))
+            layout(p.width - extra, p.height) { p.place(-extra / 2, 0) }
+        },
+        contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(ids, key = { it }) { id ->
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier.size(112.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .then(if (session.attached == id) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+                    .clickable { session.attached = id },
+            ) {
+                RemoteImage(client.thumbnailUrl(id), Modifier.matchParentSize())
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp).clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable { nav.navigate(ObjectRoute(serverId, id, objectOnly = true)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.chat_open_in_explore), Modifier.size(16.dp), tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** The object attached to the next question, with Frigate's quick replies about it. */
+@Composable
+private fun AttachmentBar(serverId: String, eventId: String, enabled: Boolean, onRemove: () -> Unit, onSend: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AttachmentChip(serverId, eventId, onRemove = onRemove, modifier = Modifier.padding(horizontal = 16.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val replies = listOf(
+                R.string.chat_reply_similar to R.string.chat_reply_similar_text,
+                R.string.chat_reply_more to R.string.chat_reply_more_text,
+                R.string.chat_reply_when to R.string.chat_reply_when_text,
+            )
+            items(replies) { (label, text) ->
+                val message = stringResource(text)
+                OutlinedButton(onClick = { onSend(message) }, enabled = enabled, modifier = Modifier.height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A tracked object attached to a question, as Frigate's web chat shows it: its thumbnail,
+ * "Person on Carport", a button that opens it and, before sending, one that removes it.
+ */
+@Composable
+private fun AttachmentChip(serverId: String, eventId: String, modifier: Modifier = Modifier, inBubble: Boolean = false, onRemove: (() -> Unit)? = null) {
+    val nav = LocalNav.current
+    val conn = AppModel.connection(serverId)
+    var event by remember(eventId) { mutableStateOf(ItemCache.events[eventId]) }
+    LaunchedEffect(eventId, conn?.client) {
+        if (event == null) conn?.client?.let { c -> runCatching { c.event(eventId) }.onSuccess { event = ItemCache.put(it) } }
+    }
+    val s = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    val tint = if (inBubble) s.onPrimary else s.onSurfaceVariant
+    Row(
+        modifier.then(if (inBubble) Modifier else Modifier.background(s.surfaceContainer, shape))
+            .border(1.dp, if (inBubble) s.onPrimary.copy(alpha = 0.3f) else s.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RemoteImage(conn?.client?.thumbnailUrl(eventId), Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)))
+        val e = event
+        if (e != null) {
+            val camera = conn?.camera(e.camera)?.displayName ?: Format.prettyName(e.camera)
+            Text(stringResource(R.string.chat_attachment_label, Format.labelName(e.label ?: "object"), camera),
+                style = MaterialTheme.typography.bodyMedium, color = if (inBubble) s.onPrimary else s.onSurface,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        } else {
+            SmallSpinner()
+        }
+        IconButton(onClick = { nav.navigate(ObjectRoute(serverId, eventId, objectOnly = true)) }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.chat_open_in_explore), Modifier.size(18.dp), tint = tint)
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.Close, stringResource(R.string.chat_remove_attachment), Modifier.size(18.dp), tint = tint)
+            }
         }
     }
 }

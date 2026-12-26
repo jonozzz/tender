@@ -19,36 +19,57 @@ struct RemoteImage: View {
     var contentMode: ContentMode = .fill
     /// Shown from the cache until `url` has loaded, e.g. a smaller image of the same scene.
     var placeholder: URL? = nil
+    /// Stops refreshing while hidden behind live video, keeping the last frame underneath.
+    var paused = false
 
     @State private var image: UIImage?
     @State private var failed = false
 
     var body: some View {
-        ZStack {
-            Theme.placeholder
-            if let image = image ?? placeholder.flatMap(ImageCache.shared.image(for:)) {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
-            }
-            if image == nil && failed {
-                Image(systemName: "photo").foregroundStyle(Theme.textSecondary.opacity(0.5))
+        Group {
+            if contentMode == .fill {
+                // In an overlay: the view keeps the size it is given. A tall picture that fills a square
+                // used to make it taller, and its cut-off part took the taps of what lies above and
+                // below (clipping hides a view, but does not stop its taps).
+                Theme.placeholder.overlay { picture.allowsHitTesting(false) }
+            } else {
+                ZStack {
+                    Theme.placeholder
+                    picture
+                }
             }
         }
         .clipped()
         // Also when the interval changes: a tile loaded while its camera was offline (no refresh)
         // otherwise never started refreshing once the camera came online, and stayed blank.
-        .task(id: LoadKey(url: url, refresh: refresh)) { await load() }
+        .task(id: LoadKey(url: url, refresh: refresh, paused: paused)) { await load() }
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let image = image ?? placeholder.flatMap(ImageCache.shared.image(for:)) {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+                .transition(.opacity)
+        }
+        if image == nil && failed {
+            Image(systemName: "photo").foregroundStyle(Theme.textSecondary.opacity(0.5))
+        }
     }
 
     private struct LoadKey: Hashable {
         let url: URL?
         let refresh: TimeInterval?
+        let paused: Bool
     }
 
     private func load() async {
         guard let url else { return }
+        if paused {
+            if image == nil, let cached = ImageCache.shared.image(for: url) { image = cached }
+            return
+        }
         if refresh == nil, let cached = ImageCache.shared.image(for: url) {
             image = cached
             return

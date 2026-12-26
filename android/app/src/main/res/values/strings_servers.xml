@@ -58,6 +58,7 @@
     <string name="off">Off</string>
     <string name="stream">Stream</string>
     <string name="automatic">Automatic</string>
+    <string name="playback_method">Playback method</string>
     <string name="main_stream">Main stream</string>
     <string name="sub_stream">Sub stream</string>
     <string name="tile_stream_auto_info">The main stream for large tiles on Wi-Fi, otherwise the lighter sub stream.</string>
@@ -70,10 +71,10 @@
     <string name="also_on_mobile_data_info">Otherwise tiles go live only on activity while on mobile data.</string>
     <string name="tile_whole_picture">Whole picture</string>
     <string name="tile_whole_picture_info">Tiles keep the camera\'s own shape instead of being cropped to the same size. Wide cameras take two columns and standing ones two rows, as in Frigate.</string>
-    <string name="live_labels">Labels on live video</string>
-    <string name="live_labels_info">The clock, recording status, switched-off chips, object icons and motion dot over the live picture, on the tiles and in a camera\'s live view. A time in the picture itself comes from the camera.</string>
-    <string name="keep_screen_on">Keep screen on</string>
-    <string name="keep_screen_on_info">The screen does not dim or lock while Live or a camera\'s live view is open.</string>
+    <string name="live_labels">Labels on tiles</string>
+    <string name="live_labels_info">Object icons, the motion dot and switched-off chips over the tiles. In a camera\'s live view they come and go with the controls.</string>
+    <string name="auto_pip">Picture in picture on leaving the app</string>
+    <string name="auto_pip_info">A camera\'s live view goes on in a small window when you leave the app while it plays. Otherwise it opens only when you ask for it.</string>
     <string name="alerts">Alerts</string>
     <string name="show_recent_alerts">Show recent alerts</string>
     <string name="show_recent_alerts_info">Shows unreviewed alerts of the last day at the top of Live.</string>

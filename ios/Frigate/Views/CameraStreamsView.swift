@@ -399,7 +399,7 @@ struct CameraStreamsView: View {
         var users: [String: [String]] = [:]
         for (name, other) in cameras where name != camera {
             guard let other = other as? [String: Any] else { continue }
-            let title = (other["friendly_name"] as? String) ?? FrigateFormat.prettyName(name)
+            let title = FrigateNames.friendly(other["friendly_name"] as? String, name)
             var names = Set<String>()
             for input in (other["ffmpeg"] as? [String: Any])?["inputs"] as? [[String: Any]] ?? [] {
                 if let p = input["path"] as? String, let n = StreamAddress.restreamName(p) { names.insert(n) }

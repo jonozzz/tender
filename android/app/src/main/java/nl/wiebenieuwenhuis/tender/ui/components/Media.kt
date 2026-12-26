@@ -5,7 +5,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,17 +25,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -89,6 +85,7 @@ object FrameCache {
  * A picture that refreshes every `intervalMs` (a camera's latest frame). A failed load keeps the
  * previous frame, so a flaky connection never shows a broken image; nothing flickers in between.
  * `placeholderUrl`: a smaller frame to show from the cache until the first one arrives.
+ * `paused`: stop refreshing while hidden behind live video, keeping the last frame underneath.
  */
 @Composable
 fun RefreshingImage(
@@ -98,10 +95,12 @@ fun RefreshingImage(
     contentScale: ContentScale = ContentScale.Crop,
     placeholderUrl: String? = null,
     contentDescription: String? = null,
+    paused: Boolean = false,
 ) {
     var bitmap by remember(url) { mutableStateOf(FrameCache.get(url) ?: placeholderUrl?.let { FrameCache.get(it) }) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(url, intervalMs) {
+    LaunchedEffect(url, intervalMs, paused) {
+        if (paused) return@LaunchedEffect
         while (isActive) {
             // Not while the app is out of sight; the next frame loads as soon as it is back.
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
@@ -124,27 +123,37 @@ fun RefreshingImage(
     }
 }
 
+/** 50 seconds (all ExoPlayer reads ahead) of a recording of 10 Mbit/s; less of a sharper one. */
+const val RECORDING_BUFFER = 64 * 1024 * 1024
+/** For previews and alert loops: small videos, several at once. */
+const val SMALL_BUFFER = 8 * 1024 * 1024
+
 /**
  * An ExoPlayer for Frigate's recordings and clips, with the login cookie. When a decoder fails to
  * start, the next one is tried: many tablets have a hardware HEVC decoder up to 1920×1088, which
  * refuses higher-resolution recordings (such as 2688×1520) where the software decoder plays them.
  * Android often reports every decoder as unable to play such a size, and ExoPlayer then tries only
  * the first one unless fallback is on.
+ *
+ * `buffer`: how much video it holds at most, in bytes. The buffer is on the app's own heap, which
+ * is 256 MB on many phones, and ExoPlayer's default of over 130 MB per player let a sharp
+ * recording beside a row of previews fill it: the app closed with an OutOfMemoryError.
  */
 @OptIn(UnstableApi::class)
-fun newExoPlayer(): ExoPlayer {
+fun newExoPlayer(buffer: Int = RECORDING_BUFFER): ExoPlayer {
     val ctx = TenderApplication.context
     val factory = DefaultMediaSourceFactory(ctx).setDataSourceFactory(OkHttpDataSource.Factory(Http.client))
     val renderers = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
-    return ExoPlayer.Builder(ctx, renderers).setMediaSourceFactory(factory).build()
+    return ExoPlayer.Builder(ctx, renderers).setMediaSourceFactory(factory)
+        .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(buffer).build()).build()
 }
 
 /** A player for recordings and clips, released when the composable leaves. Plays Frigate's HLS and MP4 with the login cookie. */
 @OptIn(UnstableApi::class)
 @Composable
-fun rememberVideoPlayer(): ExoPlayer {
-    val player = remember { newExoPlayer() }
-    DisposableEffect(player) { onDispose { player.release() } }
+fun rememberVideoPlayer(buffer: Int = RECORDING_BUFFER): ExoPlayer {
+    val player = remember { newExoPlayer(buffer) }
+    DisposableEffect(player) { onDispose { player.releaseWithOutput() } }
     return player
 }
 
@@ -156,34 +165,4 @@ fun ExoPlayer.load(url: String, startMs: Long = 0, play: Boolean = true) {
     setMediaItem(item, startMs)
     prepare()
     playWhenReady = play
-}
-
-/** The picture of an ExoPlayer, without controls (screens draw their own). */
-@OptIn(UnstableApi::class)
-@Composable
-fun VideoSurface(player: ExoPlayer, modifier: Modifier = Modifier, fill: Boolean = false) {
-    AndroidView(
-        factory = { c ->
-            // Filled, the video is larger than its box wherever its shape differs from the box's;
-            // a SurfaceView ignores the box's clip and spills over its neighbours (a panoramic or
-            // 4:3 preview in a 16:9 tile), a TextureView does not. The shape is only known once the
-            // video's format is in, after the view is made, so every filled video gets one. Only
-            // the alert preview tiles fill: small, short, muted loops.
-            val view = if (fill) android.view.LayoutInflater.from(c).inflate(nl.wiebenieuwenhuis.tender.R.layout.player_view_texture, null) as PlayerView
-                else PlayerView(c)
-            view.apply {
-                useController = false
-                setShutterBackgroundColor(android.graphics.Color.BLACK)
-                setKeepContentOnPlayerReset(true)
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                this.player = player
-            }
-        },
-        update = {
-            it.player = player
-            it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-        },
-        onRelease = { it.player = null },
-        modifier = modifier.background(Color.Black),
-    )
 }

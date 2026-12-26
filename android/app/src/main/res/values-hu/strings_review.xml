@@ -3,6 +3,7 @@
 <resources>
     <string name="review_title">Áttekintés</string>
     <string name="review_mark_all_reviewed">Összes megjelölése áttekintettként</string>
+    <string name="review_list">Lista</string>
     <string name="review_alerts">Riasztások</string>
     <string name="review_detections">Észlelések</string>
     <string name="review_motion">Mozgás</string>
@@ -90,11 +91,7 @@
     <string name="review_show_snapshot">Pillanatkép megjelenítése</string>
     <string name="review_play_from">Lejátszás innen: %1$s</string>
     <string name="review_play">Lejátszás</string>
-    <string name="review_pause">Szünet</string>
-    <string name="review_back_10">Vissza 10 másodpercet</string>
-    <string name="review_forward_10">Előre 10 másodpercet</string>
     <string name="review_full_screen">Teljes képernyő</string>
-    <string name="review_exit_full_screen">Kilépés a teljes képernyőből</string>
     <string name="review_lc_detected">%1$s észlelve</string>
     <string name="review_lc_entered_zone">%1$s belépett egy zónába</string>
     <string name="review_lc_entered">%1$s belépett: %2$s</string>

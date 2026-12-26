@@ -111,7 +111,7 @@ fun TvExploreScreen(vm: ExploreViewModel) {
             val e = f.event
             val client = AppModel.connection(f.serverId)?.client
             val score = e.bestScore?.let { " · ${(it * 100).roundToInt()}%" } ?: ""
-            val extra = listOfNotNull(e.subLabel?.takeIf { it.isNotBlank() }, e.recognizedPlate, e.zones.takeIf { it.isNotEmpty() }?.joinToString(", ") { Format.prettyName(it) })
+            val extra = listOfNotNull(e.subLabel?.takeIf { it.isNotBlank() }, e.recognizedPlate, e.zones.takeIf { it.isNotEmpty() }?.joinToString(", ") { Format.zoneName(AppModel.connection(f.serverId)?.camera(e.camera), it) })
             TvHero(
                 imageUrl = client?.let { if (e.hasSnapshot == true) it.snapshotUrl(e, bbox = false) else it.thumbnailUrl(e) },
                 videoUrl = null,
@@ -226,13 +226,13 @@ private fun ColumnScope.TvExploreFilters(vm: ExploreViewModel, close: () -> Unit
         }
     }
 
-    val zonesByServer = conns.map { it to it.zones(filter.cameras) }.filter { it.second.isNotEmpty() }
+    val zonesByServer = vm.zonesByServer()
     if (zonesByServer.isNotEmpty()) {
         TvPanelHeader(stringResource(R.string.explore_zones))
         TvPanelRow(stringResource(R.string.explore_all_zones), leading = { TvCheck(filter.zones.isEmpty(), it) }) { vm.filter = vm.filter.copy(zones = emptySet()) }
         for ((conn, zones) in zonesByServer) {
             if (several) TvPanelHeader(conn.server.name)
-            for (z in zones) TvPanelRow(Format.prettyName(z), leading = { TvCheck(z in filter.zones, it) }) {
+            for ((z, name) in zones) TvPanelRow(name, leading = { TvCheck(z in filter.zones, it) }) {
                 vm.filter = vm.filter.copy(zones = vm.filter.zones.toggle(z))
             }
         }

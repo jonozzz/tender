@@ -2,6 +2,8 @@
 <resources>
     <string name="detect_and_record_off">Észlelés és rögzítés kikapcsolva</string>
     <string name="detect_off">Észlelés kikapcsolva</string>
+    <string name="not_recording">Nincs felvétel</string>
+    <string name="switch_detection_on">Észlelés bekapcsolása</string>
     <string name="recording_off">Rögzítés kikapcsolva</string>
     <string name="now">Most</string>
     <string name="all">Összes</string>
@@ -62,7 +64,6 @@
     <string name="record">Rögzítés</string>
     <string name="ptz">PTZ</string>
     <string name="fullscreen">Teljes képernyő</string>
-    <string name="exit_fullscreen">Kilépés a teljes képernyőből</string>
     <string name="microphone_failed">A mikrofon nem használható (%1$s).</string>
     <string name="no_activity_today">Ma nem volt aktivitás</string>
     <string name="today_failed">Nem sikerült betölteni a mai aktivitást</string>
@@ -79,6 +80,15 @@
     <string name="switch_on">Bekapcsolás</string>
     <string name="pan_tilt_zoom">Forgatás, döntés és zoom</string>
     <string name="zoom">Zoom</string>
+    <string name="ptz_move_up">Mozgatás felfelé</string>
+    <string name="ptz_move_down">Mozgatás lefelé</string>
+    <string name="ptz_move_left">Mozgatás balra</string>
+    <string name="ptz_move_right">Mozgatás jobbra</string>
+    <string name="ptz_pan_and_tilt">Forgatás és döntés</string>
+    <string name="ptz_zoom_in">Nagyítás</string>
+    <string name="ptz_zoom_out">Kicsinyítés</string>
+    <string name="ptz_focus_in">Fókusz közelebb</string>
+    <string name="ptz_focus_out">Fókusz távolabb</string>
     <string name="debug_bbox">Befoglaló keretek</string>
     <string name="debug_bbox_info">Befoglaló keretek megjelenítése a követett objektumok körül</string>
     <string name="debug_timestamp">Időbélyeg</string>
@@ -106,6 +116,15 @@
     <string name="switch_recording_on">Rögzítés bekapcsolása</string>
     <string name="local_network_off">A helyi hálózati hozzáférés ki van kapcsolva</string>
     <string name="local_network_off_info">Nincs kapcsolat a(z) %1$s szerverrel az otthoni hálózaton. A Beállításokban engedélyezd a Tender számára a Közeli eszközök jogosultságot.</string>
+    <string name="arrange">Elrendezés</string>
+    <string name="arrange_cameras">Kamerák elrendezése</string>
+    <string name="reset">Visszaállítás</string>
+    <string name="reset_arrangement">Visszaállítod az elrendezést?</string>
+    <string name="reset_arrangement_message">A kamerák visszakapják a Frigate sorrendjét és az automatikus méretüket, csak ezen az eszközön.</string>
+    <string name="arrange_hint">Húzz egy kamerát az áthelyezéséhez. Húzd a sarkát a mérete módosításához.</string>
+    <string name="arrange_hint_order">Húzz egy kamerát az áthelyezéséhez.</string>
+    <string name="move_earlier">Előrébb helyezés</string>
+    <string name="move_later">Hátrébb helyezés</string>
     <string name="tile_size">Csempeméret</string>
     <string name="tile_size_small">Kicsi</string>
     <string name="tile_size_wide">Széles</string>

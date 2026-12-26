@@ -19,7 +19,12 @@ enum class TileSize(val raw: String, val span: TileSpan, val title: Int) {
     Small("small", TileSpan(), nl.wiebenieuwenhuis.tender.R.string.tile_size_small),
     Wide("wide", TileSpan(columns = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_wide),
     Tall("tall", TileSpan(rows = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_tall),
-    Large("large", TileSpan(columns = 2, rows = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_large),
+    Large("large", TileSpan(columns = 2, rows = 2), nl.wiebenieuwenhuis.tender.R.string.tile_size_large);
+
+    companion object {
+        /** The size with this shape. */
+        fun of(span: TileSpan) = entries.first { it.span == TileSpan(minOf(span.columns, 2), minOf(span.rows, 2)) }
+    }
 }
 
 val CameraConfig.tileSpan: TileSpan
@@ -49,6 +54,28 @@ fun placeTiles(spans: List<TileSpan>, columns: Int): List<TileCell> {
         for (r in 0 until span.rows) for (c in 0 until span.columns) taken += row + r to column + c
         TileCell(row, column, span).also { column += span.columns }
     }
+}
+
+/** Where in the order the tile at `moving` belongs for it to land nearest to (`x`, `y`), its middle while it is
+ *  dragged. Worked out from every place it could take, so the answer depends only on the point and tiles of
+ *  different sizes do not jump back and forth. A wide tile can land on one spot from several places in the order:
+ *  the last of them, so the tiles before it fill the gap next to it. */
+fun nearestTileIndex(moving: Int, x: Float, y: Float, spans: List<TileSpan>, columns: Int, center: (TileCell) -> Pair<Float, Float>): Int {
+    val rest = spans.toMutableList()
+    val span = rest.removeAt(moving)
+    fun distance(index: Int): Float {
+        val (cx, cy) = center(placeTiles(rest.toMutableList().apply { add(index, span) }, columns)[index])
+        return kotlin.math.hypot(cx - x, cy - y)
+    }
+    val distances = (0..rest.size).map(::distance)
+    val nearest = distances.min()
+    return distances.indexOfLast { it < nearest + 0.5f }
+}
+
+/** `items` in the order of `names`; those not in it (a new camera) come last, as they were. */
+fun <T> arranged(items: List<T>, names: List<String>, name: (T) -> String): List<T> {
+    val place = names.withIndex().associate { it.value to it.index }
+    return items.sortedBy { place[name(it)] ?: Int.MAX_VALUE }
 }
 
 /** The tiles (indices into `cells`) grouped in bands of rows that no tile crosses, so each band can

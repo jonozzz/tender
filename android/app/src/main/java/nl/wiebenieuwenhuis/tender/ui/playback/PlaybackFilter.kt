@@ -62,9 +62,10 @@ fun PlaybackFilterBar(
     zones: List<String>,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    zoneTitle: (String) -> String = { Format.prettyName(it) },
 ) {
     val labelOptions = (reviews.flatMap { it.labels } + filter.labels).distinct().sorted()
-    val zoneOptions = (reviews.flatMap { it.zones } + zones + filter.zones).distinct().sorted()
+    val zoneOptions = (reviews.flatMap { it.zones } + zones + filter.zones).distinct().sortedBy { zoneTitle(it).lowercase() }
     Row(
         modifier.horizontalScroll(rememberScrollState()).padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -95,12 +96,12 @@ fun PlaybackFilterBar(
         }
         MenuChip(
             title = if (filter.zones.isEmpty()) stringResource(R.string.playback_filter_zones)
-            else filter.zones.map(Format::prettyName).sorted().joinToString(", "),
+            else filter.zones.map(zoneTitle).sorted().joinToString(", "),
             active = filter.zones.isNotEmpty(),
             enabled = zoneOptions.isNotEmpty(),
         ) { close ->
             Option(stringResource(R.string.playback_all_zones), filter.zones.isEmpty()) { onChange(filter.copy(zones = emptySet())); close() }
-            for (z in zoneOptions) Option(Format.prettyName(z), z in filter.zones) { onChange(filter.copy(zones = filter.zones.toggle(z))) }
+            for (z in zoneOptions) Option(zoneTitle(z), z in filter.zones) { onChange(filter.copy(zones = filter.zones.toggle(z))) }
         }
         if (filter.isActive) {
             IconButton(

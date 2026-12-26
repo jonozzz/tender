@@ -23,4 +23,13 @@
     <string name="chat_approved">Одобрено</string>
     <string name="chat_rejected">Отклонено</string>
     <string name="chat_pending_placeholder">Одобрите или отклоните ожидающее действие, чтобы продолжить</string>
+    <string name="chat_attachment_label">%1$s на %2$s</string>
+    <string name="chat_remove_attachment">Удалить вложение</string>
+    <string name="chat_open_in_explore">Открыть в Поиске</string>
+    <string name="chat_reply_similar">Найти похожие</string>
+    <string name="chat_reply_similar_text">Найдите похожие появления этого объекта.</string>
+    <string name="chat_reply_more">Расскажите подробнее</string>
+    <string name="chat_reply_more_text">Расскажите подробнее об этом.</string>
+    <string name="chat_reply_when">Когда ещё это видели?</string>
+    <string name="chat_reply_when_text">Когда ещё это появлялось?</string>
 </resources>

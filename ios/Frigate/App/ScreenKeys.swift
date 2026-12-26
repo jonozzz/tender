@@ -9,6 +9,7 @@ import UIKit
 // - On a camera's live view the left and right arrows open the previous and next camera.
 // - In playback, as in Frigate: left and right go back and forward 10 seconds, down and up
 //   1 second, Space plays and pauses, and M turns the sound off and on.
+// - While PTZ is open the arrows, + and - and the digits steer the camera (`PTZKeys`).
 //
 // None of them act while text is being typed (Esc only while a word is being composed).
 
@@ -50,6 +51,9 @@ import UIKit
         guard let window = keyWindow, presented(over: window) == nil, typingField(in: window) == nil else { return nil }
         return actions
     }
+
+    /// A sheet or alert lies over the screen.
+    static var isCovered: Bool { keyWindow.map { presented(over: $0) != nil } ?? true }
 
     /// What Esc does now, or nil to leave the key to the system.
     static func escape() -> (() -> Void)? {

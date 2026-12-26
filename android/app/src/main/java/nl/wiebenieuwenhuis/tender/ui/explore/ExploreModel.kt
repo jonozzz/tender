@@ -337,10 +337,7 @@ class ExploreViewModel : ViewModel() {
 
     fun subLabelOptions(): List<String> = (knownSubLabels + filter.subLabels).distinct().sorted()
 
-    fun zoneOptions(): List<String> {
-        val zones = mutableSetOf<String>()
-        for (conn in connections) zones += conn.zones(filter.cameras)
-        zones += filter.zones
-        return zones.sorted()
-    }
+    /** The zones of the cameras in the filter, with their names, per server that has any. */
+    fun zonesByServer(): List<Pair<ServerConnection, Map<String, String>>> =
+        connections.map { it to it.zones(filter.cameras) }.filter { it.second.isNotEmpty() }
 }

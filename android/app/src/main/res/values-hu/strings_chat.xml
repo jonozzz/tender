@@ -23,4 +23,13 @@
     <string name="chat_approved">Jóváhagyva</string>
     <string name="chat_rejected">Elutasítva</string>
     <string name="chat_pending_placeholder">A folytatáshoz hagyd jóvá vagy utasítsd el a függő műveletet</string>
+    <string name="chat_attachment_label">%1$s itt: %2$s</string>
+    <string name="chat_remove_attachment">Melléklet eltávolítása</string>
+    <string name="chat_open_in_explore">Megnyitás a Felfedezésben</string>
+    <string name="chat_reply_similar">Hasonló észlelések keresése</string>
+    <string name="chat_reply_similar_text">Keress hasonló észleléseket ehhez.</string>
+    <string name="chat_reply_more">Mesélj róla többet</string>
+    <string name="chat_reply_more_text">Mesélj többet erről.</string>
+    <string name="chat_reply_when">Mikor látszott még?</string>
+    <string name="chat_reply_when_text">Mikor látszott még ez?</string>
 </resources>

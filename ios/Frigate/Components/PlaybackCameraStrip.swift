@@ -27,6 +27,9 @@ struct PlaybackCameraStrip: View {
     /// Motion buckets per camera, oldest first.
     @State private var activity: [String: [MotionActivity]] = [:]
     @State private var loaded = false
+    /// The cameras whose thumbnail is on screen (or about to be). Only these load and play their
+    /// preview: a row of many cameras scrolls, and the ones out of view would fetch for nothing.
+    @State private var onScreen: Set<String> = []
     @State private var throttle = StripThrottle()
     private let bucket: Double = 30
 
@@ -34,11 +37,18 @@ struct PlaybackCameraStrip: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(others, id: \.name) { cam in thumb(cam) }
+            LazyHStack(alignment: .top, spacing: 8) {
+                ForEach(others, id: \.name) { cam in
+                    thumb(cam)
+                        .onAppear { onScreen.insert(cam.name); start(cam.name) }
+                        .onDisappear { onScreen.remove(cam.name); previews[cam.name]?.stopFollowing() }
+                }
             }
             .padding(.horizontal, margin)
         }
+        // A lazy stack does not know its height ahead and takes all it is offered: the row is as
+        // high as its thumbnails and names.
+        .fixedSize(horizontal: false, vertical: true)
         // While the video plays on, the previews play along: each checks once a second and
         // seeks only after a jump or when it drifted (a seek in every camera's preview each
         // second took the decoders and the connection away from the recording, which stuttered).
@@ -85,7 +95,7 @@ struct PlaybackCameraStrip: View {
         guard loaded else { return }
         if playing {
             for (name, p) in previews {
-                if name == current { p.stopFollowing() } else { p.follow(wallTime, rate: rate) }
+                if name != current && onScreen.contains(name) { p.follow(wallTime, rate: rate) } else { p.stopFollowing() }
             }
         } else {
             for p in previews.values { p.stopFollowing() }
@@ -94,7 +104,13 @@ struct PlaybackCameraStrip: View {
     }
 
     private func show(_ t: Double) {
-        for (name, p) in previews where name != current { p.show(t) }
+        for name in onScreen where name != current { previews[name]?.show(t) }
+    }
+
+    /// A thumbnail scrolled into view catches up with the playhead.
+    private func start(_ name: String) {
+        guard loaded, name != current, let p = previews[name] else { return }
+        if playing { p.follow(wallTime, rate: rate) } else { p.show(wallTime) }
     }
 
     /// Motion in the bucket around `t` for one camera.

@@ -25,6 +25,12 @@ struct ObjectRoute: Hashable {
     let event: FrigateEvent
 }
 
+/// A tracked object known only by its id, such as one Chat found: opens the object screen.
+struct ObjectIDRoute: Hashable {
+    let serverID: UUID
+    let eventID: String
+}
+
 struct PlaybackRoute: Hashable {
     let serverID: UUID
     let camera: String
@@ -46,6 +52,7 @@ struct AppDestinations: ViewModifier {
             .navigationDestination(for: PlaybackRoute.self) { PlaybackView(route: $0).id($0) }
             // A tracked object opens the event it belongs to; the object screen only when it has none.
             .navigationDestination(for: ObjectRoute.self) { ObjectOrEventView(route: $0).id($0) }
+            .navigationDestination(for: ObjectIDRoute.self) { ObjectByIDView(route: $0).id($0) }
             .navigationDestination(for: MotionSearchRoute.self) { MotionSearchView(route: $0).id($0) }
             .navigationDestination(for: ExportsRoute.self) { _ in ExportsView() }
             .navigationDestination(for: ExportCaseRoute.self) { ExportsView(caseRoute: $0).id($0) }

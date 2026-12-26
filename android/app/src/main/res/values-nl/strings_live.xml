@@ -2,6 +2,8 @@
 <resources>
     <string name="detect_and_record_off">Niets aan</string>
     <string name="detect_off">Detectie uit</string>
+    <string name="not_recording">Neemt niet op</string>
+    <string name="switch_detection_on">Detectie aanzetten</string>
     <string name="recording_off">Opname uit</string>
     <string name="now">Nu</string>
     <string name="all">Alle</string>
@@ -62,7 +64,6 @@
     <string name="record">Opnemen</string>
     <string name="ptz">PTZ</string>
     <string name="fullscreen">Volledig scherm</string>
-    <string name="exit_fullscreen">Volledig scherm sluiten</string>
     <string name="microphone_failed">De microfoon kon niet worden gebruikt (%1$s).</string>
     <string name="no_activity_today">Vandaag geen activiteit</string>
     <string name="today_failed">Kon de activiteit van vandaag niet laden</string>
@@ -79,6 +80,15 @@
     <string name="switch_on">Aanzetten</string>
     <string name="pan_tilt_zoom">Draaien, kantelen en zoomen</string>
     <string name="zoom">Zoom</string>
+    <string name="ptz_move_up">Omhoog bewegen</string>
+    <string name="ptz_move_down">Omlaag bewegen</string>
+    <string name="ptz_move_left">Naar links bewegen</string>
+    <string name="ptz_move_right">Naar rechts bewegen</string>
+    <string name="ptz_pan_and_tilt">Draaien en kantelen</string>
+    <string name="ptz_zoom_in">Inzoomen</string>
+    <string name="ptz_zoom_out">Uitzoomen</string>
+    <string name="ptz_focus_in">Dichterbij scherpstellen</string>
+    <string name="ptz_focus_out">Verder weg scherpstellen</string>
     <string name="debug_bbox">Objectkaders</string>
     <string name="debug_bbox_info">Toon kaders rond gevolgde objecten</string>
     <string name="debug_timestamp">Tijdstempel</string>
@@ -106,6 +116,15 @@
     <string name="switch_recording_on">Opname aanzetten</string>
     <string name="local_network_off">Toegang tot het lokale netwerk staat uit</string>
     <string name="local_network_off_info">Geen verbinding met %1$s op je thuisnetwerk. Sta Apparaten in de buurt toe voor Tender in Instellingen.</string>
+    <string name="arrange">Rangschik</string>
+    <string name="arrange_cameras">Rangschik camera\'s</string>
+    <string name="reset">Herstel</string>
+    <string name="reset_arrangement">Indeling herstellen?</string>
+    <string name="reset_arrangement_message">De camera\'s krijgen weer de volgorde van Frigate en hun automatische grootte, alleen op dit apparaat.</string>
+    <string name="arrange_hint">Sleep een camera om die te verplaatsen. Sleep de hoek om de grootte te wijzigen.</string>
+    <string name="arrange_hint_order">Sleep een camera om die te verplaatsen.</string>
+    <string name="move_earlier">Verplaats naar voren</string>
+    <string name="move_later">Verplaats naar achteren</string>
     <string name="tile_size">Tegelgrootte</string>
     <string name="tile_size_small">Klein</string>
     <string name="tile_size_wide">Breed</string>

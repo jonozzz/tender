@@ -58,6 +58,7 @@
     <string name="off">Aus</string>
     <string name="stream">Stream</string>
     <string name="automatic">Automatisch</string>
+    <string name="playback_method">Wiedergabemethode</string>
     <string name="main_stream">Hauptstream</string>
     <string name="sub_stream">Substream</string>
     <string name="tile_stream_auto_info">Der Hauptstream für große Kacheln im WLAN, sonst der leichtere Substream.</string>
@@ -70,10 +71,10 @@
     <string name="also_on_mobile_data_info">Sonst gehen Kacheln mit mobilen Daten nur bei Aktivität live.</string>
     <string name="tile_whole_picture">Ganzes Bild</string>
     <string name="tile_whole_picture_info">Kacheln behalten das eigene Format der Kamera, statt auf dieselbe Größe zugeschnitten zu werden. Breite Kameras belegen zwei Spalten und hochkant stehende zwei Zeilen, wie in Frigate.</string>
-    <string name="live_labels">Labels im Livebild</string>
-    <string name="live_labels_info">Uhrzeit, Aufnahmestatus, Hinweise auf ausgeschaltete Funktionen, Objektsymbole und Bewegungspunkt über dem Livebild, auf den Kacheln und in der Liveansicht einer Kamera. Eine Uhrzeit im Bild selbst kommt von der Kamera.</string>
-    <string name="keep_screen_on">Bildschirm anlassen</string>
-    <string name="keep_screen_on_info">Der Bildschirm wird nicht gedimmt oder gesperrt, solange Live oder die Liveansicht einer Kamera geöffnet ist.</string>
+    <string name="live_labels">Labels auf Kacheln</string>
+    <string name="live_labels_info">Objektsymbole, Bewegungspunkt und Hinweise auf ausgeschaltete Funktionen über den Kacheln. In der Liveansicht einer Kamera erscheinen und verschwinden sie mit den Bedienelementen.</string>
+    <string name="auto_pip">Bild-in-Bild beim Verlassen der App</string>
+    <string name="auto_pip_info">Die Liveansicht einer Kamera läuft in einem kleinen Fenster weiter, wenn du die App verlässt, während sie spielt. Sonst öffnet es sich nur, wenn du es willst.</string>
     <string name="alerts">Alarme</string>
     <string name="show_recent_alerts">Neueste Alarme zeigen</string>
     <string name="show_recent_alerts_info">Zeigt ungeprüfte Alarme des letzten Tages oben in Live.</string>

@@ -73,6 +73,9 @@ final class FrigateClient: @unchecked Sendable {
     func data(_ path: String, query: [String: String?] = [:], timeout: TimeInterval? = nil) async throws -> Data {
         var req = URLRequest(url: url(path, query: query))
         if let timeout { req.timeoutInterval = timeout }
+        // Frigate's nginx keeps API answers for 5 seconds, so a list read right after a change still
+        // showed the old one. Its web UI skips that cache with this header, on every request.
+        req.setValue("1", forHTTPHeaderField: "X-CACHE-BYPASS")
         return try await perform(req)
     }
 
@@ -477,8 +480,7 @@ final class FrigateClient: @unchecked Sendable {
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ([], nil) }
         let list = (obj["profiles"] as? [[String: Any]] ?? []).compactMap { p -> (name: String, title: String)? in
             guard let name = p["name"] as? String else { return nil }
-            let friendly = (p["friendly_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            return (name, friendly ?? FrigateFormat.prettyName(name))
+            return (name, FrigateNames.friendly(p["friendly_name"] as? String, name))
         }
         return (list, obj["active_profile"] as? String)
     }

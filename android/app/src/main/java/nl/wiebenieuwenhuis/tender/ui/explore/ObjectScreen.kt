@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.R
+import nl.wiebenieuwenhuis.tender.api.CameraConfig
 import nl.wiebenieuwenhuis.tender.api.Format
 import nl.wiebenieuwenhuis.tender.api.FrigateEvent
 import nl.wiebenieuwenhuis.tender.api.L
@@ -89,7 +90,7 @@ fun ObjectScreen(route: ObjectRoute) {
 
     LaunchedEffect(route, client, offline) {
         if (client == null) { if (offline) resolved = true; return@LaunchedEffect }
-        if (!resolved) {
+        if (!resolved && !route.objectOnly) {
             val review = runCatching { client.reviewForEvent(route.eventId) }.getOrNull()
             if (review != null) {
                 ItemCache.put(review)
@@ -216,11 +217,12 @@ private fun ObjectDetail(serverId: String, event: FrigateEvent) {
             media = image,
             details = {
                 ObjectInfo(serverId, event)
-                ObjectTiles(event)
+                ObjectTiles(event, camera)
                 ObjectDescriptionSection(serverId, event)
             },
             extra = { underMedia ->
-                Lifecycle(timeline, if (underMedia) Modifier.padding(top = 16.dp) else Modifier.padding(horizontal = 16.dp).padding(top = 16.dp))
+                Lifecycle(timeline, if (underMedia) Modifier.padding(top = 16.dp) else Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
+                    zoneTitle = { Format.zoneName(camera, it) })
             },
             actions = actions,
         )
@@ -262,8 +264,8 @@ private fun timeText(event: FrigateEvent): String {
 }
 
 @Composable
-private fun ObjectTiles(event: FrigateEvent) {
-    val zones = event.zones.map { Format.prettyName(it) }
+private fun ObjectTiles(event: FrigateEvent, cam: CameraConfig?) {
+    val zones = event.zones.map { Format.zoneName(cam, it) }
     val duration = event.endTime?.let { it - event.startTime }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         InfoTile(stringResource(R.string.explore_tile_score), event.bestScore?.let { "${Math.round(it * 100)}%" } ?: "–")
@@ -291,7 +293,7 @@ private fun androidx.compose.foundation.layout.RowScope.InfoTile(title: String, 
 
 /** What happened to the object, as Frigate's "Object lifecycle". */
 @Composable
-private fun Lifecycle(timeline: List<TimelineEntry>, modifier: Modifier = Modifier) {
+private fun Lifecycle(timeline: List<TimelineEntry>, modifier: Modifier = Modifier, zoneTitle: (String) -> String = { Format.prettyName(it) }) {
     if (timeline.isEmpty()) return
     SectionCard(modifier) {
         SectionLabel(stringResource(R.string.explore_lifecycle), Modifier.padding(horizontal = 10.dp).padding(top = 12.dp, bottom = 6.dp))
@@ -302,7 +304,7 @@ private fun Lifecycle(timeline: List<TimelineEntry>, modifier: Modifier = Modifi
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StatusDot(dotColor(entry), size = 8.dp)
-                Text(lifecycleText(entry), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(lifecycleText(entry, zoneTitle), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(Format.time(entry.timestamp, seconds = true), style = MaterialTheme.typography.bodySmall.merge(MonoDigits),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -319,12 +321,12 @@ private fun dotColor(e: TimelineEntry): Color = when (e.classType) {
 }
 
 /** "Person entered Driveway", as Frigate's lifecycle lines. */
-fun lifecycleText(e: TimelineEntry): String {
+fun lifecycleText(e: TimelineEntry, zoneTitle: (String) -> String = { Format.prettyName(it) }): String {
     val label = Format.labelName(e.label ?: "object")
     return when (e.classType) {
         "visible" -> L(R.string.explore_tl_detected, label)
         "entered_zone" -> {
-            val z = e.zones.joinToString(", ") { Format.prettyName(it) }
+            val z = e.zones.joinToString(", ") { zoneTitle(it) }
             if (z.isEmpty()) L(R.string.explore_tl_entered_zone, label) else L(R.string.explore_tl_entered, label, z)
         }
         "active" -> L(R.string.explore_tl_active, label)

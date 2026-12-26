@@ -83,7 +83,7 @@ final class NotificationService: UNNotificationServiceExtension {
                 // The widgets show the latest alert and the counts to review.
                 WidgetCenter.shared.reloadAllTimelines()
                 let handed = await ReviewTurns.shared.wait(review, requestID)
-                await Self.replaceEarlier(content, handed: handed)
+                await Self.replaceEarlier(content, request: requestID, handed: handed)
                 if let review = await Self.review(reviewID, sub: sub, session: session) {
                     Self.describe(review, sub: sub, into: content)
                 }
@@ -94,7 +94,7 @@ final class NotificationService: UNNotificationServiceExtension {
             }
             // One of this review that arrived while this one was loading (in another process of
             // the extension, which `ReviewTurns` does not see).
-            if review != nil, !Task.isCancelled { await Self.replaceEarlier(content, handed: nil) }
+            if review != nil, !Task.isCancelled { await Self.replaceEarlier(content, request: requestID, handed: nil) }
             self?.finish()
         }
     }
@@ -128,7 +128,7 @@ final class NotificationService: UNNotificationServiceExtension {
         if text.isEmpty { text = (review["severity"] as? String) == "detection" ? String(localized: "Detection") : String(localized: "Alert") }
         let subLabels = unique(strings("sub_labels"))
         if !subLabels.isEmpty { text += " (\(subLabels.joined(separator: ", ")))" }
-        let zones = unique(strings("zones")).map(FrigateNames.pretty)
+        let zones = unique(strings("zones")).map { sub.zoneNames?[camera]?[$0] ?? FrigateNames.pretty($0) }
         if !zones.isEmpty { text += " · " + zones.joined(separator: ", ") }
         content.title = sub.cameraNames?[camera] ?? FrigateNames.pretty(camera)
         content.body = text
@@ -150,9 +150,11 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     /// Frigate sends a notification again when a review changes (more objects, a zone, a GenAI
-    /// summary): the new one takes the old one's place, quietly. `handed`: the review's previous
-    /// notification, just handed to iOS by this process, which may not be listed as delivered yet.
-    private static func replaceEarlier(_ content: UNMutableNotificationContent, handed: String?) async {
+    /// summary) and when it ends: the new one takes the old one's place, quietly, without a sound
+    /// or a banner. Also when the earlier one was already opened or swiped away: only a review's
+    /// first notification gets a banner. `handed`: the review's previous notification, just handed
+    /// to iOS by this process, which may not be listed as delivered yet.
+    private static func replaceEarlier(_ content: UNMutableNotificationContent, request: String, handed: String?) async {
         guard let review = content.userInfo["review"] as? String else { return }
         let center = UNUserNotificationCenter.current()
         func delivered() async -> Set<String> {
@@ -169,9 +171,11 @@ final class NotificationService: UNNotificationServiceExtension {
             }
             earlier.insert(handed)
         }
-        guard !earlier.isEmpty else { return }
-        center.removeDeliveredNotifications(withIdentifiers: Array(earlier))
+        let alertedBefore = AlertedReviews.first(review, request: request) != request
+        guard !earlier.isEmpty || alertedBefore else { return }
+        if !earlier.isEmpty { center.removeDeliveredNotifications(withIdentifiers: Array(earlier)) }
         content.sound = nil
+        content.interruptionLevel = .passive
     }
 
     // MARK: Frigate
@@ -233,6 +237,27 @@ final class ReviewTurns: @unchecked Sendable {
             let now = Date()
             handed = handed.filter { now.timeIntervalSince($0.value.at) < 60 }
             handed[review] = (request, now)
+        }
+    }
+}
+
+/// The notification that announced each review, kept for an hour in the extension's own defaults
+/// (shared by its processes), so that the review's later notifications stay quiet.
+enum AlertedReviews {
+    private static let key = "alertedReviews"
+    private static let lock = NSLock()
+
+    /// The review's first notification; `request` becomes it when the review has none yet.
+    static func first(_ review: String, request: String) -> String {
+        lock.withLock {
+            let defaults = UserDefaults.standard
+            let now = Date().timeIntervalSince1970
+            var all = (defaults.dictionary(forKey: key) as? [String: [String: Any]] ?? [:])
+                .filter { now - (($0.value["at"] as? Double) ?? 0) < 3600 }
+            if let id = all[review]?["id"] as? String { return id }
+            all[review] = ["id": request, "at": now]
+            defaults.set(all, forKey: key)
+            return request
         }
     }
 }

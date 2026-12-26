@@ -2,6 +2,7 @@
 <resources>
     <string name="review_title">Beoordelen</string>
     <string name="review_mark_all_reviewed">Alles beoordeeld</string>
+    <string name="review_list">Lijst</string>
     <string name="review_alerts">Meldingen</string>
     <string name="review_detections">Detecties</string>
     <string name="review_motion">Beweging</string>
@@ -88,11 +89,7 @@
     <string name="review_show_snapshot">Toon momentopname</string>
     <string name="review_play_from">Afspelen vanaf %1$s</string>
     <string name="review_play">Afspelen</string>
-    <string name="review_pause">Pauze</string>
-    <string name="review_back_10">10 seconden terug</string>
-    <string name="review_forward_10">10 seconden vooruit</string>
     <string name="review_full_screen">Volledig scherm</string>
-    <string name="review_exit_full_screen">Volledig scherm sluiten</string>
     <string name="review_lc_detected">%1$s gedetecteerd</string>
     <string name="review_lc_entered_zone">%1$s ging een zone binnen</string>
     <string name="review_lc_entered">%1$s ging %2$s binnen</string>

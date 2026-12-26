@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,11 +41,13 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -56,6 +60,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import nl.wiebenieuwenhuis.tender.ui.components.RefreshBox
@@ -70,6 +75,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -111,8 +118,12 @@ private object LiveScroll {
 /** The "Now active" chip: cameras where an object moves, across all servers. Frigate group names cannot hold a period, so it never clashes with one. */
 private const val NOW_ACTIVE = ".active"
 
-/** A server's cameras in a camera group (null: all of them), in the group's order as set in the group editor. */
-fun groupCameras(conn: ServerConnection, group: String?): List<CameraConfig> = when (group) {
+/** A server's cameras in a camera group (null: all of them), in the order they were arranged in on this device,
+ *  else the group's order as set in the group editor. */
+fun groupCameras(conn: ServerConnection, group: String?): List<CameraConfig> =
+    AppModel.arrangedCameras(frigateCameras(conn, group), conn.id, group)
+
+private fun frigateCameras(conn: ServerConnection, group: String?): List<CameraConfig> = when (group) {
     null -> conn.cameras
     else -> conn.config?.cameraGroups?.get(group)?.cameras?.let { m ->
         val byName = conn.cameras.associateBy { it.name }
@@ -128,7 +139,7 @@ fun groupCameras(conn: ServerConnection, group: String?): List<CameraConfig> = w
 fun liveCameraOrder(conn: ServerConnection, camera: String): List<String> {
     val group = AppModel.liveGroup?.takeIf { it != NOW_ACTIVE }
     val names = groupCameras(conn, group).map { it.name }
-    return if (camera in names) names else conn.cameras.map { it.name }
+    return if (camera in names) names else groupCameras(conn, null).map { it.name }
 }
 
 /** Columns on wide screens. */
@@ -157,6 +168,8 @@ fun LiveScreen() {
     var busyGroup by remember { mutableStateOf<String?>(null) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    // Arrange mode ([ArrangeGrid]); leaving Live ends it.
+    var arranging by remember { mutableStateOf(false) }
     val wide = nl.wiebenieuwenhuis.tender.ui.components.isWideLayout()
     var wideColumns by remember { mutableIntStateOf(Prefs.prefs.getInt("liveWideColumns", 3).takeIf { it in ColumnChoices } ?: 3) }
     val large = AppModel.largeTiles
@@ -177,7 +190,7 @@ fun LiveScreen() {
         return lastActive[key]?.let { clock - it < linger } ?: false
     }
     fun cameras(conn: ServerConnection, group: String?): List<CameraConfig> =
-        if (group == NOW_ACTIVE) conn.cameras.filter { isActive(conn, it.name) } else groupCameras(conn, group)
+        if (group == NOW_ACTIVE) groupCameras(conn, null).filter { isActive(conn, it.name) } else groupCameras(conn, group)
     val groupNames = conns.flatMap { c -> c.config?.orderedGroups?.map { it.first } ?: emptyList() }.distinct()
     // The chips' order, for swiping between groups.
     val groupOrder = listOf<String?>(null, NOW_ACTIVE) + groupNames
@@ -209,6 +222,23 @@ fun LiveScreen() {
             emptyMessage = if (nowActive) stringResource(R.string.nothing_moving_info) else if (group != null) stringResource(R.string.group_has_no_cameras) else null)
         return
     }
+
+    nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn()
+    val columnPicker = @Composable {
+        SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 8.dp)) {
+            ColumnChoices.forEachIndexed { i, n ->
+                SegmentedButton(wideColumns == n, { wideColumns = n; Prefs.prefs.edit().putInt("liveWideColumns", n).apply() },
+                    SegmentedButtonDefaults.itemShape(i, ColumnChoices.size), icon = {}) { Text("$n") }
+            }
+        }
+    }
+    // Cameras can be moved in a camera group or all cameras; "Now active" changes too often.
+    val canArrange = group != NOW_ACTIVE && conns.any { cameras(it, group).size > 1 }
+    if (arranging && canArrange) {
+        ArrangeScreen(conns, group, columns, { cameras(it, group) }, columnPicker.takeIf { wide }) { arranging = false }
+        return
+    }
+    val activeGroup = group
 
     // One page of tiles for a camera group; the pager shows the neighbouring group beside it while swiping.
     @Composable
@@ -282,9 +312,10 @@ fun LiveScreen() {
                         // A size chosen in the tile menu, else the camera's shape with whole picture on, else one cell.
                         val sizeGroup = group.takeIf { canSizeTiles }
                         val shown = cams.map { it.name }
+                        val arrange = if (canArrange && group == activeGroup) ({ arranging = true }) else null
                         val spans = cams.map { cam ->
-                            (if (canSizeTiles) AppModel.tileSize(conn.id, sizeGroup, cam.name)?.span else null)
-                                ?: if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
+                            if (canSizeTiles) AppModel.tileSpan(cam, conn.id, sizeGroup)
+                            else if (AppModel.tileWholePicture) cam.tileSpan else TileSpan()
                         }
                         if (columns > 1 && (AppModel.tileWholePicture || spans.any { it != TileSpan() })) {
                             // Frigate's dashboard shapes, in bands of rows so the grid stays lazy.
@@ -294,13 +325,14 @@ fun LiveScreen() {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "b-${conn.id}|${cams[band.first()].name}") {
                                     TileBand(columns, 10.dp, 12.dp, band.map { cells[it].copy(row = cells[it].row - top) }) {
                                         for (i in band) TileWithMenu(conn, cams[i], wholePicture = false, fill = true,
-                                            sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
+                                            sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown, onArrange = arrange)
                                     }
                                 }
                             }
                         } else {
                             items(cams, key = { "${conn.id}|${it.name}" }) { cam ->
-                                TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown)
+                                TileWithMenu(conn, cam, wholePicture = large && !wide, sizeGroup = if (canSizeTiles) sizeGroup ?: "" else null, shown = shown,
+                                    onArrange = arrange)
                             }
                         }
                     }
@@ -324,18 +356,15 @@ fun LiveScreen() {
         if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
     }
 
-    nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn(AppModel.keepScreenOn)
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.tab_live)) },
             actions = {
                 ProfileSwitcher()
                 if (wide) {
-                    SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 8.dp)) {
-                        ColumnChoices.forEachIndexed { i, n ->
-                            SegmentedButton(wideColumns == n, { wideColumns = n; Prefs.prefs.edit().putInt("liveWideColumns", n).apply() },
-                                SegmentedButtonDefaults.itemShape(i, ColumnChoices.size), icon = {}) { Text("$n") }
-                        }
+                    columnPicker()
+                    if (canArrange) IconButton(onClick = { arranging = true }) {
+                        Icon(Icons.Outlined.Dashboard, stringResource(R.string.arrange_cameras))
                     }
                 } else {
                     IconButton(onClick = { AppModel.updateLargeTiles(!large) }) {
@@ -415,6 +444,48 @@ fun LiveScreen() {
     groupError?.let { MessageDialog(stringResource(R.string.not_saved), it) { groupError = null } }
 }
 
+/** Live's arrange mode: what to do, the way out and the cameras. The alerts and groups make room for them. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ArrangeScreen(conns: List<ServerConnection>, group: String?, columns: Int, cameras: (ServerConnection) -> List<CameraConfig>,
+                          columnPicker: (@Composable () -> Unit)?, onDone: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onDone)
+    var resetting by remember { mutableStateOf(false) }
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val scroll = rememberScrollState()
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(stringResource(R.string.arrange), maxLines = 1) }, actions = {
+            columnPicker?.invoke()
+            if (conns.any { AppModel.isArranged(it.id, group) }) TextButton(onClick = { resetting = true }) { Text(stringResource(R.string.reset)) }
+            Button(onClick = onDone, Modifier.padding(start = 4.dp, end = 12.dp)) { Text(stringResource(R.string.done)) }
+        })
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().onGloballyPositioned { viewport = it }.verticalScroll(scroll)
+            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(if (columns > 1) R.string.arrange_hint else R.string.arrange_hint_order),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (conn in conns) androidx.compose.runtime.key(conn.id) {
+                val cams = cameras(conn)
+                if (cams.isNotEmpty()) {
+                    if (conns.size > 1) Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ServerBadge(conn.server, 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(conn.server.name.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                    ArrangeGrid(conn, cams, group, columns, 10.dp, 12.dp, scroll) { viewport }
+                }
+            }
+        }
+    }
+    if (resetting) ConfirmDialog(
+        title = stringResource(R.string.reset_arrangement),
+        message = stringResource(R.string.reset_arrangement_message),
+        confirmText = stringResource(R.string.reset),
+        onConfirm = { conns.forEach { AppModel.resetArrangement(it.id, group) } },
+        onDismiss = { resetting = false },
+    )
+}
+
 private fun groupIcon(conns: List<ServerConnection>, name: String): String? =
     conns.firstNotNullOfOrNull { it.config?.cameraGroups?.get(name)?.icon }
 
@@ -438,7 +509,7 @@ private fun GroupChip(name: String, selected: Boolean, busy: Boolean, icon: Stri
  *  `sizeGroup`: the camera group its size is kept for ("" for all cameras), null where sizes do not apply. */
 @Composable
 private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture: Boolean, fill: Boolean = false, sizeGroup: String? = null,
-                         shown: List<String> = emptyList()) {
+                         shown: List<String> = emptyList(), onArrange: (() -> Unit)? = null) {
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
     // The menu shows the sizes instead of its items, as a submenu.
@@ -468,6 +539,9 @@ private fun TileWithMenu(conn: ServerConnection, cam: CameraConfig, wholePicture
                 if (sizeGroup != null) DropdownMenuItem(text = { Text(stringResource(R.string.tile_size)) },
                     trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
                     onClick = { sizing = true })
+                if (onArrange != null) DropdownMenuItem(text = { Text(stringResource(R.string.arrange_cameras)) },
+                    leadingIcon = { Icon(Icons.Outlined.Dashboard, null) },
+                    onClick = { menu = false; onArrange() })
                 // Like the tile menu on Frigate's dashboard: this camera's sound, and all cameras shown.
                 val sound = AppModel.hasTileSound(conn.id, cam.name)
                 DropdownMenuItem(text = { Text(stringResource(if (sound) R.string.tile_mute else R.string.tile_unmute)) },

@@ -298,7 +298,7 @@ data class TriggerDraft(
         fun isValidKey(key: String) = Regex("^[a-zA-Z0-9_-]+$").matches(key) && !Regex("^[0-9]+$").matches(key)
 
         fun from(name: String, t: kotlinx.serialization.json.JsonElement?) = TriggerDraft(
-            name = name, title = t["friendly_name"].str() ?: "", enabled = t["enabled"].bool() ?: true,
+            name = name, title = t["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: "", enabled = t["enabled"].bool() ?: true,
             type = t["type"].str() ?: "description", data = t["data"].str() ?: "", threshold = t["threshold"].dbl() ?: 0.8,
             actions = t["actions"].strings() ?: emptyList(), isNew = false,
         )

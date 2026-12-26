@@ -987,6 +987,7 @@ struct ClassificationAssignSheet: View {
         }
         working = "+new"
         defer { working = nil }
+        await presentedSettled()
         await assign(to: name)
     }
 

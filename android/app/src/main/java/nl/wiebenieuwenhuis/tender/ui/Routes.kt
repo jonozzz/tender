@@ -41,8 +41,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @Serializable data class EventRoute(val serverId: String, val reviewId: String, val focusEventId: String? = null)
 
-/** A tracked object from Explore; opens the review item it belongs to, or the object screen when it has none. */
-@Serializable data class ObjectRoute(val serverId: String, val eventId: String)
+/**
+ * A tracked object from Explore; opens the review item it belongs to, or the object screen when it
+ * has none. `objectOnly`: always the object screen, as Chat opens it (opening a review item marks it reviewed).
+ */
+@Serializable data class ObjectRoute(val serverId: String, val eventId: String, val objectOnly: Boolean = false)
 
 /**
  * Recordings of a camera on a day. `day`: local midnight in epoch milliseconds.

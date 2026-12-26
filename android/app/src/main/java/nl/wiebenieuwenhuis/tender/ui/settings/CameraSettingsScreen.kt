@@ -229,7 +229,7 @@ fun CameraSettingsScreen(route: CameraSettingsRoute) {
         dismissButton = { TextButton(onClick = { askRestart = false }) { Text(stringResource(R.string.settings_later)) } },
     )
     if (confirmingDelete && conn != null) {
-        DeleteCameraDialog(conn, camera, cam?.displayName ?: camera,
+        DeleteCameraDialog(conn, camera, cam?.displayName ?: Format.prettyName(camera),
             onDismiss = { confirmingDelete = false },
             onDeleted = { confirmingDelete = false; nav.popBackStack() })
     }

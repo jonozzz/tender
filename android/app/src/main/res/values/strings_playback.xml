@@ -18,6 +18,8 @@
 
     <string name="playback_back_10">Back 10 seconds</string>
     <string name="playback_forward_10">Forward 10 seconds</string>
+    <string name="playback_event_position">Position in event</string>
+    <string name="playback_event_position_value">%1$s of %2$s</string>
     <string name="playback_play">Play</string>
     <string name="playback_pause">Pause</string>
     <string name="playback_playing">Playing</string>
@@ -78,20 +80,10 @@
 
     <string name="playback_save_video">Save video</string>
     <string name="playback_export_ellipsis">Export…</string>
-    <string name="playback_save_event_gallery">Save event to gallery</string>
-    <string name="playback_save_event_frigate">Save event to Frigate</string>
-    <string name="playback_share_event">Share event</string>
-    <string name="playback_delete_event">Delete event</string>
     <string name="playback_save_picture_gallery">Save picture to gallery</string>
     <string name="playback_saving_picture">Saving picture…</string>
     <string name="playback_from_playhead">From the playhead</string>
-    <string name="playback_save_seconds">Save %1$d seconds</string>
-    <plurals name="playback_save_minutes">
-        <item quantity="one">Save %1$d minute</item>
-        <item quantity="other">Save %1$d minutes</item>
-    </plurals>
-    <string name="playback_to_gallery">To the gallery</string>
-    <string name="playback_to_frigate_exports">To Frigate\'s exports</string>
+    <string name="playback_to_gallery">Save to gallery</string>
     <string name="playback_delete_title">Delete this review item and its recordings?</string>
     <string name="playback_deleting">Deleting…</string>
     <string name="playback_something_wrong">Something went wrong</string>

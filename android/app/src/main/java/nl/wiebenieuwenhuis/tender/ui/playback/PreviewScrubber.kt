@@ -1,6 +1,10 @@
 package nl.wiebenieuwenhuis.tender.ui.playback
 
+import nl.wiebenieuwenhuis.tender.ui.components.PlayerTexture
+import nl.wiebenieuwenhuis.tender.ui.components.SMALL_BUFFER
 import nl.wiebenieuwenhuis.tender.ui.components.newExoPlayer
+import nl.wiebenieuwenhuis.tender.ui.components.output
+import nl.wiebenieuwenhuis.tender.ui.components.releaseWithOutput
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.annotation.OptIn
@@ -60,13 +64,18 @@ class PreviewScrubber(private val scope: CoroutineScope) {
     val currentPlayer: ExoPlayer? get() = _player
     /** Made on first use: Motion review has one per camera, most never scrubbed on a phone. */
     val player: ExoPlayer
-        get() = _player ?: newExoPlayer().also { p ->
+        get() = _player ?: newExoPlayer(SMALL_BUFFER).also { p ->
             p.volume = 0f
             p.playWhenReady = false
             // Exact seeks: preview files have a keyframe only every few minutes, so a seek with
             // tolerance lands far too early. They are small, so decoding up to the frame is quick.
             p.setSeekParameters(SeekParameters.EXACT)
             p.addListener(listener)
+            // A frame decoded before the picture had its surface (a camera that just came into
+            // the row) is not drawn: seek to it again now there is one.
+            p.output.onAttached = {
+                if (!showing && loadedSrc != null && pendingMs == null) lastMs?.let { pendingMs = it; seekNext() }
+            }
             _player = p
         }
 
@@ -216,8 +225,8 @@ class PreviewScrubber(private val scope: CoroutineScope) {
 
     /** Frees the decoder; the next [show] starts a new player. */
     fun release() {
-        val p = _player ?: return
-        p.release()
+        followRate = 0f
+        _player?.releaseWithOutput()
         _player = null
         itemSrc = null
         loadedSrc = null

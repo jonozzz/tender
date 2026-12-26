@@ -111,7 +111,7 @@ struct FaceLibraryView: View {
                 FaceSheet(serverID: target.serverID, target: target, names: names, isAdmin: isAdmin,
                           recognition: recognition, unknownScore: unknownScore) { message in
                     opened = nil
-                    if let message { notice = message }
+                    notice = message
                     Task { await load() }
                 }
             }
@@ -618,11 +618,14 @@ struct FaceSheet: View {
                 if let from = target.name {
                     try await client.reclassifyFace(file, from: from, to: name)
                 } else {
-                    try await client.trainFace(file, as: name)
+                    do { try await client.trainFace(file, as: name) } catch FrigateError.http(404, _) {
+                        // Already moved (a second tap, or Frigate pruned it): nothing left to do for this one.
+                    }
                 }
             }
             // Frigate moves a trained try into the name's images; the tries not ticked stay, as on its page.
             onDone(target.name == nil ? L("Successfully trained face.") : L("Successfully reclassified face."))
+            closePresented(dismiss)
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -637,6 +640,7 @@ struct FaceSheet: View {
         defer { working = nil }
         do {
             try await client?.createFace(name)
+            await presentedSettled()
             await assign(to: name.replacingOccurrences(of: " ", with: "_"))
         } catch { errorMessage = error.localizedDescription }
     }
@@ -646,6 +650,7 @@ struct FaceSheet: View {
         do {
             for file in target.files where picked.contains(file) { try await client.reprocessFace(file) }
             onDone(nil)
+            closePresented(dismiss)
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -654,6 +659,7 @@ struct FaceSheet: View {
         do {
             try await client.deleteFaces(target.name ?? "train", files: target.files.filter(picked.contains))
             onDone(nil)
+            closePresented(dismiss)
         } catch { errorMessage = error.localizedDescription }
     }
 }

@@ -53,11 +53,48 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let mute = UIKeyCommand(title: L("Mute"), action: #selector(muteKey(_:)), input: "m")
         // In the Mac window's full screen the system's own Esc leaves it; the app's Esc command
         // would take the key first and, once the video stopped filling the window, go back.
-        let keys = (editingText ? [] : [playPause, left, right, down, up, mute])
+        let steering = PTZKeys.steering != nil
+        let keys = (editingText ? [] : steering ? [playPause, mute] + ptzCommands() : [playPause, left, right, down, up, mute])
             + (MacWindow.isFullScreen ? [] : [back])
         guard !keys.isEmpty else { return }
         for command in keys { command.wantsPriorityOverSystemBehavior = true }
         builder.insertChild(UIMenu(options: .displayInline, children: keys), atEndOfMenu: .view)
+    }
+
+    /// PTZ is open: the arrows, + and - and the digits steer the camera instead (`PTZKeys`).
+    private func ptzCommands() -> [UIKeyCommand] {
+        func command(_ command: PTZSteering.Command, _ input: String, _ flags: UIKeyModifierFlags = [], hidden: Bool = false) -> UIKeyCommand {
+            // Commands with one action need a property list of their own each, or the menu throws.
+            let key = UIKeyCommand(title: command.title, action: #selector(ptzKey(_:)), input: input, modifierFlags: flags,
+                                   propertyList: [command.rawValue, input, "\(flags.rawValue)"])
+            if hidden { key.attributes = .hidden }
+            return key
+        }
+        // + has a key of its own on one keyboard and is Shift with = on another; with Shift the key
+        // focuses when the camera can (`ptzKey`), as in Frigate.
+        return [command(.up, UIKeyCommand.inputUpArrow), command(.down, UIKeyCommand.inputDownArrow),
+                command(.left, UIKeyCommand.inputLeftArrow), command(.right, UIKeyCommand.inputRightArrow),
+                command(.zoomIn, "+"), command(.zoomOut, "-"),
+                command(.zoomIn, "=", hidden: true),
+                command(.focusIn, "+", .shift, hidden: true), command(.focusIn, "=", .shift, hidden: true),
+                command(.focusOut, "-", .shift, hidden: true), command(.focusOut, "_", .shift, hidden: true)]
+            + (1...9).map { number in
+                let key = UIKeyCommand(title: "\(number)", action: #selector(ptzPresetKey(_:)), input: "\(number)", propertyList: number)
+                key.attributes = .hidden
+                return key
+            }
+    }
+
+    @objc func ptzKey(_ sender: Any?) {
+        guard let raw = ((sender as? UICommand)?.propertyList as? [String])?.first, var command = PTZSteering.Command(rawValue: raw) else { return }
+        if PTZKeys.active?.canFocus != true {
+            if command == .focusIn { command = .zoomIn } else if command == .focusOut { command = .zoomOut }
+        }
+        PTZKeys.press(command)
+    }
+
+    @objc func ptzPresetKey(_ sender: Any?) {
+        if let number = (sender as? UICommand)?.propertyList as? Int { PTZKeys.goToPreset(number) }
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -73,6 +110,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             return actions?.seek != nil || actions?.stepCamera != nil
         case #selector(muteKey(_:)):
             return ScreenKeys.screenActions?.toggleMute != nil
+        case #selector(ptzKey(_:)), #selector(ptzPresetKey(_:)):
+            return PTZKeys.active != nil
         default:
             return super.canPerformAction(action, withSender: sender)
         }

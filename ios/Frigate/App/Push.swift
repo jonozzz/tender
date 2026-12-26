@@ -24,8 +24,6 @@ final class PushManager {
     /// Servers waiting for the relay or Frigate.
     private(set) var busy: Set<UUID> = []
     private(set) var errors: [UUID: String] = [:]
-    /// Frigate reads its push subscriptions when it starts: a new one works after a restart.
-    private(set) var needsRestart: Set<UUID> = []
     /// A notification's link, opened once the servers are connected.
     var pendingURL: URL?
 
@@ -154,6 +152,7 @@ final class PushManager {
                 serverID: serverID, serverName: conn.server.name, urls: Self.urls(conn.server),
                 privateKey: key.rawRepresentation, auth: auth, token: token, environment: Self.environment,
                 cameraNames: Dictionary(conn.cameras.map { ($0.name, $0.displayName) }) { a, _ in a },
+                zoneNames: Self.zoneNames(conn.cameras),
                 authToken: Self.authToken(conn.server),
                 headers: Self.headers(conn.server),
                 canPause: conn.isAdmin)
@@ -167,12 +166,13 @@ final class PushManager {
                 await delete(sub)
                 throw error
             }
+            // Frigate loads its subscriptions at its next start; note when it was given this one.
+            sub.registeredAt = Date()
             // One subscription per server: an older one stops at the relay, and Frigate drops it.
             if let old = subscription(for: serverID) { await delete(old) }
             subscriptions.removeAll { $0.serverID == serverID }
             subscriptions.append(sub)
             PushShared.save(subscriptions)
-            needsRestart.insert(serverID)
         } catch {
             errors[serverID] = error.localizedDescription
         }
@@ -209,6 +209,16 @@ final class PushManager {
         await enable(conn)
     }
 
+    /// Frigate reads its push subscriptions when it starts, so a subscription works only after
+    /// Frigate has started since this device registered it. Derived from Frigate's uptime: it
+    /// survives an app restart, and clears itself once Frigate has restarted, from the app or not.
+    func needsRestart(_ conn: ServerConnection) -> Bool {
+        guard let registered = subscription(for: conn.server.id)?.registeredAt else { return false }
+        guard let uptime = conn.stats?.service?.uptime, let statsAt = conn.statsAt else { return true }
+        // Measured when the stats came in, not now: Frigate started before the registration.
+        return uptime >= statsAt.timeIntervalSince(registered)
+    }
+
     func restartFrigate(_ conn: ServerConnection) async {
         let serverID = conn.server.id
         guard let client = conn.client else { return }
@@ -219,10 +229,7 @@ final class PushManager {
             // Done once its API answers again; with many cameras that can take minutes.
             for _ in 0..<120 {
                 try? await Task.sleep(for: .seconds(3))
-                if (try? await client.version(timeout: 3)) != nil {
-                    needsRestart.remove(serverID)
-                    break
-                }
+                if (try? await client.version(timeout: 3)) != nil { break }
             }
             await conn.refresh(reloadConfig: true)
         } catch {
@@ -259,7 +266,10 @@ final class PushManager {
             updated.urls = Self.urls(server)
             if let conn = model.connections[server.id] {
                 let cameras = conn.cameras
-                if !cameras.isEmpty { updated.cameraNames = Dictionary(cameras.map { ($0.name, $0.displayName) }) { a, _ in a } }
+                if !cameras.isEmpty {
+                    updated.cameraNames = Dictionary(cameras.map { ($0.name, $0.displayName) }) { a, _ in a }
+                    updated.zoneNames = Self.zoneNames(cameras)
+                }
                 if let token = Self.authToken(server) { updated.authToken = token }
                 // The role is known once connected.
                 if case .online = conn.status { updated.canPause = conn.isAdmin }
@@ -333,6 +343,15 @@ final class PushManager {
         sub.clientCertificatePassword = certificate?.password
         let trusted = server.trustedCertificates ?? []
         sub.trustedCertificates = trusted.isEmpty ? nil : trusted
+    }
+
+    /// Zone names as the app shows them, per camera: Frigate's friendly name, or the name tidied up.
+    static func zoneNames(_ cameras: [CameraConfig]) -> [String: [String: String]] {
+        Dictionary(cameras.map { cam in
+            (cam.name, (cam.zones ?? [:]).reduce(into: [String: String]()) { names, zone in
+                names[zone.key] = cam.zoneName(zone.key)
+            })
+        }) { a, _ in a }
     }
 
     static func urls(_ server: ServerConfig) -> [String] {
@@ -567,12 +586,12 @@ struct PushSettingsView: View {
                 }
                 .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
             }
-            if on && push.needsRestart.contains(id) {
+            if on && push.needsRestart(conn) {
                 Text("Frigate sends notifications to this device after a restart.")
                     .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
                 Button(L("Restart Frigate")) { confirmRestart = conn.server.id }
                     .font(.system(size: 14, weight: .semibold))
-                    .disabled(push.busy.contains(id))
+                    .disabled(push.busy.contains(id) || conn.client == nil)
             } else if on {
                 Button(L("Send test notification")) { _ = conn.command("notification_test", "notification_test") }
                     .font(.system(size: 14, weight: .semibold))

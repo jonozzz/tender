@@ -58,6 +58,7 @@
     <string name="off">Uit</string>
     <string name="stream">Stream</string>
     <string name="automatic">Automatisch</string>
+    <string name="playback_method">Afspeelmethode</string>
     <string name="main_stream">Hoofdstream</string>
     <string name="sub_stream">Substream</string>
     <string name="tile_stream_auto_info">De hoofdstream bij grote tegels op wifi, anders de lichtere substream.</string>
@@ -70,10 +71,10 @@
     <string name="also_on_mobile_data_info">Anders gaan tegels op mobiele data alleen live bij activiteit.</string>
     <string name="tile_whole_picture">Hele beeld</string>
     <string name="tile_whole_picture_info">Tegels houden de vorm van de camera in plaats van allemaal even groot bijgesneden te worden. Brede camera\'s nemen twee kolommen en staande twee rijen, zoals in Frigate.</string>
-    <string name="live_labels">Labels op live video</string>
-    <string name="live_labels_info">De klok, opnamestatus, uit-chips, objecticonen en bewegingsstip over het live beeld, op de tegels en in de live weergave van een camera. Een tijd in het beeld zelf komt van de camera.</string>
-    <string name="keep_screen_on">Scherm aan houden</string>
-    <string name="keep_screen_on_info">Het scherm dimt en vergrendelt niet zolang Live of de live weergave van een camera open is.</string>
+    <string name="live_labels">Labels op tegels</string>
+    <string name="live_labels_info">Objecticonen, de bewegingsstip en uit-chips over de tegels. In de live weergave van een camera komen en gaan ze met de knoppen.</string>
+    <string name="auto_pip">Beeld-in-beeld bij verlaten van de app</string>
+    <string name="auto_pip_info">De live weergave van een camera loopt door in een klein venster als je de app verlaat terwijl hij speelt. Anders opent het alleen als je erom vraagt.</string>
     <string name="alerts">Meldingen</string>
     <string name="show_recent_alerts">Recente meldingen tonen</string>
     <string name="show_recent_alerts_info">Toont onbeoordeelde meldingen van het afgelopen etmaal bovenaan Live.</string>

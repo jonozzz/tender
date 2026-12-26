@@ -26,6 +26,7 @@ struct LiveView: View {
     /// How far a swipe has dragged the tiles sideways, and the width one page takes.
     @State private var dragX: CGFloat = 0
     @State private var pageWidth: CGFloat = 0
+    @State private var confirmReset = false
 
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Bigger tiles: one column on iPhone, fewer and wider tiles on iPad.
@@ -54,10 +55,14 @@ struct LiveView: View {
         NavigationStack(path: $model.livePath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header
-                    if model.showRecentAlerts { RecentAlertsStrip() }
-                    if !model.scopedConnections.isEmpty { groupChips }
-                    pagedContent
+                    if arranging {
+                        arrangeHeader
+                    } else {
+                        header
+                        if model.showRecentAlerts { RecentAlertsStrip() }
+                        if !model.scopedConnections.isEmpty { groupChips }
+                    }
+                    if arranging { content(for: group) } else { pagedContent }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -66,6 +71,16 @@ struct LiveView: View {
             .keepsScreenOn()
             .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
+            .screenKeys(active: arranging) { ScreenKeys.Actions(back: { setArranging(false) }) }
+            .onDisappear { model.arrangingLive = false }
+            .alert("Reset arrangement?", isPresented: $confirmReset) {
+                Button("Cancel", role: .cancel) {}
+                Button("Reset", role: .destructive) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        for conn in model.scopedConnections { model.resetArrangement(server: conn.server.id, group: group) }
+                    }
+                }
+            } message: { Text("The cameras go back to Frigate's order and their automatic size, on this device only.") }
             .appDestinations()
             // Again when a server comes online: at launch they are still connecting.
             .task(id: model.scopedConnections.map { "\($0.id)|\($0.isOnline)" }) {
@@ -122,17 +137,12 @@ struct LiveView: View {
             Spacer()
             ProfileSwitcher()
             if sizeClass == .regular {
-                // Wide screens: how many cameras side by side, as plain numbers so it says
-                // exactly what you get.
-                HStack(spacing: 8) {
-                    Image(systemName: "square.grid.2x2").font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
-                    Picker("Columns", selection: Binding(get: { wideColumns }, set: { c in
-                        withAnimation(.easeOut(duration: 0.2)) { storedColumns = c }
-                    })) {
-                        ForEach(Self.columnChoices, id: \.self) { n in Text("\(n)").tag(n) }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: CGFloat(Self.columnChoices.count) * 40)
+                columnPicker
+                if canArrange(group) {
+                    Button { setArranging(true) } label: { HeaderIconLabel(systemName: "rectangle.3.group") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Arrange cameras")
+                        .help("Arrange cameras")
                 }
             } else {
                 Button {
@@ -141,6 +151,50 @@ struct LiveView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(largeTiles ? "Small tiles" : "Large tiles")
             }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Wide screens: how many cameras side by side, as plain numbers so it says exactly what you get.
+    private var columnPicker: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "square.grid.2x2").font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
+            Picker("Columns", selection: Binding(get: { wideColumns }, set: { c in
+                withAnimation(.easeOut(duration: 0.2)) { storedColumns = c }
+            })) {
+                ForEach(Self.columnChoices, id: \.self) { n in Text("\(n)").tag(n) }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: CGFloat(Self.columnChoices.count) * 40)
+        }
+    }
+
+    /// Cameras can be moved in a camera group or all cameras; "Now active" changes too often.
+    private func canArrange(_ group: String?) -> Bool {
+        group != Self.nowActive && model.scopedConnections.contains { cameras(for: $0, group: group).count > 1 }
+    }
+    private var arranging: Bool { model.arrangingLive && canArrange(group) }
+
+    private func setArranging(_ on: Bool) {
+        withAnimation(.easeOut(duration: 0.2)) { model.arrangingLive = on }
+    }
+
+    /// Arrange mode: what to do, and the way out. The alerts and groups make room for the cameras.
+    private var arrangeHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                LargeTitle(text: L("Arrange"))
+                Spacer(minLength: 4)
+                if sizeClass == .regular { columnPicker }
+                if model.scopedConnections.contains(where: { model.isArranged(server: $0.server.id, group: group) }) {
+                    Button { confirmReset = true } label: { HeaderTextLabel(title: "Reset").fixedSize() }.buttonStyle(.plain)
+                }
+                Button { setArranging(false) } label: { HeaderTextLabel(title: "Done", prominent: true).fixedSize() }.buttonStyle(.plain)
+            }
+            Text(columns.count > 1 ? "Drag a camera to move it. Drag its corner to change its size." : "Drag a camera to move it.")
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 8)
     }
@@ -260,7 +314,7 @@ struct LiveView: View {
     private var movingNow: Set<String> {
         var keys = Set<String>()
         for conn in model.scopedConnections {
-            for (cam, act) in conn.activity where !act.tracking.isEmpty { keys.insert("\(conn.server.id)|\(cam)") }
+            for cam in conn.movingCameras { keys.insert("\(conn.server.id)|\(cam)") }
         }
         return keys
     }
@@ -322,13 +376,17 @@ struct LiveView: View {
     }
 
     private func cameras(for conn: ServerConnection, group: String?) -> [CameraConfig] {
-        if group == Self.nowActive { return conn.cameras.filter { isActive(conn, $0.name) } }
-        return Self.cameras(of: conn, group: group)
+        if group == Self.nowActive { return Self.cameras(of: conn, group: nil, model: model).filter { isActive(conn, $0.name) } }
+        return Self.cameras(of: conn, group: group, model: model)
     }
 
-    /// A server's cameras in a camera group (nil: all of them), in the group's order as set in
-    /// the group editor.
-    static func cameras(of conn: ServerConnection, group: String?) -> [CameraConfig] {
+    /// A server's cameras in a camera group (nil: all of them), in the order they were arranged in
+    /// on this device, else the group's order as set in the group editor.
+    static func cameras(of conn: ServerConnection, group: String?, model: AppModel) -> [CameraConfig] {
+        model.arranged(frigateCameras(of: conn, group: group), server: conn.server.id, group: group)
+    }
+
+    private static func frigateCameras(of conn: ServerConnection, group: String?) -> [CameraConfig] {
         guard let group, let members = conn.config?.cameraGroups?[group]?.cameras else {
             return group == nil ? conn.cameras : []
         }
@@ -340,11 +398,11 @@ struct LiveView: View {
     /// The order the arrow keys go through on a camera screen: the camera group shown in Live,
     /// or all of the server's cameras ("Now active" changes too often to step through, and a
     /// camera opened from elsewhere may not be in the group).
-    static func cameraOrder(of conn: ServerConnection, around camera: String) -> [String] {
+    static func cameraOrder(of conn: ServerConnection, around camera: String, model: AppModel) -> [String] {
         let stored = UserDefaults.standard.string(forKey: "liveGroup") ?? ""
         let group = stored.isEmpty || stored == nowActive ? nil : stored
-        let names = cameras(of: conn, group: group).map(\.name)
-        return names.contains(camera) ? names : conn.cameras.map(\.name)
+        let names = cameras(of: conn, group: group, model: model).map(\.name)
+        return names.contains(camera) ? names : cameras(of: conn, group: nil, model: model).map(\.name)
     }
 
     private func tileLink(_ conn: ServerConnection, _ cam: CameraConfig, fill: Bool, group: String?) -> some View {
@@ -363,14 +421,15 @@ struct LiveView: View {
     /// The size a camera's tile takes: the one chosen in its menu, else the camera's shape with
     /// whole picture on, else one cell.
     private func tileSpan(_ conn: ServerConnection, _ cam: CameraConfig, _ group: String?) -> TileSpan {
-        if canSizeTiles(group), let size = model.tileSize(server: conn.server.id, group: group, camera: cam.name) { return size.span }
+        if canSizeTiles(group) { return model.tileSpan(cam, server: conn.server.id, group: group) }
         return model.tileWholePicture ? cam.tileSpan : TileSpan()
     }
 
     /// Long press on a tile (right click on the Mac). Its own view with fixed inputs: built inline,
     /// every redraw of Live (activity, "3 min ago") rebuilt the open menu, which made it flash.
     private func tileMenu(_ conn: ServerConnection, _ cam: CameraConfig, _ group: String?) -> some View {
-        TileMenu(conn: conn, cam: cam, group: group, canSizeTiles: canSizeTiles(group), shown: cameras(for: conn, group: group).map(\.name))
+        TileMenu(conn: conn, cam: cam, group: group, canSizeTiles: canSizeTiles(group),
+                 canArrange: canArrange(group), shown: cameras(for: conn, group: group).map(\.name))
     }
 
     @ViewBuilder
@@ -431,10 +490,13 @@ struct LiveView: View {
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.controlBorder, style: StrokeStyle(lineWidth: 1, dash: [4])))
         default:
             let cams = cameras(for: conn, group: group)
-            // Only when something is wrong; nothing at all when Frigate is fine.
-            if !conn.problems.isEmpty { ServerProblemsBanner(conn: conn) }
+            // Only when something is wrong; nothing at all when Frigate is fine. Not while arranging:
+            // the tiles would jump away from the finger when it appears.
+            if !conn.problems.isEmpty && !arranging { ServerProblemsBanner(conn: conn) }
             if cams.isEmpty {
                 EmptyStateView(systemImage: "video.slash", title: L("No cameras"), message: group == nil ? nil : L("This group has no cameras on \(conn.server.name)."))
+            } else if arranging {
+                ArrangeGrid(conn: conn, cams: cams, group: group, columns: columns.count, spacing: sizeClass == .regular ? 12 : 10)
             } else {
                 let spans = cams.map { tileSpan(conn, $0, group) }
                 if columns.count > 1 && (model.tileWholePicture || spans.contains { $0 != TileSpan() }) {
@@ -478,6 +540,7 @@ struct CameraTile: View {
     @Environment(AppModel.self) private var model
     @Environment(\.displayScale) private var displayScale
     @State private var autoLiveOn = false
+    @State private var livePlaying = false
     /// The picture's width in points, to pick a stream sharp enough for it.
     @State private var tileWidth: CGFloat = 0
 
@@ -500,10 +563,10 @@ struct CameraTile: View {
     var body: some View {
         let on = conn.isCameraEnabled(camera)
         let online = on && conn.isCameraOnline(camera.name)
-        let objects = on ? conn.activeObjects[camera.name] ?? [] : []
-        let activity = online ? conn.activity[camera.name] : nil
-        let tracking = !(activity?.tracking.isEmpty ?? true)
-        let active = activity?.motion == true || tracking
+        let objects = on ? conn.activeObjects(camera.name) : []
+        let motion = online && conn.now(camera.name).motion
+        let tracking = online && conn.now(camera.name).tracking
+        let active = motion || tracking
         // Detection or recording switched off: orange, a warning rather than a fault.
         let detectOff = online && !conn.isDetectEnabled(camera)
         let recordOff = online && conn.isRecordSwitchedOff(camera)
@@ -519,14 +582,15 @@ struct CameraTile: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(Theme.placeholder)
                         } else {
+                        let liveStream = online && (model.showsLiveGrid || (model.autoLive && autoLiveOn)) ? tileStream : nil
                         ZStack {
                             RemoteImage(url: conn.client?.latestImageURL(camera: camera.name, height: 270),
                                         session: conn.client?.session ?? .shared,
                                         refresh: online ? (objects.isEmpty ? 6 : 2) * (NetworkStatus.shared.isExpensive ? 2.5 : 1) : nil,
-                                        contentMode: fits ? .fit : .fill)
-                            if online && (model.showsLiveGrid || (model.autoLive && autoLiveOn)), let client = conn.client,
-                               let stream = tileStream {
-                                TileLivePlayer(client: client, server: conn.id, camera: camera, stream: stream.name, fill: !fits)
+                                        contentMode: fits ? .fit : .fill,
+                                        paused: liveStream != nil && livePlaying)
+                            if let client = conn.client, let stream = liveStream {
+                                TileLivePlayer(client: client, server: conn.id, camera: camera, stream: stream.name, fill: !fits, playing: $livePlaying)
                                     // A new stream (the tile grew or shrank past the threshold) starts fresh.
                                     .id(stream.name)
                             }
@@ -561,7 +625,7 @@ struct CameraTile: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if model.liveLabels && activity?.motion == true { MotionDot().padding(8) }
+                if model.liveLabels && motion { MotionDot().padding(8) }
             }
             .overlay(alignment: .bottomLeading) {
                 // Sound on for this tile (its menu): shown whenever it is, so a sound is never a mystery.
@@ -635,7 +699,7 @@ struct CameraTile: View {
 
     private func meta(online: Bool) -> String {
         if !online { return L("Offline") }
-        if !(conn.activeObjects[camera.name] ?? []).isEmpty { return L("Now") }
+        if !conn.activeObjects(camera.name).isEmpty { return L("Now") }
         if let last = conn.lastActivity[camera.name] { return FrigateFormat.relative(last) }
         return ""
     }
@@ -652,15 +716,19 @@ struct TileLivePlayer: View {
     let stream: String
     /// Cropped to the tile; off to show the whole picture.
     var fill = true
+    /// Reported to the tile so it pauses snapshot refreshes while live video is on screen.
+    @Binding var playing: Bool
     @State private var state: LivePlayerState
     @State private var visible = false
 
-    init(client: FrigateClient, server: UUID, camera: CameraConfig, stream: String, fill: Bool = true) {
+    init(client: FrigateClient, server: UUID, camera: CameraConfig, stream: String, fill: Bool = true,
+         playing: Binding<Bool> = .constant(false)) {
         self.client = client
         self.server = server
         self.camera = camera
         self.stream = stream
         self.fill = fill
+        _playing = playing
         // The stream from the start: set only on appear, the player first tried the camera's
         // name, which on servers whose go2rtc streams are named otherwise ("bar_1") failed and
         // left the tile on the MJPEG fallback.
@@ -691,9 +759,10 @@ struct TileLivePlayer: View {
                 state.suspended = !AppVisibility.shared.isVisible
                 state.setMuted(!sound)
             }
+            .onChange(of: state.playing, initial: true) { _, isPlaying in playing = isPlaying }
             // The stream's connection is shared (LiveConnection): a camera opened from this tile
             // keeps it, so the tile can stop at once. Its sound stops with it.
-            .onDisappear { visible = false; state.suspended = true; state.setMuted(true) }
+            .onDisappear { visible = false; playing = false; state.suspended = true; state.setMuted(true) }
             .onChange(of: sound) { _, on in if visible { state.setMuted(!on) } }
             // Also on the Mac while another app is in front, as long as the window can be seen
             // (a second screen, windows side by side).
@@ -866,6 +935,7 @@ private struct TileMenu: View {
     let cam: CameraConfig
     let group: String?
     let canSizeTiles: Bool
+    let canArrange: Bool
     /// The cameras shown in Live now, for "Unmute all cameras".
     let shown: [String]
 
@@ -879,6 +949,11 @@ private struct TileMenu: View {
             Label("Playback", systemImage: "clock.arrow.circlepath")
         }
         tileSizeMenu
+        if canArrange {
+            Button { withAnimation(.easeOut(duration: 0.2)) { model.arrangingLive = true } } label: {
+                Label("Arrange cameras", systemImage: "rectangle.3.group")
+            }
+        }
         tileSoundMenu
         CameraSwitches(conn: conn, camera: cam)
     }

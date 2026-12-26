@@ -133,15 +133,26 @@ struct ReviewView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                LargeTitle(text: L("Review"))
-                Spacer()
+                LargeTitle(text: L("Review")).fixedSize()
+                Spacer(minLength: 0)
                 if kind != .motion {
-                    Button { Task { await markAllReviewed() } } label: {
-                        HeaderTextLabel(title: "Mark all reviewed", loading: markingAll)
+                    if !isWide {
+                        // iPhone: the list, or the pictures two per row (#73). Wide screens always show a grid.
+                        Button { withAnimation(.easeOut(duration: 0.2)) { phoneGrid.toggle() } } label: {
+                            HeaderIconLabel(systemName: phoneGrid ? "list.bullet" : "square.grid.2x2")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(phoneGrid ? "List" : "Two per row")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(markingAll || !entries.contains { !$0.item.hasBeenReviewed })
-                    .opacity(entries.contains { !$0.item.hasBeenReviewed } || markingAll ? 1 : 0.4)
+                    let unreviewed = entries.contains { !$0.item.hasBeenReviewed }
+                    // Just the icon where the words do not fit beside the title and the grid button.
+                    ViewThatFits(in: .horizontal) {
+                        markAllButton { HeaderTextLabel(title: "Mark all reviewed", loading: markingAll).fixedSize() }
+                        markAllButton { HeaderIconLabel(systemName: "checkmark.circle", loading: markingAll) }
+                    }
+                    .layoutPriority(1)
+                    .disabled(markingAll || !unreviewed)
+                    .opacity(unreviewed || markingAll ? 1 : 0.4)
                 }
             }
             if isWide {
@@ -165,6 +176,12 @@ struct ReviewView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 4)
+    }
+
+    private func markAllButton(@ViewBuilder label: () -> some View) -> some View {
+        Button { Task { await markAllReviewed() } } label: { label() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mark all reviewed")
     }
 
     private var kindBar: some View {
@@ -198,16 +215,8 @@ struct ReviewView: View {
         return labels.sorted()
     }
 
-    /// Zones configured on the cameras in view, plus any seen in the loaded items.
-    private var availableZones: [String] {
-        var zones = Set<String>()
-        for (conn, cam) in availableCameras where cameraFilter.isEmpty || cameraFilter.contains(conn.cameraKey(cam.name)) {
-            zones.formUnion(cam.zones?.keys ?? [:].keys)
-        }
-        for e in entries { zones.formUnion(e.item.data.zones ?? []) }
-        zones.formUnion(zoneFilter)
-        return zones.sorted()
-    }
+    /// The zones of the cameras in view, per server.
+    private var zoneLists: [[ZoneOption]] { connections.map { $0.zones(in: cameraFilter) } }
 
     private var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -289,7 +298,7 @@ struct ReviewView: View {
                         Chip(title: labelFilter.isEmpty ? L("Labels") : labelFilter.map(FrigateFormat.labelName).sorted().joined(separator: ", "),
                              outlined: !labelFilter.isEmpty, trailingChevron: true)
                     }
-                    if !availableZones.isEmpty {
+                    if !zoneFilter.isEmpty || zoneLists.contains(where: { !$0.isEmpty }) {
                         Menu {
                             MenuCheck(L("All zones"), isOn: zoneFilter.isEmpty) { zoneFilter = [] }
                             // With several servers, zones are grouped under their server's name.
@@ -297,16 +306,16 @@ struct ReviewView: View {
                                 let zones = conn.zones(in: cameraFilter)
                                 if !zones.isEmpty {
                                     Section(connections.count > 1 ? conn.server.name : "") {
-                                        ForEach(zones, id: \.self) { z in
-                                            MenuCheck(FrigateFormat.prettyName(z), isOn: zoneFilter.contains(z)) {
-                                                if zoneFilter.contains(z) { zoneFilter.remove(z) } else { zoneFilter.insert(z) }
+                                        ForEach(zones) { z in
+                                            MenuCheck(z.name, isOn: zoneFilter.contains(z.id)) {
+                                                if zoneFilter.contains(z.id) { zoneFilter.remove(z.id) } else { zoneFilter.insert(z.id) }
                                             }
                                         }
                                     }
                                 }
                             }
                         } label: {
-                            Chip(title: zoneFilter.isEmpty ? L("Zones") : zoneFilter.map(FrigateFormat.prettyName).sorted().joined(separator: ", "),
+                            Chip(title: zoneFilter.isEmpty ? L("Zones") : FrigateFormat.zonesTitle(zoneFilter, zoneLists + connections.map { $0.zones() }),
                                  outlined: !zoneFilter.isEmpty, trailingChevron: true)
                         }
                     }
@@ -345,13 +354,15 @@ struct ReviewView: View {
         } else {
             ForEach(groupedByDay, id: \.day) { group in
                 SectionLabel(text: FrigateFormat.dayTitle(group.day)).padding(.top, 6)
-                if isWide {
-                    // iPad and Mac: large pictures in a grid, like Frigate's review page.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
+                if isWide || phoneGrid {
+                    // iPad and Mac: large pictures in a grid, like Frigate's review page. iPhone,
+                    // when chosen: two per row, more with the phone on its side.
+                    let spacing: CGFloat = isWide ? 12 : 8
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 280 : 160), spacing: spacing)], spacing: spacing) {
                         ForEach(group.entries) { entry in
                             if let conn = model.connection(for: entry.serverID) {
                                 Button { open(entry) } label: {
-                                    ReviewTile(entry: entry, conn: conn, showServer: model.orderedConnections.count > 1)
+                                    ReviewTile(entry: entry, conn: conn, showServer: model.orderedConnections.count > 1, compact: !isWide)
                                 }
                                 .buttonStyle(.plain)
                                 .id(entry.id)
@@ -424,6 +435,8 @@ struct ReviewView: View {
     }
 
     private var isWide: Bool { sizeClass == .regular }
+    /// iPhone: pictures two per row instead of the list.
+    @AppStorage("reviewGrid") private var phoneGrid = false
     private var showsTimeline: Bool { isWide && kind != .motion && !entries.isEmpty }
 
     private var groupedByDay: [(day: Date, entries: [ReviewEntry])] {
@@ -615,8 +628,8 @@ struct ReviewRow: View {
         var parts: [String] = []
         if showServer && item.data.metadata?.trimmedTitle == nil { parts.append(conn.server.name) }
         parts.append(FrigateFormat.time(item.start))
-        let zones = (item.data.zones ?? []).map(FrigateFormat.prettyName)
-        if !zones.isEmpty { parts.append(zones.joined(separator: ", ").lowercased()) }
+        let zones = FrigateFormat.zoneNames(item.data.zones, conn.config?.cameras[item.camera])
+        if !zones.isEmpty { parts.append(zones.joined(separator: ", ")) }
         let subs = item.data.subLabels ?? []
         if !subs.isEmpty { parts.append(subs.joined(separator: ", ")) }
         return parts.joined(separator: " · ")
@@ -659,11 +672,16 @@ enum ReviewRange: Hashable, CustomStringConvertible {
 /// Level 0 (normal) shows nothing.
 struct ThreatChip: View {
     let level: Int
+    /// Only the icon, on a small picture.
+    var iconOnly = false
     var body: some View {
         if level > 0 {
             let concern = level >= 2
-            Label(concern ? L("Security concern") : L("Needs review"),
-                  systemImage: concern ? "exclamationmark.triangle.fill" : "person.fill.questionmark")
+            let title = concern ? L("Security concern") : L("Needs review")
+            let icon = concern ? "exclamationmark.triangle.fill" : "person.fill.questionmark"
+            Group {
+                if iconOnly { Image(systemName: icon).accessibilityLabel(title) } else { Label(title, systemImage: icon) }
+            }
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(concern ? Theme.destructive : Theme.warning)
                 .lineLimit(1).fixedSize()

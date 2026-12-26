@@ -142,7 +142,7 @@ fun ZonesMasksScreen(route: ZonesMasksRoute) {
         fun add(node: JsonElement?, kind: ShapeKind, label: String? = null) {
             for ((name, item) in (node.obj() ?: return).entries.sortedBy { it.key }) {
                 if (item !is JsonObject) continue
-                val title = item["friendly_name"].str()?.takeIf { it.isNotEmpty() } ?: Format.prettyName(name)
+                val title = item["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: Format.prettyName(name)
                 out.add(MaskShape(kind, name, title, points(item["coordinates"], w, h), item["enabled"].bool() ?: true, label))
             }
         }
@@ -358,6 +358,8 @@ fun CameraOrderScreen(route: CameraOrderRoute) {
             try {
                 client.setConfig(mapOf("cameras" to data), false, null)
                 c.refresh(reloadConfig = true)
+                // The order set here is the one to show, not one arranged in Live before.
+                AppModel.setTileOrder(null, c.id, null)
                 nav.popBackStack()
             } catch (e: Exception) { errorMessage = e.message } finally { saving = false }
         }

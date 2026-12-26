@@ -551,8 +551,11 @@ struct ExportPlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var player = RecordingPlayer()
     @State private var name: String
+    /// Full screen: the phone turned sideways by the button, the window filled on iPad and Mac.
+    @State private var fullscreen = false
     @State private var overlayVisible = true
     @State private var overlayToken = 0
     @State private var renaming: ExportEntry?
@@ -572,39 +575,25 @@ struct ExportPlayerView: View {
     private var conn: ServerConnection? { model.connection(for: route.serverID) }
     private var camera: CameraConfig? { conn?.config?.cameras[route.export.camera] }
 
+    /// The phone held sideways: the video fills the screen, as on the other video screens.
+    private var isLandscape: Bool { verticalSizeClass == .compact && sizeClass != .regular }
+    /// iPhone: full screen is the landscape view, as in playback.
+    private var turnsForFullscreen: Bool { sizeClass != .regular }
+    /// A picture taller than wide (a doorbell): full screen keeps the phone upright (#72).
+    private var isUpright: Bool { (player.videoAspect ?? camera?.aspectRatio ?? 16 / 9) < 1 }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { dismiss() } label: { BackButtonLabel() }
-                    .accessibilityLabel("Back")
-                    .clearOfWindowControls(.leading)
-                Spacer()
-                Button { Task { await shareFile() } } label: {
-                    HeaderIconLabel(systemName: "square.and.arrow.up", loading: working)
-                }
-                .buttonStyle(.plain)
-                // Not disabled while loading, which would dim the spinner; `shareFile()` ignores a second tap.
-                .accessibilityLabel("Share")
-            }
-            .headerBarPadding()
-            .padding(.bottom, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    video
-                    scrubber
-                    info
-                    actions
-                }
-                .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
-                .frame(maxWidth: .infinity)
-            }
+        Group {
+            if fullscreen || isLandscape { fullscreenBody.onPicture().transition(.opacity) } else { pageBody.transition(.opacity) }
         }
-        .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses.
+        .keepsScreenOn()
+        // Keyboard, as in Frigate's player: arrows seek, Space plays and pauses; Esc leaves full
+        // screen or goes back.
         .screenKeys {
-            ScreenKeys.Actions(seek: { player.skip($0) }, togglePlay: { player.toggle() }, isPlaying: { player.wantsToPlay },
+            ScreenKeys.Actions(back: { if fullscreen { setFullscreen(false) } else { dismiss() } },
+                               seek: { player.skip($0) }, togglePlay: { player.toggle() }, isPlaying: { player.wantsToPlay },
                                toggleMute: { player.muted.toggle() }, isMuted: { player.muted })
         }
         .overlay(alignment: .top) { ExportToast(exporter: exporter) }
@@ -616,12 +605,22 @@ struct ExportPlayerView: View {
         .task(id: overlayToken) {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled, player.wantsToPlay, !player.isScrubbing else { return }
+            if MenuPresence.isShowing { overlayToken += 1; return }
             withAnimation(.easeOut(duration: 0.25)) { overlayVisible = false }
         }
         .onChange(of: player.wantsToPlay) { _, playing in
             if !playing { withAnimation(.easeOut(duration: 0.2)) { overlayVisible = true } }
         }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            player.stop()
+            if fullscreen {
+                if turnsForFullscreen { rotate(to: .portrait) } else { model.immersive = false }
+            }
+        }
+        // Turned back upright by hand: full screen on the phone ends with it.
+        // An upright picture is full screen that way too, so it stays.
+        .onChange(of: isLandscape) { _, landscape in if !landscape && fullscreen && turnsForFullscreen && !isUpright { fullscreen = false } }
+        .onChange(of: model.immersive) { _, on in if !on && fullscreen && !turnsForFullscreen { setFullscreen(false) } }
         .modifier(RenameAlert(target: $renaming, name: $newName) { entry, newValue in
             Task {
                 do { try await ExportActions.rename(entry, to: newValue, model: model); name = newValue }
@@ -642,78 +641,201 @@ struct ExportPlayerView: View {
         } message: { Text(errorMessage ?? "") }
     }
 
+    private var pageBody: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { dismiss() } label: { BackButtonLabel() }
+                    .accessibilityLabel("Back")
+                    .clearOfWindowControls(.leading)
+                Spacer(minLength: 8)
+                HeaderTitle(title: title, subtitle: subtitle)
+                Spacer(minLength: 8)
+                Button { Task { await shareFile() } } label: {
+                    HeaderIconLabel(systemName: "square.and.arrow.up", loading: working)
+                }
+                .buttonStyle(.plain)
+                // Not disabled while loading, which would dim the spinner; `shareFile()` ignores a second tap.
+                .accessibilityLabel("Share")
+            }
+            .headerBarPadding()
+            .padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    video
+                    controlBar
+                    actions
+                }
+                .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .screenBackground()
+    }
+
+    private func toggleOverlay() {
+        withAnimation(.easeOut(duration: 0.2)) { overlayVisible.toggle() }
+        overlayToken += 1
+    }
+
+    private func pointerMoved() {
+        if !overlayVisible { withAnimation(.easeOut(duration: 0.25)) { overlayVisible = true } }
+        overlayToken += 1
+    }
+
+    private func setFullscreen(_ on: Bool) {
+        // The controls show on the way in, so the way back out is in view.
+        overlayVisible = true
+        overlayToken += 1
+        if turnsForFullscreen {
+            // iPhone: turn the screen, as playback does; turning it back by hand ends it too.
+            fullscreen = on
+            if !(on && isUpright) { rotate(to: on ? .landscapeRight : .portrait) }
+            return
+        }
+        // Mac: the window animates into full screen itself; animating the layout as well made
+        // the controls jump about.
+        let animation: Animation? = ProcessInfo.processInfo.isMacCatalystApp ? nil : .easeInOut(duration: 0.3)
+        withAnimation(animation) { fullscreen = on; model.immersive = on }
+    }
+
+    private func rotate(to orientation: UIInterfaceOrientationMask) {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
+        }
+    }
+
+    private var seekBar: some View {
+        ClipSeekBar(player: player)
+    }
+
+    /// Position and length, with a pause icon while paused, as the time chip on the other screens.
+    private var timeLabel: some View {
+        HStack(spacing: 5) {
+            if !player.wantsToPlay { Image(systemName: "pause.fill").font(.system(size: 10, weight: .bold)) }
+            Text("\(FrigateFormat.duration(player.currentTime)) / \(FrigateFormat.duration(player.duration))")
+        }
+        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8).frame(height: VideoChip.height)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        .onPicture()
+    }
+
+    @ViewBuilder
+    private var playerStatus: some View {
+        if let error = player.error {
+            Text(error).font(.system(size: 13)).foregroundStyle(.white).padding()
+        } else if player.isBuffering || player.duration == 0 {
+            VideoSpinner()
+        }
+    }
+
+    /// Full screen and the phone held sideways: the video fills the screen; the way out and the
+    /// name at the top, the controls at the bottom on a shade, as on every video screen.
+    private var fullscreenBody: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            PlayerLayerView(player: player.player)
+                .zoomable(contentAspect: player.videoAspect)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { toggleOverlay() }
+                .onContinuousHover { phase in
+                    guard case .active = phase else { return }
+                    pointerMoved()
+                }
+            playerStatus
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    if fullscreen {
+                        FullscreenButton(isOn: true, size: 40) { setFullscreen(false) }
+                            .keyboardShortcut(.cancelAction)
+                    } else {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Back")
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.system(size: 15, weight: .semibold))
+                        Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                    }
+                    .lineLimit(1)
+                    Spacer()
+                }
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 8)
+                // Mac full screen: below the window buttons, which sit in the top-left corner.
+                .padding(.top, fullscreen && ProcessInfo.processInfo.isMacCatalystApp ? 26 : 0)
+                .background(Color.black.opacity(0.75).ignoresSafeArea(edges: [.top, .horizontal]))
+                Spacer(minLength: 0)
+                VStack(spacing: 2) {
+                    PlaybackBarButtons(player: player, spread: false) { EmptyView() }
+                        .disabled(player.duration == 0)
+                        .opacity(player.duration == 0 ? 0.4 : 1)
+                    seekBar
+                }
+                .padding(.horizontal, 12)
+                .fullscreenBottomShade()
+                .simultaneousGesture(TapGesture().onEnded { overlayToken += 1 })
+                .onChange(of: player.isScrubbing) { _, _ in overlayToken += 1 }
+            }
+            .onPicture()
+            .fadingControls(overlayVisible)
+        }
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
+    }
+
     private var video: some View {
         ZStack {
             PlayerLayerView(player: player.player)
                 .zoomable(contentAspect: player.videoAspect)
-                .onTapGesture {
-                    withAnimation(.easeOut(duration: 0.2)) { overlayVisible.toggle() }
-                    overlayToken += 1
-                }
+                .onTapGesture { toggleOverlay() }
                 .onContinuousHover { phase in
                     guard case .active = phase else { return }
-                    if !overlayVisible { withAnimation(.easeOut(duration: 0.25)) { overlayVisible = true } }
-                    overlayToken += 1
+                    pointerMoved()
                 }
-            if let error = player.error {
-                Text(error).font(.system(size: 13)).foregroundStyle(.white).padding()
-            } else if player.isBuffering || player.duration == 0 {
-                VideoSpinner()
-            }
+            playerStatus
         }
         .aspectRatio(camera?.aspectRatio ?? 16 / 9, contentMode: .fit)
         .frame(maxWidth: .infinity)
+        .modifier(UprightVideoHeight(active: (camera?.aspectRatio ?? 16 / 9) < 1))
         .background(Color.black)
-        .overlay(alignment: .bottom) {
+        .clipShape(RoundedRectangle(cornerRadius: sizeClass == .regular ? 12 : 0))
+        // Only the time on the picture, fading with the controls, as on the other video screens.
+        .overlay(alignment: .topLeading) {
             if player.duration > 0 {
-                PlaybackOverlayControls(player: player, large: sizeClass == .regular, onUse: { overlayToken += 1 })
-                    .fadingControls(overlayVisible)
+                timeLabel.fadingControls(overlayVisible).padding(10).allowsHitTesting(false)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: sizeClass == .regular ? 12 : 0))
         .padding(.horizontal, sizeClass == .regular ? 16 : 0)
     }
 
-    private var scrubber: some View {
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                let w = geo.size.width
-                let total = max(player.duration, 0.1)
-                TimelineView(.animation(paused: !player.isPlaying || player.isScrubbing)) { _ in
-                    let progress = min(1, player.liveTime / total)
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.controlBorder).frame(height: 4)
-                        Capsule().fill(Theme.accent).frame(width: progress * w, height: 4)
-                        Circle().fill(.white).frame(width: 16, height: 16).offset(x: progress * w - 8)
-                    }
+    /// Under the video: the seek bar with position and length over the same row of buttons as on
+    /// every recording screen, in one card. Always there, so nothing moves.
+    private var controlBar: some View {
+        let wide = sizeClass == .regular
+        return VStack(spacing: 0) {
+            seekBar.padding(.horizontal, 10).padding(.top, 6)
+            PlaybackBarButtons(player: player, spread: !wide) {
+                PlaybackBarButton(systemImage: "arrow.up.left.and.arrow.down.right", label: "Full screen", spread: !wide) {
+                    setFullscreen(true)
                 }
-                .frame(height: 28)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { v in player.scrub(to: max(0, min(1, v.location.x / w)) * total) }
-                    .onEnded { v in player.endScrub(at: max(0, min(1, v.location.x / w)) * total) })
             }
-            .frame(height: 28)
-            HStack {
-                Text(FrigateFormat.duration(player.currentTime)).monospacedDigit()
-                Spacer()
-                Text(FrigateFormat.duration(player.duration)).monospacedDigit()
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.textSecondary)
         }
-        .padding(.horizontal, 16)
+        .disabled(player.duration == 0)
+        .opacity(player.duration == 0 ? 0.4 : 1)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .card(radius: 16)
+        .padding(.horizontal, wide ? 16 : 12)
         .padding(.top, 10)
     }
 
-    private var info: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(name.isEmpty ? L("Export") : name).font(.system(size: 22, weight: .bold))
-            Text("\(camera?.displayName ?? FrigateFormat.prettyName(route.export.camera)) · \(FrigateFormat.dayTitle(route.export.created)), \(FrigateFormat.time(route.export.created))")
-                .font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
+    private var title: String { name.isEmpty ? L("Export") : name }
+    private var subtitle: String {
+        "\(camera?.displayName ?? FrigateFormat.prettyName(route.export.camera)) · \(FrigateFormat.dayTitle(route.export.created)), \(FrigateFormat.time(route.export.created))"
     }
 
     private var actions: some View {

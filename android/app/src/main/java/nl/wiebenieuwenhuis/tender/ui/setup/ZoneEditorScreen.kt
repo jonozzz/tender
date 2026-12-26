@@ -165,7 +165,7 @@ private fun draftFrom(cam: JsonElement?, kind: ZoneKind, name: String, label: St
     val h = cam["detect"]["height"].dbl() ?: 1.0
     return ZoneDraft(
         kind = kind, name = name,
-        title = item["friendly_name"].str()?.takeIf { it.isNotEmpty() } ?: Format.prettyName(name),
+        title = item["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: Format.prettyName(name),
         points = ZoneDraft.points(item["coordinates"], w, h),
         enabled = item["enabled"].bool() ?: true,
         objects = item["objects"].strings() ?: emptyList(),

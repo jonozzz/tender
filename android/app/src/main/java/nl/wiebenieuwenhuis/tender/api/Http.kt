@@ -6,6 +6,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -51,6 +52,12 @@ object Http {
 
     private fun build(): OkHttpClient =
         OkHttpClient.Builder()
+            // OkHttp defaults to 5 requests per host, which queues thumbnail grids, Motion
+            // review and Playback's camera strip behind one another even over HTTP/2.
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 128
+                maxRequestsPerHost = 24
+            })
             .cookieJar(WebCookieJar)
             // Presents a server's client certificate when its proxy asks for one.
             .sslSocketFactory(ClientCertificate.newSocketFactory(), ClientCertificate.serverTrustManager)

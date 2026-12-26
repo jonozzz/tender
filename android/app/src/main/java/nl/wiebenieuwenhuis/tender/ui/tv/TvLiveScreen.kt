@@ -81,7 +81,7 @@ fun TvLiveScreen(
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     // Nobody touches the remote while watching: keep the TV from dimming or starting its screensaver.
-    KeepScreenOn(true)
+    KeepScreenOn()
     DisposableEffect(Unit) { onDispose { TvChrome.idle = false } }
     LaunchedEffect(TvChrome.lastKey, TvChrome.panel == null, cams.isEmpty()) {
         if (TvChrome.panel != null || cams.isEmpty()) return@LaunchedEffect

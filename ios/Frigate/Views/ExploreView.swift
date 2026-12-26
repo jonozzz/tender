@@ -264,14 +264,8 @@ struct ExploreView: View {
         return connections.flatMap(\.cameras).filter { seen.insert($0.name).inserted }
     }
 
-    private var zoneOptions: [String] {
-        var zones = Set<String>()
-        for cam in cameraOptions where filter.cameras.isEmpty || filter.cameras.contains(cam.name) {
-            zones.formUnion(cam.zones?.keys ?? [:].keys)
-        }
-        zones.formUnion(filter.zones)
-        return zones.sorted()
-    }
+    /// The zones of the cameras in the filter, per server.
+    private var zoneLists: [[ZoneOption]] { connections.map { $0.zones(only: filter.cameras) } }
 
     private var labelOptions: [String] {
         var set = Set(knownLabels)
@@ -365,7 +359,7 @@ struct ExploreView: View {
                     Chip(title: filter.labels.isEmpty ? L("Labels") : filter.labels.map { FrigateFormat.labelName($0).capitalizedFirst }.sorted().joined(separator: ", "),
                          outlined: !filter.labels.isEmpty, trailingChevron: true)
                 }
-                if !zoneOptions.isEmpty {
+                if !filter.zones.isEmpty || zoneLists.contains(where: { !$0.isEmpty }) {
                     Menu {
                         option(L("All zones"), filter.zones.isEmpty) { filter.zones = [] }
                         // With several servers, zones are grouped under their server's name.
@@ -373,14 +367,14 @@ struct ExploreView: View {
                             let zones = conn.zones(only: filter.cameras)
                             if !zones.isEmpty {
                                 Section(connections.count > 1 ? conn.server.name : "") {
-                                    ForEach(zones, id: \.self) { z in
-                                        option(FrigateFormat.prettyName(z), filter.zones.contains(z)) { toggle(&filter.zones, z) }
+                                    ForEach(zones) { z in
+                                        option(z.name, filter.zones.contains(z.id)) { toggle(&filter.zones, z.id) }
                                     }
                                 }
                             }
                         }
                     } label: {
-                        Chip(title: filter.zones.isEmpty ? L("Zones") : filter.zones.map(FrigateFormat.prettyName).sorted().joined(separator: ", "),
+                        Chip(title: filter.zones.isEmpty ? L("Zones") : FrigateFormat.zonesTitle(filter.zones, zoneLists + connections.map { $0.zones() }),
                              outlined: !filter.zones.isEmpty, trailingChevron: true)
                     }
                 }

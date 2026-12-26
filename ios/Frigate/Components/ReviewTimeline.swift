@@ -124,11 +124,13 @@ struct ReviewTimeline: View {
     }
 }
 
-/// A review item as a large picture, for the grid on iPad and Mac.
+/// A review item as a picture, for the grid.
 struct ReviewTile: View {
     let entry: ReviewEntry
     let conn: ServerConnection
     var showServer: Bool = true
+    /// Two per row on an iPhone: smaller text, the time under the camera's name.
+    var compact = false
 
     var body: some View {
         let item = entry.item
@@ -144,18 +146,18 @@ struct ReviewTile: View {
             }
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 4) {
-                    ForEach(item.labels.prefix(4), id: \.self) { LabelIcon(label: $0, size: VideoChip.height) }
+                    ForEach(item.labels.prefix(compact ? 3 : 4), id: \.self) { LabelIcon(label: $0, size: compact ? 18 : VideoChip.height) }
                     if !item.hasBeenReviewed, let level = item.data.metadata?.threatLevel {
-                        ThreatChip(level: level).background(.black.opacity(0.5), in: Capsule())
+                        ThreatChip(level: level, iconOnly: compact).background(.black.opacity(0.5), in: Capsule())
                     }
                 }
-                .padding(8)
+                .padding(compact ? 6 : 8)
             }
             .overlay(alignment: .topTrailing) {
                 if !item.hasBeenReviewed {
                     Circle().fill(Theme.accent).frame(width: 10, height: 10)
                         .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 1))
-                        .padding(10)
+                        .padding(compact ? 8 : 10)
                         .accessibilityLabel("Unreviewed")
                 }
             }
@@ -163,8 +165,25 @@ struct ReviewTile: View {
                 VStack(alignment: .leading, spacing: 3) {
                 // GenAI's summary above the camera and time, as on Frigate's review cards.
                 if let title = item.data.metadata?.trimmedTitle {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(title).font(.system(size: compact ? 11 : 13, weight: .semibold)).lineLimit(1)
                 }
+                if compact {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            if showServer { ServerBadge(initial: conn.server.initial, tint: conn.server.tint) }
+                            Text(camName).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        }
+                        HStack(spacing: 4) {
+                            Text(FrigateFormat.time(item.start)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.8))
+                            Spacer(minLength: 4)
+                            Text(item.inProgress ? "LIVE" : FrigateFormat.reviewDuration(item))
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .padding(.horizontal, 4).padding(.vertical, 1)
+                                .background(item.inProgress ? Theme.recording : .black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4))
+                                .onPicture()
+                        }
+                    }
+                } else {
                 HStack(spacing: 6) {
                     if showServer { ServerBadge(initial: conn.server.initial, tint: conn.server.tint) }
                     Text(camName).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -177,8 +196,9 @@ struct ReviewTile: View {
                         .onPicture()
                 }
                 }
+                }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 10).padding(.bottom, 8)
+                .padding(.horizontal, compact ? 8 : 10).padding(.bottom, compact ? 6 : 8)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder, lineWidth: 1))

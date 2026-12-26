@@ -113,8 +113,8 @@ internal fun timelineColors(onVideo: Boolean): TimelineColors {
 
 /** The label icons the timelines draw, by label. */
 @Composable
-internal fun rememberLabelPainters(reviews: List<ReviewItem>): Map<String, Painter> {
-    val labels = reviews.mapNotNull { it.labels.firstOrNull() }.toSortedSet()
+internal fun rememberLabelPainters(objects: List<TimelineObject>): Map<String, Painter> {
+    val labels = objects.mapTo(java.util.TreeSet()) { it.label }
     val out = HashMap<String, Painter>()
     for (l in labels) key(l) { labelIcon(l)?.let { out[l] = rememberVectorPainter(it) } }
     return out
@@ -338,20 +338,24 @@ fun HorizontalTimeline(
     onVideo: Boolean = false,
     onInteract: () -> Unit = {},
     onScrubCancel: () -> Unit = {},
-    onSelect: ((ReviewItem) -> Unit)? = null,
+    /** The objects in the events, by time: each gets an icon where it came into view. */
+    objects: List<TimelineObject> = emptyList(),
+    /** A tap on an object's icon above the bars; null leaves out the icon row. */
+    onSelect: ((TimelineObject) -> Unit)? = null,
+    /** Seconds from event times to the recording (the camera's annotation offset). */
+    annotationOffset: Double = 0.0,
     tvStep: Double? = null,
     /** Height of the motion bars; lower on a phone on its side, where the timeline covers the video. */
     barArea: Dp = 30.dp,
 ) {
     val colors = timelineColors(onVideo)
-    val painters = rememberLabelPainters(reviews)
+    val painters = rememberLabelPainters(objects)
     val measurer = rememberTextMeasurer(64)
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     val fling = remember { TimelineFling(scope) }
     val iconRow = if (onSelect == null) 0.dp else 22.dp
     val iconSize = 18.dp
-    val sortedReviews = remember(reviews) { reviews.sortedBy { it.startTime } }
     val spans = remember(reviews, dayEnd) { ReviewSpans(reviews, dayEnd) }
     var width by remember { mutableStateOf(0f) }
     var dragBase by remember { mutableStateOf<Double?>(null) }
@@ -361,21 +365,16 @@ fun HorizontalTimeline(
     fun clamp(t: Double) = min(max(t, dayStart), dayEnd)
     fun secPerPx() = s.value / density
 
-    /** Where event icons go: at each event's start, leaving out icons that would overlap. */
-    fun iconPositions(w: Float): List<Pair<Float, ReviewItem>> {
-        val center = w / 2
+    /** Where the icons go: at each object's start, leaving out icons that would overlap. */
+    val shown = remember(objects, scale) { TimelineObject.spaced(objects, (iconSize.value + 3) * scale) }
+    val shownNow = rememberUpdatedState(shown)
+    fun iconPositions(w: Float): List<Pair<Float, TimelineObject>> {
         val now = wallTime()
         val side = iconSize.value * density
-        val out = ArrayList<Pair<Float, ReviewItem>>()
-        var lastX = Float.NEGATIVE_INFINITY
-        for (r in sortedReviews) {
-            val x = center + ((r.startTime - now) / secPerPx()).toFloat()
-            if (x <= -side || x >= w + side) continue
-            if (x - lastX < side + 3 * density) continue
-            out.add(x to r)
-            lastX = x
+        return shownNow.value.mapNotNull { o ->
+            val x = w / 2 + ((o.time + annotationOffset - now) / secPerPx()).toFloat()
+            if (x > -side && x < w + side) x to o else null
         }
-        return out
     }
 
     val handler = remember { TimelineGestureHandler() }.apply {
@@ -457,8 +456,8 @@ fun HorizontalTimeline(
 
         if (onSelect != null) {
             val side = iconSize.toPx()
-            for ((x, r) in iconPositions(w)) {
-                drawLabelBox(r.labels.firstOrNull() ?: "", x - side / 2, 20.dp.toPx(), side, painters, colors, measurer)
+            for ((x, o) in iconPositions(w)) {
+                drawLabelBox(o.label, x - side / 2, 20.dp.toPx(), side, painters, colors, measurer)
             }
         }
 
@@ -473,7 +472,7 @@ fun HorizontalTimeline(
                 val recorded = map.hasRecording(t, bucketEnd)
                 // Blue line under the bars where video was recorded, so gaps are visible.
                 if (recorded) drawRect(colors.accent.copy(alpha = 0.7f), Offset(x, baseline - 2.dp.toPx()), Size(barWidth, 2.dp.toPx()))
-                val r = spans.event(t, bucketEnd)
+                val r = spans.event(t - annotationOffset, bucketEnd - annotationOffset)
                 if (r != null) {
                     // As in Frigate: the event as a tinted band, the motion in it still as a waveform (in the event's colour).
                     val color = Palette.labelColor(r.labels.firstOrNull() ?: "")
@@ -501,7 +500,7 @@ fun HorizontalTimeline(
             if (x > w) break
             if (lt >= dayStart && lt <= dayEnd + interval) {
                 drawRect(colors.textSecondary, Offset(x, 13.dp.toPx()), Size(1.dp.toPx(), 4.dp.toPx()))
-                val layout = measurer.measure(Format.time(lt), style)
+                val layout = measurer.measure(Format.time(lt, seconds = interval < 60), style)
                 drawText(layout, topLeft = Offset(x - layout.size.width / 2, 5.dp.toPx() - layout.size.height / 2f))
             }
             lt += interval
@@ -550,6 +549,10 @@ fun PlaybackTimeline(
     modifier: Modifier = Modifier,
     annotationOffset: Double = 0.0,
     onSelect: (ReviewItem) -> Unit = {},
+    /** The objects in the events, by time: each gets an icon where it came into view. */
+    objects: List<TimelineObject> = emptyList(),
+    /** A tap on an object's icon in the strip. */
+    onSelectObject: (TimelineObject) -> Unit = {},
     segments: List<RecordingSegment> = emptyList(),
     onScrubCancel: () -> Unit = {},
     compact: Boolean = false,
@@ -558,9 +561,17 @@ fun PlaybackTimeline(
      * stream): those rows get a grey line instead of a blue one.
      */
     mainMap: RecordingMap? = null,
+    /** The zoom buttons at the top right instead of the bottom: the timeline runs on under the navigation bar. */
+    zoomButtonsAtTop: Boolean = false,
+    /** A span being picked to save, with handles on the timeline. */
+    clipRange: ClipRange? = null,
+    onClipChange: (ClipRange) -> Unit = {},
+    clipBounds: ClosedFloatingPointRange<Double> = 0.0..0.0,
+    /** A handle moved to this time. */
+    onClipMove: (Double) -> Unit = {},
 ) {
     val colors = timelineColors(false)
-    val painters = rememberLabelPainters(reviews)
+    val painters = rememberLabelPainters(objects)
     val measurer = rememberTextMeasurer(64)
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
@@ -581,6 +592,17 @@ fun PlaybackTimeline(
     val gutterDp = (if (compact) 60f else 64f) + (if (Format.uses12Hour) 16f else 0f)
     val stripDp = 18f
     val barsStartDp = if (compact) gutterDp + 2 else gutterDp + stripDp + 6
+    // Zoomed in while a span is picked, so its handles are far enough apart to take hold of; the
+    // zoom from before comes back after.
+    var zoomBeforeClip by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(clipRange != null, height > 0) {
+        if (clipRange != null) {
+            if (height <= 0 || zoomBeforeClip != null) return@LaunchedEffect
+            val wanted = clipRange.duration / (height / density * 0.35) * rowHeightDp
+            val step = pinchSteps.lastOrNull { it <= wanted } ?: pinchSteps.first()
+            if (step < secondsPerRow) { zoomBeforeClip = secondsPerRow; secondsPerRow = step }
+        } else zoomBeforeClip?.let { secondsPerRow = it; zoomBeforeClip = null }
+    }
     val sortedNewest = remember(reviews) { reviews.sortedByDescending { it.startTime } }
     val spans = remember(reviews, dayEnd) { ReviewSpans(reviews, dayEnd) }
     val dayMaxMotion = remember(motion) { max(motion.maxOfOrNull { it.motion ?: 0.0 } ?: 1.0, 1.0) }
@@ -595,6 +617,17 @@ fun PlaybackTimeline(
         val strip = stripDp * density
         // Short events still get a block big enough for their icon and a finger.
         return if (bottom - top < strip) (bottom - strip) to bottom else top to bottom
+    }
+
+    /**
+     * The top of each object's icon in the strip: its bottom edge is where the object came into
+     * view, as with the event block it lies on. Icons that would overlap are left out.
+     */
+    val shown = remember(objects, secondsPerRow) { TimelineObject.spaced(objects, (stripDp + 2) * secondsPerRow / rowHeightDp) }
+    val shownNow = rememberUpdatedState(shown)
+    fun iconPositions(center: Float, now: Double): List<Pair<Float, TimelineObject>> = shownNow.value.map { o ->
+        val bottom = center + ((now - o.time - annotationOffset) / secPerPx()).toFloat()
+        max(bottom - stripDp * density, span(o.review, center, now).first) to o
     }
 
     fun reviewAt(p: Offset): ReviewItem? {
@@ -624,7 +657,16 @@ fun PlaybackTimeline(
                 } else onScrubEnd(released, snap)
             }
         }
-        onTap = { p -> reviewAt(p)?.let(onSelect) }
+        // On an object's icon: play from that object; elsewhere on an event: play that.
+        onTap = { p ->
+            reviewAt(p)?.let { r ->
+                val strip = stripDp * density
+                val icon = iconPositions(height / 2, wallTime()).filter { it.second.review.id == r.id }
+                    .minByOrNull { abs(it.first + strip / 2 - p.y) }
+                    ?.takeIf { abs(it.first + strip / 2 - p.y) <= strip }
+                if (icon != null) onSelectObject(icon.second) else onSelect(r)
+            }
+        }
         onPinchStart = { pinchBase = spr.value; if (dragBase != null) onScrubCancel(); dragBase = null }
         onPinch = { k ->
             pinchBase?.let { base ->
@@ -744,22 +786,29 @@ fun PlaybackTimeline(
                 }
             }
 
-            // Event blocks in the strip, as long as the event lasted, with the label icon on top.
+            // Event blocks in the strip, as long as the event lasted, with the icons of its objects on them.
             if (!compact) {
                 val strip = stripDp.dp.toPx()
-                var lastIconY = Float.NEGATIVE_INFINITY
                 for (r in sortedNewest) {
                     val (top, bottom) = span(r, center, now)
                     if (bottom <= 0 || top >= size.height) continue
-                    val label = r.labels.firstOrNull() ?: ""
-                    val color = Palette.labelColor(label)
+                    val color = Palette.labelColor(r.labels.firstOrNull() ?: "")
                     drawRoundRect(color.copy(alpha = if (r.severity == Severity.Alert) 1f else 0.8f), Offset(gutter, top), Size(strip, bottom - top),
                         CornerRadius(5.dp.toPx()))
-                    if (top - lastIconY < strip + 2.dp.toPx()) continue
-                    lastIconY = top
-                    drawLabelBox(label, gutter, top, strip, painters, colors, measurer, drawBackground = false)
+                }
+                for ((y, o) in iconPositions(center, now)) {
+                    if (y <= -strip || y >= size.height) continue
+                    // A background only for another kind of object than the block's colour stands for.
+                    drawLabelBox(o.label, gutter, y, strip, painters, colors, measurer, drawBackground = o.label != o.review.labels.firstOrNull())
                 }
             }
+        }
+
+        clipRange?.let { r ->
+            ClipRangeOverlay(r, onClipChange, clipBounds, vertical = true,
+                // Newest on top: later times lie above the playhead, and a drag down goes back.
+                fromCenter = { t -> ((wallTime() - t) / secPerPx()).toFloat() }, secondsPerPx = { -secPerPx() },
+                onMove = onClipMove, crossInset = gutterDp.dp)
         }
 
         // Playhead
@@ -775,7 +824,7 @@ fun PlaybackTimeline(
         }
 
         if (!compact || maxHeight > 260.dp) {
-            Column(Modifier.align(Alignment.BottomEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.align(if (zoomButtonsAtTop) Alignment.TopEnd else Alignment.BottomEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ZoomButton(Icons.Filled.ZoomIn, stringResource(R.string.playback_zoom_in), secondsPerRow > zooms.first() + 0.5) {
                     secondsPerRow = zooms.lastOrNull { it < secondsPerRow - 0.5 } ?: zooms.first()
                 }

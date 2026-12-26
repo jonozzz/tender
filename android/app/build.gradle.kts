@@ -17,7 +17,7 @@ android {
         // Every commit on main counts up, so each upload has a higher version code.
         versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.getOrElse(1)
-        versionName = "1.2.5"
+        versionName = "1.2.7"
         // The commit the app was built from, shown in Settings next to the version.
         val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }
             .standardOutput.asText.map { it.trim() }.getOrElse("")
@@ -117,7 +117,6 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
-    implementation(libs.media3.ui)
     implementation(libs.media3.ui.compose)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)

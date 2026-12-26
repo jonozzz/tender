@@ -5,39 +5,15 @@ import nl.wiebenieuwenhuis.tender.ui.explore.detectPinch
 import nl.wiebenieuwenhuis.tender.ui.explore.pinchStep
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.TextureView
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -50,21 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.LaunchedEffect
@@ -73,9 +39,6 @@ import nl.wiebenieuwenhuis.tender.ui.explore.SpringBack
 import nl.wiebenieuwenhuis.tender.ui.explore.doubleTapZoom
 import nl.wiebenieuwenhuis.tender.ui.explore.clampOffset
 import nl.wiebenieuwenhuis.tender.ui.explore.fillScale
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -94,8 +57,9 @@ import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.app.Prefs
-import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
+import nl.wiebenieuwenhuis.tender.ui.components.PlayerTexture
 import nl.wiebenieuwenhuis.tender.ui.components.newExoPlayer
+import nl.wiebenieuwenhuis.tender.ui.components.releaseWithOutput
 import kotlin.math.abs
 
 /**
@@ -303,7 +267,7 @@ class RecordingPlayer(private val scope: CoroutineScope) {
 
     fun release() {
         ticker?.cancel()
-        exo.release()
+        exo.releaseWithOutput()
     }
 
     companion object {
@@ -317,7 +281,6 @@ fun rememberRecordingPlayer(): RecordingPlayer {
     val scope = rememberCoroutineScope()
     val player = remember { RecordingPlayer(scope) }
     DisposableEffect(player) { onDispose { player.release() } }
-    KeepScreenOn(player.wantsToPlay)
     // The activity's own lifecycle, not the screen's: a screen covered by another one keeps playing.
     var owner: Context? = LocalContext.current
     while (owner != null && owner !is LifecycleOwner) owner = (owner as? ContextWrapper)?.baseContext
@@ -334,22 +297,6 @@ fun rememberRecordingPlayer(): RecordingPlayer {
         onDispose { activity?.lifecycle?.removeObserver(obs) }
     }
     return player
-}
-
-/**
- * The picture of an ExoPlayer on a TextureView (so other pictures can lie over it and it can be
- * zoomed), fitted to its own aspect ratio and centred.
- */
-@Composable
-fun PlayerTexture(player: ExoPlayer, aspect: Float, modifier: Modifier = Modifier, onView: (TextureView) -> Unit = {}) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { c -> TextureView(c).also { player.setVideoTextureView(it); onView(it) } },
-            update = { player.setVideoTextureView(it) },
-            onRelease = { player.clearVideoTextureView(it) },
-            modifier = if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.fillMaxSize(),
-        )
-    }
 }
 
 /**
@@ -429,164 +376,5 @@ fun ZoomableContent(
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }) {
             content(videoAspect)
         }
-    }
-}
-
-/** Round translucent button used over video. `busy`: a spinner instead of the icon, and no second tap. */
-@Composable
-fun OverlayButton(
-    icon: ImageVector,
-    description: String,
-    size: Dp = 44.dp,
-    busy: Boolean = false,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .size(size)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(size * 0.45f), color = Color.White, strokeWidth = 2.dp)
-        else Icon(icon, null, Modifier.size(size * 0.5f), tint = Color.White)
-    }
-}
-
-/**
- * A round button over video with a text (the speed) that opens a menu of choices. `onOpen` and
- * `onClose` bracket the open menu, so the controls around it can stay while it is open.
- */
-@Composable
-fun <T> OverlayMenuButton(
-    title: String,
-    description: String,
-    options: List<T>,
-    selected: T,
-    optionTitle: (T) -> String,
-    size: Dp = 44.dp,
-    onOpen: () -> Unit = {},
-    onClose: () -> Unit = {},
-    onSelect: (T) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    fun close() { if (open) { open = false; onClose() } }
-    // Gone while open (the controls faded out after all): the menu counts as closed.
-    DisposableEffect(Unit) { onDispose { if (open) { open = false; onClose() } } }
-    Box {
-        Box(
-            Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable(role = Role.Button) { if (!open) { open = true; onOpen() } }
-                .semantics { contentDescription = description },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (size > 50.dp) 16.sp else 13.sp, maxLines = 1)
-        }
-        DropdownMenu(open, onDismissRequest = ::close) {
-            for (o in options) {
-                DropdownMenuItem(
-                    text = { Text(optionTitle(o)) },
-                    leadingIcon = { if (o == selected) Icon(Icons.Filled.Check, null) else Box(Modifier.size(24.dp)) },
-                    onClick = { close(); onSelect(o) },
-                )
-            }
-        }
-    }
-}
-
-/**
- * The playback controls drawn over a recording: back 10 s, play/pause, forward 10 s, the speed
- * and the sound. `togglePlay`: the playback screen also jumps over gaps. `onUse`: keeps the controls up.
- * `onMenuOpen`/`onMenuClose`: the speed menu opens and closes (the controls stay while it is open).
- */
-@Composable
-fun PlaybackOverlayControls(
-    player: RecordingPlayer,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-    togglePlay: (() -> Unit)? = null,
-    onUse: () -> Unit = {},
-    onMenuOpen: () -> Unit = {},
-    onMenuClose: () -> Unit = {},
-    onSnapshot: (() -> Unit)? = null,
-    snapshotBusy: Boolean = false,
-) {
-    VideoOverlayControls(
-        playing = player.wantsToPlay, rate = player.rate,
-        onSkip = { player.skip(it) }, onTogglePlay = togglePlay ?: player::toggle, onRate = { player.changeRate(it) },
-        modifier = modifier, large = large, onUse = onUse, onMenuOpen = onMenuOpen, onMenuClose = onMenuClose,
-        onSnapshot = onSnapshot, snapshotBusy = snapshotBusy, hasAudio = player.hasAudio,
-    )
-}
-
-/** [PlaybackOverlayControls] for any player: the same buttons, with the player's state and calls passed in. */
-@Composable
-fun VideoOverlayControls(
-    playing: Boolean,
-    rate: Float,
-    onSkip: (Double) -> Unit,
-    onTogglePlay: () -> Unit,
-    onRate: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-    onUse: () -> Unit = {},
-    onMenuOpen: () -> Unit = {},
-    onMenuClose: () -> Unit = {},
-    onSnapshot: (() -> Unit)? = null,
-    snapshotBusy: Boolean = false,
-    hasAudio: Boolean = true,
-) {
-    val size = if (large) 56.dp else 44.dp
-    Row(modifier.padding(if (large) 16.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        OverlayButton(Icons.Filled.Replay10, stringResource(R.string.playback_back_10), size) { onSkip(-10.0); onUse() }
-        OverlayButton(
-            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            stringResource(if (playing) R.string.playback_pause else R.string.playback_play),
-            if (large) 64.dp else 44.dp,
-        ) { onTogglePlay(); onUse() }
-        OverlayButton(Icons.Filled.Forward10, stringResource(R.string.playback_forward_10), size) { onSkip(10.0); onUse() }
-        OverlayMenuButton(
-            RecordingPlayer.rateTitle(rate), stringResource(R.string.playback_speed), RecordingPlayer.rates, rate,
-            RecordingPlayer::rateTitle, size, onOpen = { onMenuOpen(); onUse() }, onClose = { onMenuClose(); onUse() },
-        ) { onRate(it); onUse() }
-        if (onSnapshot != null) OverlayButton(Icons.Filled.PhotoCamera, stringResource(R.string.snapshot), size, busy = snapshotBusy) { onSnapshot(); onUse() }
-        PlaybackSoundButton(size, onUse, enabled = hasAudio)
-    }
-}
-
-/** Turns the sound of recordings off and on ([PlaybackSound]). `enabled` false: the recording has no sound. */
-@Composable
-fun PlaybackSoundButton(size: Dp = 44.dp, onUse: () -> Unit = {}, enabled: Boolean = true) {
-    val muted = PlaybackSound.muted
-    OverlayButton(
-        if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-        stringResource(if (muted) R.string.playback_unmute else R.string.playback_mute), size, enabled = enabled,
-    ) { PlaybackSound.toggle(); onUse() }
-}
-
-/** Enters or leaves full screen over a video. */
-@Composable
-fun FullscreenButton(isOn: Boolean, size: Dp = 36.dp, onClick: () -> Unit) {
-    OverlayButton(
-        if (isOn) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-        stringResource(if (isOn) R.string.playback_exit_fullscreen else R.string.playback_fullscreen), size, onClick = onClick,
-    )
-}
-
-/** A loading spinner that stands out on any picture: on a dark disc; large where the video is large. */
-@Composable
-fun VideoSpinner(large: Boolean = false) {
-    val d = if (large) 64.dp else 36.dp
-    Box(Modifier.size(d).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(d * 0.55f), color = Color.White, strokeWidth = if (large) 3.dp else 2.dp)
     }
 }

@@ -25,7 +25,14 @@ final class RecordingPlayer {
             player.isMuted = muted
             UserDefaults.standard.set(!muted, forKey: Self.soundKey)
             // Other apps' audio pauses only while a recording plays with sound.
-            if muted { AppAudio.soundOff() } else if isPlaying { AppAudio.sound() }
+            if muted {
+                AppAudio.soundOff()
+                // Letting other audio carry on deactivates the audio session, and that pauses
+                // the player: the video plays on, now mixed with that audio.
+                if oldValue != muted { resumeAfterSoundOff() }
+            } else if isPlaying {
+                AppAudio.sound()
+            }
         }
     }
     static let soundKey = "playbackSound"
@@ -36,6 +43,7 @@ final class RecordingPlayer {
     private var sizeObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var stallObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
     private(set) var url: URL?
     private(set) var pendingStart: Double?
     /// Seeks still in flight; until they finish the player reports its old position.
@@ -51,6 +59,10 @@ final class RecordingPlayer {
                 self.currentTime = t.seconds.isFinite ? t.seconds : 0
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite { self.duration = d }
             }
+        }
+        // iOS pauses the video while the app is away; back in the app it plays on if it played.
+        activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeAfterBackground() }
         }
         statusObserver = player.observe(\.timeControlStatus) { [weak self] p, _ in
             let status = p.timeControlStatus
@@ -256,6 +268,23 @@ final class RecordingPlayer {
         player.pause()
     }
 
+    private func resumeAfterBackground() {
+        guard wantsToPlay, player.rate == 0, let url, player.currentItem != nil else { return }
+        // After a while away the proxy may listen on another port: then open the recording there.
+        let fresh = HLSProxy.shared.refreshed(url)
+        if fresh != url { replaceItem(fresh, startAt: currentTime, autoplay: true) } else { play() }
+    }
+
+    /// The session may stop the player right away or a moment later: check both.
+    private func resumeAfterSoundOff() {
+        let resume = { [weak self] in
+            guard let self, self.wantsToPlay, self.player.rate == 0 else { return }
+            self.player.play()
+        }
+        resume()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { resume() } }
+    }
+
     func toggle() { wantsToPlay ? pause() : play() }
 
     /// `earlier`: how far before `seconds` the player may land, on a keyframe, to start
@@ -396,55 +425,279 @@ struct PlayerLayerView: UIViewRepresentable {
     }
 }
 
-/// The playback controls drawn over a recording: back 10 s, play/pause, forward 10 s, the speed
-/// and the sound. Shared by the playback and event screens so both look and work the same.
-struct PlaybackOverlayControls: View {
-    let player: RecordingPlayer
-    /// Bigger on iPad and Mac, where the video is big.
-    var large = false
-    /// Play/pause; the playback screen also jumps over gaps.
-    var togglePlay: (() -> Void)? = nil
-    /// Called on every use, to keep the controls on screen a while longer.
-    var onUse: () -> Void = {}
-
+/// The speeds a recording plays at, as in Frigate's player, and faster for skimming.
+enum PlaybackRate {
     static let rates: [Float] = [0.5, 1, 2, 4, 8, 16]
-    static func rateTitle(_ r: Float) -> String { r == 0.5 ? "½x" : "\(Int(r))x" }
+    static func title(_ r: Float) -> String { r == 0.5 ? "½x" : "\(Int(r))x" }
+}
 
-    var body: some View {
-        let size: CGFloat = large ? 56 : 44
-        HStack(spacing: large ? 16 : 10) {
-            OverlayButton(systemImage: "gobackward.10", size: size, label: "Back 10 seconds") { player.skip(-10); onUse() }
-            OverlayButton(systemImage: player.wantsToPlay ? "pause.fill" : "play.fill", size: large ? 64 : 44,
-                          label: player.wantsToPlay ? "Pause" : "Play") { (togglePlay ?? player.toggle)(); onUse() }
-            OverlayButton(systemImage: "goforward.10", size: size, label: "Forward 10 seconds") { player.skip(10); onUse() }
-            Menu {
-                ForEach(Self.rates, id: \.self) { r in
-                    MenuCheck(Self.rateTitle(r), isOn: player.rate == r) { player.setRate(r); onUse() }
-                }
-            } label: {
-                Text(Self.rateTitle(player.rate))
-                    .font(.system(size: large ? 16 : 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: size, height: size)
-                    .background(.black.opacity(0.6), in: Circle())
-                    .onPicture()
-            }
-            .accessibilityLabel("Playback speed")
-            PlaybackSoundButton(player: player, size: size, onUse: onUse)
-        }
-        .padding(large ? 16 : 10)
+/// Behind the controls at the bottom of every full screen (Live, Playback, an event, an export):
+/// from clear to dark, no band with a hard edge. One value, so they look alike.
+enum FullscreenShade {
+    static let gradient = LinearGradient(stops: [.init(color: .clear, location: 0),
+                                                 .init(color: .black.opacity(0.55), location: 0.35),
+                                                 .init(color: .black.opacity(0.75), location: 1)],
+                                         startPoint: .top, endPoint: .bottom)
+}
+
+extension View {
+    /// The controls at the bottom of a full-screen recording: room above them for the shade to
+    /// fade in, and the shade behind them down to the screen's edges.
+    func fullscreenBottomShade() -> some View {
+        padding(.top, 28)
+            .background(FullscreenShade.gradient.ignoresSafeArea(edges: [.bottom, .horizontal]))
     }
 }
 
-/// Turns a recording's sound on or off, like the sound button in live view.
-struct PlaybackSoundButton: View {
-    let player: RecordingPlayer
-    var size: CGFloat = 44
-    var onUse: () -> Void = {}
+/// The play/pause button of the bar: the one filled accent circle.
+struct PlaybackPlayButton: View {
+    let isPlaying: Bool
+    var spread = true
+    let action: () -> Void
 
     var body: some View {
-        OverlayButton(systemImage: player.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: size,
-                      label: player.muted ? "Unmute" : "Mute") { player.muted.toggle(); onUse() }
+        Button(action: action) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Theme.onColor)
+                // Swapped at once: animated, the icon drifted out of its circle while the
+                // screen opened.
+                .transaction { $0.animation = nil }
+                .frame(width: 44, height: 44)
+                .background(Theme.accent, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaying ? "Pause" : "Play")
+        .frame(maxWidth: spread ? .infinity : 60)
+    }
+}
+
+/// The controls in the bar under a recording: sound, back 10 s, play/pause, forward 10 s and the
+/// speed, then what the screen adds (saving, full screen). Shared by every recording screen
+/// (playback, an event, an export), in the bar under the video and in full screen, so they look
+/// and work the same.
+struct PlaybackBarButtons<Trailing: View>: View {
+    let player: RecordingPlayer
+    /// Phone: the buttons share the width. Wide: fixed places, what the screen adds at the end.
+    var spread = true
+    /// Play/pause; the playback screen also jumps over gaps.
+    var togglePlay: (() -> Void)? = nil
+    /// Wide: room between the buttons and `trailing`. Off when the screen fills that room itself.
+    var gap = true
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            PlaybackBarButton(systemImage: player.muted ? "speaker.slash" : "speaker.wave.2",
+                              label: player.muted ? "Unmute" : "Mute", spread: spread) { player.muted.toggle() }
+            PlaybackBarButton(systemImage: "gobackward.10", label: "Back 10 seconds", spread: spread) { player.skip(-10) }
+            PlaybackPlayButton(isPlaying: player.wantsToPlay, spread: spread) { (togglePlay ?? player.toggle)() }
+            PlaybackBarButton(systemImage: "goforward.10", label: "Forward 10 seconds", spread: spread) { player.skip(10) }
+            Menu {
+                ForEach(PlaybackRate.rates, id: \.self) { r in
+                    MenuCheck(PlaybackRate.title(r), isOn: player.rate == r) { player.setRate(r) }
+                }
+            } label: {
+                PlaybackBarIcon { Text(PlaybackRate.title(player.rate)).font(.system(size: 17, weight: .semibold)) }
+            }
+            .accessibilityLabel("Playback speed")
+            .frame(maxWidth: spread ? .infinity : 60)
+            if !spread && gap { Spacer(minLength: 24) }
+            trailing()
+        }
+    }
+}
+
+/// One look for every button in the bar: one size, weight and colour; only play stands out.
+struct PlaybackBarIcon<Icon: View>: View {
+    @ViewBuilder var icon: () -> Icon
+    var body: some View {
+        icon()
+            .font(.system(size: 21, weight: .medium))
+            .foregroundStyle(Theme.text)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+struct PlaybackBarButton: View {
+    let systemImage: String
+    let label: LocalizedStringKey
+    var spread = true
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { PlaybackBarIcon { Image(systemName: systemImage) } }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+            .frame(maxWidth: spread ? .infinity : 60)
+    }
+}
+
+/// A thin seek line on the bottom edge of a recording for the event that plays, from the
+/// event's start to its end (#61): the day's timeline is too coarse to find a moment in an
+/// event of a few seconds. Always a line, so it takes nothing from the picture; with the
+/// controls up it gets a knob and can be dragged, with the position in the event above it.
+/// The knob sits on the line and so reaches 7 points below the picture: put the line on a video
+/// after its clip shape, with at least that much room before what comes under it.
+struct EventSeekLine: View {
+    /// Where the event starts and ends in the recording (wall-clock seconds).
+    let start: Double
+    let end: Double
+    /// The playhead (wall-clock seconds).
+    let time: Double
+    /// The controls are up: show the knob and take touches.
+    let active: Bool
+    /// While dragging: the moment under the finger, to show its preview.
+    let onScrub: (Double) -> Void
+    /// Released: play from there.
+    let onScrubEnd: (Double) -> Void
+    var onUse: () -> Void = {}
+
+    @State private var dragging = false
+
+    /// Events longer than this get no seek line; the timeline is better for those (Frigate
+    /// sometimes closes an event only after a restart, days later).
+    static let maxLength: Double = 3600
+    /// The touch area above the line.
+    static let height: CGFloat = 32
+
+    /// The player is playing at `rate`: the line then runs on the screen's clock (#61). The player
+    /// reports its time only four times a second, and not at even moments, so following those
+    /// reports moves the line in uneven steps.
+    var running = false
+    var rate: Double = 1
+
+    /// The clock's starting point: a playhead time and when it held.
+    @State private var anchorTime: Double = 0
+    @State private var anchorDate = Date()
+
+    var body: some View {
+        let length = max(end - start, 1)
+        let elapsed = min(length, max(0, time - start))
+        TimelineView(.animation(paused: !running || dragging)) { context in
+            let shown = running && !dragging ? clockTime(at: context.date) : time
+            line(length: length, progress: min(1, max(0, shown - start) / length))
+        }
+        .onAppear { anchor(at: time) }
+        .onChange(of: time) { _, t in follow(t) }
+        .onChange(of: running) { anchor(at: time) }
+        .onChange(of: rate) { anchor(at: time) }
+        .frame(height: Self.height)
+        .onPicture()
+        .accessibilityElement()
+        .accessibilityLabel("Position in event")
+        .accessibilityValue(Text("\(FrigateFormat.duration(elapsed)) of \(FrigateFormat.duration(length))"))
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 5.0 : -5.0
+            onScrubEnd(min(end, max(start, time + step)))
+            onUse()
+        }
+    }
+
+    private func clockTime(at date: Date) -> Double {
+        // Never far ahead of the player: it may wait for data without saying so yet.
+        min(anchorTime + date.timeIntervalSince(anchorDate) * rate, time + 0.5)
+    }
+
+    private func anchor(at t: Double) {
+        anchorTime = t
+        anchorDate = Date()
+    }
+
+    /// A new report from the player: nudge the clock a little towards it, so the line keeps an
+    /// even pace; a jump (a seek, the next recording) moves it at once.
+    private func follow(_ t: Double) {
+        let now = Date()
+        let predicted = anchorTime + now.timeIntervalSince(anchorDate) * rate
+        guard running, abs(t - predicted) < 0.5 else { return anchor(at: t) }
+        anchorTime = predicted + (t - predicted) * 0.1
+        anchorDate = now
+    }
+
+    private func line(length: Double, progress: Double) -> some View {
+        let elapsed = progress * length
+        let line: CGFloat = dragging ? 5 : 3
+        return GeometryReader { geo in
+            let w = geo.size.width
+            let at = { (x: CGFloat) in start + Double(max(0, min(1, x / max(w, 1)))) * length }
+            ZStack(alignment: .bottomLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { v in dragging = true; onScrub(at(v.location.x)); onUse() }
+                        .onEnded { v in dragging = false; onScrubEnd(at(v.location.x)); onUse() })
+                    .allowsHitTesting(active || dragging)
+                Rectangle().fill(.white.opacity(0.3)).frame(height: line)
+                Rectangle().fill(Theme.accent).frame(width: progress * w, height: line)
+                // Kept on screen at the ends: the video runs to the screen's edges.
+                Circle().fill(.white).frame(width: 16, height: 16)
+                    .offset(x: min(max(progress * w - 8, 0), w - 16), y: 8 - line / 2)
+                    .opacity(active || dragging ? 1 : 0)
+                if dragging {
+                    Text("\(FrigateFormat.duration(elapsed)) / \(FrigateFormat.duration(length))")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8).frame(height: 24)
+                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .fixedSize()
+                        .position(x: min(max(progress * w, 44), w - 44), y: 0)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: dragging)
+            .animation(.easeOut(duration: 0.25), value: active)
+        }
+    }
+}
+
+/// A clip's seek bar across the full width, with the position and the length under it and, for an
+/// event, the time of day there too and the event marked on the bar. In the card under the video
+/// and in full screen on the event and export screens; playback has the thin `EventSeekLine` instead.
+struct ClipSeekBar: View {
+    let player: RecordingPlayer
+    /// The time of day of the picture, for an event.
+    var clock: String? = nil
+    /// The part to mark, in the clip's seconds.
+    var band: (Double, Double)? = nil
+
+    var body: some View {
+        VStack(spacing: -2) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let total = max(player.duration, 0.1)
+                // Redrawn every frame while playing, so the dot glides instead of stepping.
+                TimelineView(.animation(paused: !player.isPlaying || player.isScrubbing)) { _ in
+                    let progress = min(1, player.liveTime / total)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.controlBorder).frame(height: 4)
+                        if let band {
+                            let from = max(0, min(1, band.0 / total))
+                            // At least a sliver: in an hour of video a short event is under a pixel.
+                            let to = min(1, max(from + 4 / max(w, 1), band.1 / total))
+                            RoundedRectangle(cornerRadius: 3).fill(Theme.warning.opacity(0.28))
+                                .frame(width: max(0, (to - from) * w), height: 14)
+                                .offset(x: from * w)
+                        }
+                        Capsule().fill(Theme.accent).frame(width: progress * w, height: 4)
+                        Circle().fill(.white).frame(width: 16, height: 16)
+                            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                            .offset(x: min(max(progress * w - 8, 0), w - 16))
+                    }
+                }
+                .frame(height: 32)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in player.scrub(to: max(0, min(1, v.location.x / w)) * total) }
+                    .onEnded { v in player.endScrub(at: max(0, min(1, v.location.x / w)) * total) })
+            }
+            .frame(height: 32)
+            HStack {
+                if let clock { Text(clock) }
+                Spacer()
+                Text("\(FrigateFormat.duration(player.currentTime)) / \(FrigateFormat.duration(player.duration))")
+            }
+        }
+        .font(.system(size: 12, weight: .medium).monospacedDigit())
+        .foregroundStyle(Theme.textSecondary)
     }
 }
 

@@ -23,4 +23,13 @@
     <string name="chat_approved">Approved</string>
     <string name="chat_rejected">Rejected</string>
     <string name="chat_pending_placeholder">Approve or reject the pending action to continue</string>
+    <string name="chat_attachment_label">%1$s on %2$s</string>
+    <string name="chat_remove_attachment">Remove attachment</string>
+    <string name="chat_open_in_explore">Open in Explore</string>
+    <string name="chat_reply_similar">Find similar sightings</string>
+    <string name="chat_reply_similar_text">Find similar sightings to this.</string>
+    <string name="chat_reply_more">Tell me more about this</string>
+    <string name="chat_reply_more_text">Tell me more about this one.</string>
+    <string name="chat_reply_when">When else was it seen?</string>
+    <string name="chat_reply_when_text">When else was this seen?</string>
 </resources>

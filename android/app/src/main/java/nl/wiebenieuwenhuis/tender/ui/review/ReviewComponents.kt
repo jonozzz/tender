@@ -77,7 +77,7 @@ import kotlin.math.max
 
 /** GenAI's verdict on a review item, as Frigate marks it: "Needs review" or "Security concern". Level 0 shows nothing. */
 @Composable
-fun ThreatChip(level: Int, modifier: Modifier = Modifier, onDark: Boolean = false) {
+fun ThreatChip(level: Int, modifier: Modifier = Modifier, onDark: Boolean = false, iconOnly: Boolean = false) {
     if (level <= 0) return
     val concern = level >= 2
     val color = if (concern) Palette.status.destructive else Palette.status.warning
@@ -88,10 +88,11 @@ fun ThreatChip(level: Int, modifier: Modifier = Modifier, onDark: Boolean = fals
             .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (concern) Icons.Filled.Warning else Icons.Filled.PersonSearch, null, Modifier.size(12.dp), tint = color)
+        val title = stringResource(if (concern) R.string.review_security_concern else R.string.review_needs_review)
+        Icon(if (concern) Icons.Filled.Warning else Icons.Filled.PersonSearch, if (iconOnly) title else null, Modifier.size(12.dp), tint = color)
+        if (iconOnly) return@Row
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(if (concern) R.string.review_security_concern else R.string.review_needs_review),
-            color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(title, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -147,8 +148,8 @@ fun ReviewRow(
     fun meta(): String = buildList {
         if (showServer && title == null) add(conn.server.name)
         add(Format.time(item.startTime))
-        val zones = item.zones.map { Format.prettyName(it) }
-        if (zones.isNotEmpty()) add(zones.joinToString(", ").lowercase(Locale.getDefault()))
+        val zones = item.zones.map { Format.zoneName(conn.camera(item.camera), it) }
+        if (zones.isNotEmpty()) add(zones.joinToString(", "))
         if (item.subLabels.isNotEmpty()) add(item.subLabels.joinToString(", "))
     }.joinToString(" · ")
 
@@ -191,7 +192,7 @@ fun ReviewRow(
     }
 }
 
-/** A review item as a large picture, for the grid on tablets. */
+/** A review item as a picture, for the grid. [compact]: two per row on a phone, with smaller text and the time under the camera's name. */
 @Composable
 fun ReviewTile(
     entry: ReviewEntry,
@@ -201,6 +202,7 @@ fun ReviewTile(
     selecting: Boolean,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val item = entry.item
     val camName = cameraName(conn, item.camera)
@@ -214,19 +216,32 @@ fun ReviewTile(
         RemoteImage(conn.client?.thumbnailUrl(item), Modifier.fillMaxSize())
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (title == null) 56.dp else 80.dp)
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
-        Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Row(Modifier.align(Alignment.TopStart).padding(if (compact) 6.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            item.labels.take(4).forEach { LabelIcon(it, size = 22.dp) }
+            item.labels.take(if (compact) 3 else 4).forEach { LabelIcon(it, size = if (compact) 18.dp else 22.dp) }
             val level = item.metadata?.threatLevel
-            if (!reviewed && level != null && level > 0) ThreatChip(level, onDark = true)
+            if (!reviewed && level != null && level > 0) ThreatChip(level, onDark = true, iconOnly = compact)
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) { StatusMark(reviewed, busy, selecting, selected, onDark = true) }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.align(Alignment.TopEnd).padding(if (compact) 8.dp else 10.dp)) { StatusMark(reviewed, busy, selecting, selected, onDark = true) }
+        val edge = if (compact) 8.dp else 10.dp
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = edge, end = edge, bottom = if (compact) 6.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 3.dp)) {
             // GenAI's summary above the camera and time, as on Frigate's review cards.
-            if (title != null) Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val line = if (compact) TextStyle(lineHeight = 15.sp) else androidx.compose.material3.LocalTextStyle.current
+            if (title != null) Text(title, color = Color.White, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = line)
+            if (compact) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (showServer) ServerBadge(conn.server, 16.dp)
+                    Text(camName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = line)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Format.time(item.startTime), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1, style = line.merge(MonoDigits))
+                    Spacer(Modifier.weight(1f))
+                    DurationBadge(entry, 10)
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (showServer) ServerBadge(conn.server, 18.dp)
                 Text(camName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

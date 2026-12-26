@@ -6,10 +6,12 @@ import SwiftUI
 @Observable @MainActor
 final class ChatSession {
     struct Line: Identifiable {
-        enum Kind { case user, assistant, tools }
+        enum Kind { case user, assistant, tools, objects }
         let id: Int
         let kind: Kind
         let text: String
+        /// For `.objects`: the tracked objects the tools found, by id.
+        var objectIDs: [String] = []
     }
 
     private(set) var chain: [[String: Any]] = []
@@ -24,6 +26,9 @@ final class ChatSession {
     private(set) var decisions: [String: Bool] = [:]
     /// Every answer given in this conversation, to label the tools line.
     private var resolved: [String: Bool] = [:]
+    /// A tracked object to ask about, sent along with the next question (tap one in the
+    /// objects a search found), as in Frigate's web chat.
+    var attached: String?
     /// Answer text arriving while Frigate streams.
     private(set) var streaming = ""
     private(set) var busy = false
@@ -35,6 +40,11 @@ final class ChatSession {
     /// What to show: questions, answers and which tools the model used.
     var lines: [Line] {
         var out: [Line] = []
+        // Tool results by call id, to show the objects a search found.
+        var results: [String: String] = [:]
+        for msg in chain where msg["role"] as? String == "tool" {
+            if let id = msg["tool_call_id"] as? String, let content = msg["content"] as? String { results[id] = content }
+        }
         for (i, msg) in chain.enumerated() {
             let role = msg["role"] as? String
             let content = msg["content"] as? String ?? ""
@@ -42,7 +52,8 @@ final class ChatSession {
             case "user":
                 // Frigate adds camera frames for the model as user messages without text; skip those.
                 if !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    out.append(Line(id: i, kind: .user, text: content))
+                    let (attachment, body) = Self.attachment(in: content)
+                    out.append(Line(id: i, kind: .user, text: body, objectIDs: attachment.map { [$0] } ?? []))
                 }
             case "assistant":
                 if let calls = msg["tool_calls"] as? [[String: Any]], !calls.isEmpty {
@@ -64,6 +75,8 @@ final class ChatSession {
                     for n in names { if counts[n] == nil { order.append(n) }; counts[n, default: 0] += 1 }
                     let text = order.map { n in counts[n]! > 1 ? "\(Self.toolName(n)) ×\(counts[n]!)" : Self.toolName(n) }
                     out.append(Line(id: i, kind: .tools, text: text.joined(separator: ", ")))
+                    let found = Self.objectIDs(calls: calls, results: results)
+                    if !found.isEmpty { out.append(Line(id: i * 1000 + 2, kind: .objects, text: "", objectIDs: found)) }
                 }
                 if !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     out.append(Line(id: i * 1000 + 1, kind: .assistant, text: content))
@@ -74,6 +87,36 @@ final class ChatSession {
         return out
     }
 
+    /// The tracked objects in the results of search_objects, get_event_image and
+    /// find_similar_objects, in order and once each, as Frigate's web chat shows them.
+    static func objectIDs(calls: [[String: Any]], results: [String: String]) -> [String] {
+        var ids: [String] = []
+        func add(_ item: Any?) {
+            if let id = (item as? [String: Any])?["id"] as? String, !ids.contains(id) { ids.append(id) }
+        }
+        for call in calls {
+            guard let id = call["id"] as? String,
+                  let name = (call["function"] as? [String: Any])?["name"] as? String,
+                  let data = results[id]?.data(using: .utf8),
+                  let parsed = try? JSONSerialization.jsonObject(with: data) else { continue }
+            switch name {
+            case "search_objects", "get_event_image":
+                if let list = parsed as? [Any] { list.forEach(add) } else { add(parsed) }
+            case "find_similar_objects":
+                ((parsed as? [String: Any])?["results"] as? [Any])?.forEach(add)
+            default: break
+            }
+        }
+        return ids
+    }
+
+    /// Frigate's web chat sends an attached object as a marker before the question.
+    static func attachment(in content: String) -> (id: String?, body: String) {
+        guard let match = content.firstMatch(of: /^\[attached_event:([A-Za-z0-9._-]+)\]\s*\n?/) else { return (nil, content) }
+        let body = content[match.range.upperBound...].drop(while: { $0 == "\n" })
+        return (String(match.1), String(body))
+    }
+
     static func toolName(_ raw: String) -> String {
         raw.replacingOccurrences(of: "_", with: " ").capitalizedFirst
     }
@@ -81,7 +124,9 @@ final class ChatSession {
     func send(_ text: String, client: FrigateClient) {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !busy else { return }
-        chain.append(["role": "user", "content": question])
+        let wire = attached.map { "[attached_event:\($0)]\n\n" + question } ?? question
+        attached = nil
+        chain.append(["role": "user", "content": wire])
         run(client: client, decisions: nil)
     }
 
@@ -146,6 +191,7 @@ final class ChatSession {
     func reset() {
         task?.cancel()
         chain = []
+        attached = nil
         pending = []
         decisions = [:]
         resolved = [:]
@@ -175,7 +221,7 @@ struct ChatView: View {
         if embedded {
             content
         } else {
-            NavigationStack { content }
+            NavigationStack { content.appDestinations() }
         }
     }
 
@@ -189,6 +235,7 @@ struct ChatView: View {
                     } else {
                         conversation(session)
                     }
+                    attachmentBar(session: session, conn: conn)
                     inputBar(session: session, conn: conn)
                 } else {
                     Spacer()
@@ -272,7 +319,11 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(session.lines) { line in
-                        ChatLineView(line: line)
+                        if line.kind == .objects {
+                            objectStrip(line.objectIDs)
+                        } else {
+                            ChatLineView(line: line, serverID: conn?.server.id)
+                        }
                     }
                     ForEach(session.pending) { call in
                         approvalCard(call, session: session)
@@ -301,6 +352,48 @@ struct ChatView: View {
             .onChange(of: session.lines.count) { proxy.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: session.streaming) { proxy.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: session.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
+    }
+
+    /// The objects a search found, as thumbnails that scroll sideways, like Frigate's web chat.
+    /// A tap attaches the object to the next question; the button in its corner opens it.
+    @ViewBuilder
+    private func objectStrip(_ ids: [String]) -> some View {
+        if let conn, let client = conn.client, let session {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) {
+                    ForEach(ids, id: \.self) { id in
+                        Button { session.attached = id } label: {
+                            RemoteImage(url: client.url("api/events/\(id)/thumbnail.webp"), session: client.session)
+                                .frame(width: 112, height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .overlay {
+                                    if session.attached == id {
+                                        RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: 2)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .topTrailing) {
+                            NavigationLink(value: ObjectIDRoute(serverID: conn.server.id, eventID: id)) {
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                                    .padding(4)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("Open in Explore"))
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: 112)
+            // Runs to the edge of the screen, past the conversation's padding.
+            .padding(.horizontal, -16)
         }
     }
 
@@ -348,6 +441,35 @@ struct ChatView: View {
         session.decide(call.id, approve: approve, client: client)
     }
 
+    /// The object attached to the next question, with Frigate's quick replies about it.
+    @ViewBuilder
+    private func attachmentBar(session: ChatSession, conn: ServerConnection) -> some View {
+        if let id = session.attached {
+            VStack(alignment: .leading, spacing: 8) {
+                ChatAttachmentChip(serverID: conn.server.id, eventID: id) { session.attached = nil }
+                    .padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([(L("Find similar sightings"), L("Find similar sightings to this.")),
+                                 (L("Tell me more about this"), L("Tell me more about this one.")),
+                                 (L("When else was it seen?"), L("When else was this seen?"))], id: \.0) { reply in
+                            Button { send(reply.1, session: session, conn: conn) } label: {
+                                Text(reply.0).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text)
+                                    .lineLimit(1).fixedSize()
+                                    .padding(.horizontal, 14).frame(height: 34)
+                                    .card(radius: 17)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(session.busy || !session.pending.isEmpty)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
     private func inputBar(session: ChatSession, conn: ServerConnection) -> some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField(session.pending.isEmpty ? L("Ask a question…") : L("Approve or reject the pending action to continue"),
@@ -386,28 +508,32 @@ struct ChatView: View {
 
 struct ChatLineView: View {
     let line: ChatSession.Line
+    /// The server of the conversation, for an object attached to a question.
+    var serverID: UUID? = nil
 
     var body: some View {
         switch line.kind {
         case .user:
             HStack {
                 Spacer(minLength: 48)
-                Text(line.text)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.onColor)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18))
-                    .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let id = line.objectIDs.first, let serverID {
+                        ChatAttachmentChip(serverID: serverID, eventID: id, inBubble: true)
+                    }
+                    Text(line.text)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.onColor)
+                        .textSelection(.enabled)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18))
             }
         case .assistant:
             HStack {
-                Text(Self.markdown(line.text))
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.text)
+                ChatMarkdownView(text: line.text)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.cardBorder, lineWidth: 1))
-                    .textSelection(.enabled)
                 Spacer(minLength: 32)
             }
         case .tools:
@@ -416,24 +542,65 @@ struct ChatLineView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Theme.card, in: Capsule())
+        case .objects:
+            EmptyView() // ChatView draws these: they need the server.
         }
     }
+}
 
-    /// Markdown from the model, with lists and headings turned into plain lines.
-    static func markdown(_ text: String) -> AttributedString {
-        let lines = text.components(separatedBy: "\n").map { raw -> String in
-            var l = raw
-            let trimmed = l.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-                let indent = String(repeating: "  ", count: (l.count - l.drop(while: { $0 == " " }).count) / 2)
-                l = indent + "• " + trimmed.dropFirst(2)
-            } else if trimmed.hasPrefix("#") {
-                l = "**" + trimmed.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces) + "**"
+/// A tracked object attached to a question, as Frigate's web chat shows it: its thumbnail,
+/// "Person on Carport", a button that opens it and, before sending, one that removes it.
+struct ChatAttachmentChip: View {
+    let serverID: UUID
+    let eventID: String
+    var inBubble = false
+    var onRemove: (() -> Void)? = nil
+    @Environment(AppModel.self) private var model
+    @State private var event: FrigateEvent?
+
+    var body: some View {
+        let conn = model.connection(for: serverID)
+        HStack(spacing: 8) {
+            RemoteImage(url: conn?.client?.url("api/events/\(eventID)/thumbnail.webp"), session: conn?.client?.session ?? .shared)
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            if let event {
+                let camera = conn?.config?.cameras[event.camera]?.displayName ?? FrigateFormat.prettyName(event.camera)
+                Text(L("\(FrigateFormat.labelName(event.label).capitalizedFirst) on \(camera)"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(inBubble ? Theme.onColor : Theme.text)
+                    .lineLimit(1)
+            } else {
+                ProgressView().controlSize(.small)
             }
-            return l
+            NavigationLink(value: ObjectIDRoute(serverID: serverID, eventID: eventID)) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 15))
+                    .foregroundStyle(inBubble ? Theme.onColor.opacity(0.8) : Theme.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Open in Explore"))
+            if let onRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Remove attachment"))
+            }
         }
-        let joined = lines.joined(separator: "\n")
-        return (try? AttributedString(markdown: joined, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(joined)
+        .padding(6).padding(.trailing, 2)
+        .background {
+            if !inBubble { RoundedRectangle(cornerRadius: 10).fill(Theme.card) }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(inBubble ? Theme.onColor.opacity(0.3) : Theme.cardBorder, lineWidth: 1))
+        .task(id: eventID) {
+            event = try? await model.connection(for: serverID)?.client?.event(id: eventID)
+        }
     }
 }

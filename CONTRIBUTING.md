@@ -28,6 +28,10 @@ most often come back on.
   translations go in `ios/Frigate/Localizable.xcstrings` and in
   `android/app/src/main/res/values-nl`, `values-de`, `values-hu` and `values-ru`. German uses "du",
   Hungarian the informal "te", Russian the formal "вы"; all use Frigate's own terms in that language.
+- **Only translating?** Use [Weblate](https://hosted.weblate.org/engage/tender-for-frigate/) for the
+  Android app; no pull request needed. A new language also has to be switched on in
+  `android/app/build.gradle.kts` and `android/app/src/main/res/xml/locales_config.xml`; the
+  maintainer does that when enough of it is translated.
 - **docs/UX.md.** It covers, among others: a spinner in the control that waits on the server,
   problems at the top of their screen, a Cancel button in every delete confirmation, switches for
   on/off settings, and nothing that flickers or jumps.

@@ -28,9 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -163,8 +165,17 @@ fun ReviewScreen() {
                 if (vm.selecting) {
                     TextButton(onClick = { vm.selectAll() }) { Text(stringResource(R.string.review_select_all), maxLines = 1, softWrap = false) }
                 } else {
-                    ProgressButton(stringResource(R.string.review_mark_all_reviewed), busy = vm.markingAll, onClick = { vm.markAllReviewed() },
-                        enabled = hasUnreviewed, filled = false)
+                    val markAll = stringResource(R.string.review_mark_all_reviewed)
+                    // Just the icon where the words do not fit beside the title and the other buttons.
+                    if (wide || fitsBesideTitle(stringResource(R.string.review_title), markAll, icons = 2)) {
+                        ProgressButton(markAll, busy = vm.markingAll, onClick = { vm.markAllReviewed() }, enabled = hasUnreviewed, filled = false)
+                    } else IconButton(onClick = { vm.markAllReviewed() }, enabled = hasUnreviewed && !vm.markingAll) {
+                        if (vm.markingAll) SmallSpinner() else Icon(Icons.Outlined.CheckCircle, markAll)
+                    }
+                    if (!wide) IconButton(onClick = { ReviewPrefs.toggleGrid() }) {
+                        if (ReviewPrefs.grid) Icon(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.review_list))
+                        else Icon(Icons.Outlined.GridView, stringResource(R.string.explore_two_per_row))
+                    }
                     if (shown.isNotEmpty()) IconButton(onClick = { vm.startSelecting() }) {
                         Icon(Icons.Outlined.Checklist, stringResource(R.string.review_select))
                     }
@@ -394,14 +405,14 @@ private fun Filters(vm: ReviewModel, onPickDay: () -> Unit, modifier: Modifier, 
             val zonesByServer = conns.map { it to it.zonesIn(vm.cameraFilter) }.filter { it.second.isNotEmpty() }
             if (zonesByServer.isNotEmpty()) {
                 MenuChip(
-                    if (vm.zoneFilter.isEmpty()) stringResource(R.string.review_zones) else vm.zoneFilter.map { Format.prettyName(it) }.sorted().joinToString(", "),
+                    if (vm.zoneFilter.isEmpty()) stringResource(R.string.review_zones) else Format.zonesTitle(vm.zoneFilter, zonesByServer.map { it.second } + conns.map { it.zones() }),
                     vm.zoneFilter.isNotEmpty(),
                 ) { close ->
                     CheckItem(stringResource(R.string.review_all_zones), vm.zoneFilter.isEmpty()) { vm.zoneFilter = emptySet(); close() }
                     for ((conn, zones) in zonesByServer) {
                         if (several) { HorizontalDivider(); MenuHeading(conn.server.name) }
-                        for (z in zones) {
-                            CheckItem(Format.prettyName(z), z in vm.zoneFilter) { vm.zoneFilter = if (z in vm.zoneFilter) vm.zoneFilter - z else vm.zoneFilter + z }
+                        for ((z, name) in zones) {
+                            CheckItem(name, z in vm.zoneFilter) { vm.zoneFilter = if (z in vm.zoneFilter) vm.zoneFilter - z else vm.zoneFilter + z }
                         }
                     }
                 }
@@ -523,17 +534,19 @@ private fun Items(
     /** Lazy items before the first line: the banner. */
     val lead = 1
 
-    if (wide) {
-        // Tablets: large pictures in a grid, like Frigate's review page, with the timeline beside it.
+    if (wide || ReviewPrefs.grid) {
+        // Tablets: large pictures in a grid, like Frigate's review page, with the timeline beside
+        // it. Phones, when chosen: two per row, more with the phone on its side.
+        val gap = if (wide) 12.dp else 8.dp
         val grid = rememberLazyGridState()
         val visibleKeys by remember(grid) {
             derivedStateOf { grid.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
         }
         Row(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
-                GridCells.Adaptive(280.dp), Modifier.weight(1f).fillMaxHeight(), state = grid,
+                GridCells.Adaptive(if (wide) 280.dp else 160.dp), Modifier.weight(1f).fillMaxHeight(), state = grid,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 item(key = "banner", span = { GridItemSpan(maxLineSpan) }) { banner() }
                 for (line in lines) when (line) {
@@ -541,12 +554,12 @@ private fun Items(
                         SectionLabel(Format.dayTitle(Date(line.start)), Modifier.padding(top = 6.dp))
                     }
                     is ReviewLine.Item -> item(key = line.entry.key) {
-                        EntryItem(vm, line.entry, tile = true, showServer, onOpen, onDetails)
+                        EntryItem(vm, line.entry, tile = true, showServer, onOpen, onDetails, compact = !wide)
                     }
                 }
                 item(key = "more", span = { GridItemSpan(maxLineSpan) }) { Footer(vm, shown) }
             }
-            ReviewTimeline(shown, visibleKeys, onJump = { entry ->
+            if (wide) ReviewTimeline(shown, visibleKeys, onJump = { entry ->
                 val i = lines.indexOfFirst { it is ReviewLine.Item && it.entry.key == entry.key }
                 if (i >= 0) scope.launch { grid.animateScrollToItem(i + lead) }
             }, modifier = Modifier.width(76.dp).fillMaxHeight().padding(top = 8.dp, bottom = 16.dp, end = 12.dp))
@@ -572,9 +585,24 @@ private fun Items(
     }
 }
 
+/** Whether a text button fits in the top bar beside the title and a number of icon buttons. */
+@Composable
+private fun fitsBesideTitle(title: String, button: String, icons: Int): Boolean {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val type = MaterialTheme.typography
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val room = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return remember(title, button, icons, density, room, type) {
+        val words = measurer.measure(title, type.titleLarge, maxLines = 1).size.width + measurer.measure(button, type.labelLarge, maxLines = 1).size.width
+        // The bar's edges and the text button's own padding, and 48 dp for every icon.
+        with(density) { words.toDp() }.value + 48 + 48 * icons <= room
+    }
+}
+
 /** A row or tile with its long-press menu. */
 @Composable
-private fun EntryItem(vm: ReviewModel, entry: ReviewEntry, tile: Boolean, showServer: Boolean, onOpen: (ReviewEntry) -> Unit, onDetails: (ReviewEntry) -> Unit) {
+private fun EntryItem(vm: ReviewModel, entry: ReviewEntry, tile: Boolean, showServer: Boolean, onOpen: (ReviewEntry) -> Unit,
+                      onDetails: (ReviewEntry) -> Unit, compact: Boolean = false) {
     val conn = AppModel.connection(entry.serverId) ?: return
     var menu by remember { mutableStateOf(false) }
     val deleting = vm.actions.deleting[entry.item.id] == true
@@ -588,7 +616,7 @@ private fun EntryItem(vm: ReviewModel, entry: ReviewEntry, tile: Boolean, showSe
                 onLongClick = { if (vm.selecting) vm.toggle(entry) else menu = true },
             )
             .alpha(if (deleting) 0.5f else 1f)
-        if (tile) ReviewTile(entry, conn, showServer, busy, vm.selecting, selected, mod)
+        if (tile) ReviewTile(entry, conn, showServer, busy, vm.selecting, selected, mod, compact)
         else ReviewRow(entry, conn, showServer, busy, vm.selecting, selected, mod)
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(

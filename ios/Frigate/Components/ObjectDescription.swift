@@ -95,7 +95,13 @@ struct ObjectDescriptionSection: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .sheet(isPresented: $editing) {
-            DescriptionEditor(text: $draft, saving: saving) { Task { await save() } }
+            DescriptionEditor(text: $draft, saving: saving) { await save() }
+        }
+        .sheet(isPresented: $addingTrigger) {
+            TriggerEditorView(serverID: serverID, camera: event.camera,
+                              draft: TriggerDraft(type: "thumbnail", data: event.id)) {}
+                .environment(model)
+                .largeSheetOnWideScreens()
         }
         .sheet(isPresented: $addingTrigger) {
             TriggerEditorView(serverID: serverID, camera: event.camera,
@@ -139,8 +145,9 @@ struct ObjectDescriptionSection: View {
         .accessibilityLabel("Regenerate")
     }
 
-    private func save() async {
-        guard let client = conn?.client, !saving else { return }
+    /// True once saved, for the editor to close.
+    private func save() async -> Bool {
+        guard let client = conn?.client, !saving else { return false }
         saving = true
         defer { saving = false }
         do {
@@ -148,8 +155,10 @@ struct ObjectDescriptionSection: View {
             try await client.setDescription(eventID: event.id, new)
             text = new
             editing = false
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -170,7 +179,7 @@ struct ObjectDescriptionSection: View {
 private struct DescriptionEditor: View {
     @Binding var text: String
     let saving: Bool
-    let save: () -> Void
+    let save: () async -> Bool
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
@@ -196,7 +205,7 @@ private struct DescriptionEditor: View {
                 Button("Cancel") { closePresented(dismiss) }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(PromptButtonStyle(primary: false))
-                Button(action: save) {
+                Button { Task { if await save() { closePresented(dismiss) } } } label: {
                     HStack(spacing: 6) {
                         if saving { ProgressView().controlSize(.small).tint(Theme.onColor) }
                         Text("Save")

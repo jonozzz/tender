@@ -109,6 +109,9 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
     /** go2rtc stream names; null until loaded. */
     var go2rtcStreams by mutableStateOf<Set<String>?>(null)
     var stats by mutableStateOf<FrigateStats?>(null)
+    /** When [stats] came in (epoch seconds, this device's clock): its uptime was measured then. */
+    var statsAt = 0L
+        private set
     var summary by mutableStateOf<DayCounts?>(null)
     /** What Frigate noticed needs attention (Frigate 0.19, admins); null on older servers. */
     var notices by mutableStateOf<List<nl.wiebenieuwenhuis.tender.api.FrigateNotice>?>(null)
@@ -168,15 +171,13 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
     fun camerasIn(filter: Set<String>): List<CameraConfig> =
         cameras.filter { filter.isEmpty() || cameraKey(it.name) in filter }
 
-    /** Zones configured on this server's cameras (all, or only `only` when it names cameras). */
-    fun zones(only: Set<String> = emptySet()): List<String> =
-        zonesOf(cameras.filter { only.isEmpty() || it.name in only })
+    /** Zones configured on this server's cameras (all, or only `only` when it names cameras), with
+     *  what to call them in a list, see [Format.zoneNames]. */
+    fun zones(only: Set<String> = emptySet()): Map<String, String> =
+        Format.zoneNames(cameras.filter { only.isEmpty() || it.name in only })
 
     /** Zones configured on this server's cameras in a filter of [cameraKey]s (all when it is empty). */
-    fun zonesIn(filter: Set<String>): List<String> = zonesOf(camerasIn(filter))
-
-    private fun zonesOf(cams: List<CameraConfig>): List<String> =
-        cams.flatMap { it.zones }.distinct().sortedBy { Format.prettyName(it).lowercase() }
+    fun zonesIn(filter: Set<String>): Map<String, String> = Format.zoneNames(camerasIn(filter))
 
     var lastSeen: Date?
         get() = Prefs.long("lastSeen.${server.id}")?.let { Date(it) }
@@ -475,6 +476,7 @@ class ServerConnection(server: ServerConfig, private val scope: CoroutineScope) 
         lastSeen = Date()
         startActivityFeed()
         (s as? FrigateStats)?.let {
+            statsAt = System.currentTimeMillis() / 1000
             stats = it
             // A problem that is gone is forgotten, so it shows again if it comes back.
             val now = allProblems.map { p -> p.key }.toSet()

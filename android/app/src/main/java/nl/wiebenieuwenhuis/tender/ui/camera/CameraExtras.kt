@@ -1,9 +1,6 @@
 package nl.wiebenieuwenhuis.tender.ui.camera
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,30 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.VideocamOff
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,30 +38,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.focusable
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.Format
-import nl.wiebenieuwenhuis.tender.api.FrigateClient
 import nl.wiebenieuwenhuis.tender.api.get
-import nl.wiebenieuwenhuis.tender.api.strings
 import nl.wiebenieuwenhuis.tender.app.AppModel
 import nl.wiebenieuwenhuis.tender.app.Prefs
-import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import nl.wiebenieuwenhuis.tender.ui.CameraDebugRoute
 import nl.wiebenieuwenhuis.tender.ui.components.LabelIcon
 import nl.wiebenieuwenhuis.tender.ui.components.MonoDigits
@@ -87,77 +60,6 @@ import nl.wiebenieuwenhuis.tender.ui.components.ScreenScaffold
 import nl.wiebenieuwenhuis.tender.ui.components.SectionCard
 import nl.wiebenieuwenhuis.tender.ui.components.SwitchRow
 import java.util.Locale
-
-/**
- * Pan, tilt and zoom pads for a camera. Shows only what the camera supports (from
- * /api/<camera>/ptz/info) plus its presets. Commands go over Frigate's websocket while pressed.
- */
-@Composable
-fun PtzControls(conn: ServerConnection, client: FrigateClient, camera: String, overlay: Boolean = false) {
-    var features by remember { mutableStateOf<List<String>?>(null) }
-    var presets by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(camera) {
-        runCatching { client.json("api/$camera/ptz/info") }.getOrNull()?.let {
-            features = it["features"].strings(); presets = it["presets"].strings() ?: emptyList()
-        }
-    }
-    // Unknown capabilities: show everything.
-    val canMove = features?.contains("pt") ?: true
-    val canZoom = features?.contains("zoom") ?: true
-    fun send(cmd: String) { conn.command("$camera/ptz", cmd) }
-    Column(if (overlay) Modifier else Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (overlay) 10.dp else 16.dp)) {
-        if (!overlay) Text(stringResource(if (canMove) R.string.pan_tilt_zoom else R.string.zoom), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (canMove) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pad(Icons.Filled.KeyboardArrowUp, "MOVE_UP", overlay, ::send)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pad(Icons.Filled.KeyboardArrowLeft, "MOVE_LEFT", overlay, ::send)
-                    Spacer(Modifier.size(if (overlay) 46.dp else 56.dp))
-                    Pad(Icons.Filled.KeyboardArrowRight, "MOVE_RIGHT", overlay, ::send)
-                }
-                Pad(Icons.Filled.KeyboardArrowDown, "MOVE_DOWN", overlay, ::send)
-            }
-            if (canZoom) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pad(Icons.Filled.ZoomIn, "ZOOM_IN", overlay, ::send)
-                Pad(Icons.Filled.ZoomOut, "ZOOM_OUT", overlay, ::send)
-            }
-        }
-        if (presets.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
-            items(presets) { p ->
-                AssistChip(onClick = { send("preset_$p") }, label = { Text(p.replaceFirstChar { it.uppercase() }) },
-                    leadingIcon = { Icon(Icons.Outlined.CenterFocusWeak, null, Modifier.size(16.dp)) })
-            }
-        }
-    }
-}
-
-/** Sends the command while held (a finger, or OK on a remote or keyboard), STOP when let go. */
-@Composable
-private fun Pad(icon: androidx.compose.ui.graphics.vector.ImageVector, command: String, overlay: Boolean, send: (String) -> Unit) {
-    Box(
-        Modifier.size(if (overlay) 46.dp else 56.dp).clip(CircleShape)
-            .background(if (overlay) Color.Black.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .onKeyEvent { e ->
-                if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onKeyEvent false
-                when (e.type) {
-                    KeyEventType.KeyDown -> if (e.nativeKeyEvent.repeatCount == 0) send(command)
-                    KeyEventType.KeyUp -> send("STOP")
-                }
-                true
-            }
-            .focusable()
-            .pointerInput(command) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    send(command)
-                    waitForUpOrCancellation()
-                    send("STOP")
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, command.replace('_', ' ').lowercase(), tint = if (overlay) Color.White else MaterialTheme.colorScheme.onSurface) }
-}
 
 /**
  * Frigate's Debug view of one camera: the detect stream as Frigate sees it, with what it draws

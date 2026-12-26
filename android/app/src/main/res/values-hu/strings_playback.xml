@@ -18,6 +18,9 @@
 
     <string name="playback_back_10">Vissza 10 másodpercet</string>
     <string name="playback_forward_10">Előre 10 másodpercet</string>
+    <string name="playback_event_position">Pozíció az eseményben</string>
+    <string name="playback_other_cameras">Más kamerák</string>
+    <string name="playback_event_position_value">%1$s / %2$s</string>
     <string name="playback_play">Lejátszás</string>
     <string name="playback_pause">Szünet</string>
     <string name="playback_playing">Lejátszás folyamatban</string>
@@ -77,20 +80,10 @@
 
     <string name="playback_save_video">Videó mentése</string>
     <string name="playback_export_ellipsis">Exportálás…</string>
-    <string name="playback_save_event_gallery">Esemény mentése a galériába</string>
-    <string name="playback_save_event_frigate">Esemény mentése a Frigate-be</string>
-    <string name="playback_share_event">Esemény megosztása</string>
-    <string name="playback_delete_event">Esemény törlése</string>
     <string name="playback_save_picture_gallery">Kép mentése a galériába</string>
     <string name="playback_saving_picture">Kép mentése…</string>
     <string name="playback_from_playhead">A lejátszófejtől</string>
-    <string name="playback_save_seconds">%1$d másodperc mentése</string>
-    <plurals name="playback_save_minutes">
-        <item quantity="one">%1$d perc mentése</item>
-        <item quantity="other">%1$d perc mentése</item>
-    </plurals>
-    <string name="playback_to_gallery">A galériába</string>
-    <string name="playback_to_frigate_exports">A Frigate exportálásai közé</string>
+    <string name="playback_to_gallery">Mentés a galériába</string>
     <string name="playback_delete_title">Törlöd ezt az áttekintési elemet és a felvételeit?</string>
     <string name="playback_deleting">Törlés…</string>
     <string name="playback_something_wrong">Hiba történt</string>

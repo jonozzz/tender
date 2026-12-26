@@ -1,15 +1,11 @@
 package nl.wiebenieuwenhuis.tender.ui.live
 
-import android.graphics.SurfaceTexture
 import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.view.Surface
-import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,13 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -42,6 +33,8 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import nl.wiebenieuwenhuis.tender.ui.components.PlayerTexture
+import nl.wiebenieuwenhuis.tender.ui.components.releaseWithOutput
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
@@ -113,8 +106,8 @@ fun NativeLivePlayer(client: FrigateClient, stream: String, state: LivePlayerSta
     // The view on screen sets the sound: a tile stays silent, the camera's own screen follows its button.
     LaunchedEffect(entry, state.muted) { entry.setMuted(state.muted) }
     Box(modifier) {
-        bridge?.let { LiveTexture(it, fill, Modifier.fillMaxSize()) }
-        LiveTexture(entry, fill, Modifier.fillMaxSize())
+        bridge?.let { PlayerTexture(it.exo, it.aspect, Modifier.fillMaxSize(), fill) }
+        PlayerTexture(entry.exo, entry.aspect, Modifier.fillMaxSize(), fill)
     }
 }
 
@@ -218,48 +211,6 @@ class LiveEntry internal constructor(internal val key: String, context: android.
     private var retries = 0
     private var stopped = false
 
-    /*
-     * The picture's surface. When a view goes away the player keeps drawing on its surface
-     * (whose frames then go nowhere) until the next view or the end of the player, rather than
-     * being told to let go of it: ExoPlayer waits on the main thread for that, up to 2 s per
-     * player, and a screen of tiles leaving at once made Android report the app as not responding.
-     */
-    private var output: Surface? = null
-    private var outputTexture: SurfaceTexture? = null
-    /** [outputTexture]'s view went away, so it is ours to release. */
-    private var ownsTexture = false
-
-    internal val textureListener = object : TextureView.SurfaceTextureListener {
-        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = attach(texture)
-        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
-        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
-        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-            if (texture !== outputTexture || stopped) return true
-            ownsTexture = true
-            return false
-        }
-    }
-
-    /** Draws on this view's surface from now on; a surface left by an earlier view is released. */
-    internal fun attach(texture: SurfaceTexture) {
-        if (stopped || texture === outputTexture) return
-        val oldSurface = output
-        val oldTexture = outputTexture.takeIf { ownsTexture }
-        output = Surface(texture)
-        outputTexture = texture
-        ownsTexture = false
-        exo.setVideoSurface(output)
-        oldSurface?.release()
-        oldTexture?.release()
-    }
-
-    private fun releaseOutput() {
-        output?.release()
-        if (ownsTexture) outputTexture?.release()
-        output = null
-        outputTexture = null
-        ownsTexture = false
-    }
     private var started = 0L
     private var stalledSince = 0L
 
@@ -359,8 +310,7 @@ class LiveEntry internal constructor(internal val key: String, context: android.
         stopped = true
         main.removeCallbacksAndMessages(null)
         exo.removeListener(listener)
-        exo.release()
-        releaseOutput()
+        exo.releaseWithOutput()
     }
 
     companion object {
@@ -390,37 +340,6 @@ class LiveEntry internal constructor(internal val key: String, context: android.
         /** `audioFailed`: without FLAC and Opus, which this device's decoders did not take. */
         fun request(audioFailed: Boolean) = if (audioFailed) aacOnly else full
     }
-}
-
-/** The video: fitted inside the frame, or (`fill`) covering it, cropped. */
-@Composable
-private fun LiveTexture(entry: LiveEntry, fill: Boolean, modifier: Modifier) {
-    val aspect = entry.aspect
-    Box(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        // A view of its own per player: a surface takes the pictures of one player only.
-        key(entry) {
-            // A view back on screen gets a new surface, and with it the picture again.
-            AndroidView(
-                factory = { c -> TextureView(c).also { it.surfaceTextureListener = entry.textureListener } },
-                modifier = when {
-                    aspect <= 0f -> Modifier.fillMaxSize()
-                    fill -> Modifier.cover(aspect)
-                    else -> Modifier.aspectRatio(aspect)
-                },
-            )
-        }
-    }
-}
-
-/** As large as needed to cover the frame at `aspect`, centred (the overflow is clipped). */
-private fun Modifier.cover(aspect: Float) = layout { measurable, constraints ->
-    val w = constraints.maxWidth
-    val h = constraints.maxHeight
-    var cw = w
-    var ch = (w / aspect).toInt()
-    if (ch < h) { ch = h; cw = (h * aspect).toInt() }
-    val placeable = measurable.measure(Constraints.fixed(cw, ch))
-    layout(w, h) { placeable.place((w - cw) / 2, (h - ch) / 2) }
 }
 
 /**

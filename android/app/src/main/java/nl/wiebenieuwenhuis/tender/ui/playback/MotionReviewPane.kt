@@ -16,6 +16,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import nl.wiebenieuwenhuis.tender.api.Format
 import java.util.Date
 import androidx.compose.foundation.background
@@ -48,10 +56,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -97,6 +103,7 @@ import nl.wiebenieuwenhuis.tender.ui.theme.Palette
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
+import nl.wiebenieuwenhuis.tender.ui.components.KeepScreenOn
 
 private const val BUCKET = 30.0
 
@@ -124,6 +131,7 @@ fun MotionReviewPane(
     /** Only these servers, by id (empty: all in Live's choice). */
     servers: Set<String> = emptySet(),
 ) {
+    KeepScreenOn()
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     // Tablet: larger previews, buttons and timeline. Not on a phone held sideways, nor in a window too low for it.
@@ -153,6 +161,13 @@ fun MotionReviewPane(
     val gridState = rememberLazyGridState()
     // Each preview is a video decoder, and a phone has only so many: only the cameras on screen run one.
     val visible by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() } }
+    /** A span being picked on the timeline to save, as on the recording screen. */
+    var clipRange by remember { mutableStateOf<ClipRange?>(null) }
+    /** Picked from one camera's menu: that camera only, so the gallery and Share too. Null: every camera. */
+    var clipCamId by remember { mutableStateOf<String?>(null) }
+    val exporter = remember { ClipExporter() }
+    var saveRequest by remember { mutableStateOf<SaveToFrigateRequest?>(null) }
+    val context = LocalContext.current
 
     DisposableEffect(Unit) { onDispose { previews.values.forEach { it.release() } } }
 
@@ -176,6 +191,47 @@ fun MotionReviewPane(
         }
         if (found < 0 || t - list[found].startTime >= BUCKET) return false
         return (list[found].motion ?: 0.0) > 0
+    }
+
+    /** Motion anywhere in `s..e` for one camera. */
+    fun hasMotion(id: String, s: Double, e: Double): Boolean =
+        activity[id]?.any { it.startTime + BUCKET > s && it.startTime < e && (it.motion ?: 0.0) > 0 } == true
+
+    fun startClip(cam: MotionCam?) {
+        playing = false
+        val s = max(rangeStart, wallTime - 30)
+        val e = min(rangeEnd, max(wallTime + 30, s + 60))
+        clipCamId = cam?.id
+        clipRange = ClipRange(s, max(e, s + ClipRange.MINIMUM))
+    }
+
+    fun endClip() {
+        clipRange = null
+        clipCamId = null
+        move(wallTime)
+    }
+
+    fun clamp(r: ClipRange): Pair<Double, Double> {
+        val s = max(r.start, rangeStart)
+        val e = minOf(r.end, rangeEnd, nowSeconds())
+        return s to max(e, s + 1)
+    }
+
+    /**
+     * Frigate's Export dialog for the span. From the bar: several cameras, those that moved in the
+     * span ticked. From one camera's menu (`only`): that camera.
+     */
+    fun exportSpan(conn: ServerConnection, r: ClipRange, only: MotionCam? = null) {
+        val client = conn.client ?: return
+        val (s, e) = clamp(r)
+        val shown = cams.filter { it.conn.id == conn.id }
+        val moved = shown.filter { hasMotion(it.id, s, e) }.map { it.camera.name }
+        val first = only?.camera ?: shown.firstOrNull { it.camera.name in moved }?.camera ?: shown.firstOrNull()?.camera ?: return
+        val all = conn.cameras.toMutableList()
+        for (cam in shown) if (all.none { it.name == cam.camera.name }) all.add(cam.camera)
+        saveRequest = SaveToFrigateRequest(client, first.name, s, e,
+            ClipExporter.exportName(first.name, first.displayName, s, null), all,
+            preselected = if (only == null) moved.toSet() else null)
     }
 
     val loadKey = cams.map { it.id } + "$periodStart-$end"
@@ -242,7 +298,12 @@ fun MotionReviewPane(
         return
     }
 
-    Row(modifier.fillMaxSize()) {
+    // Picking a span: its bar across the whole width, under the grid and the timeline.
+    val picking = clipRange
+    val servers = connections.filter { conn -> cams.any { it.conn.id == conn.id } }
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    Row(Modifier.weight(1f).fillMaxWidth()) {
         // The controls under the grid, so they never cover a camera's name.
         Column(Modifier.weight(1f).fillMaxHeight()) {
             LazyVerticalGrid(
@@ -254,8 +315,10 @@ fun MotionReviewPane(
                     val preview = previews[cam.id]
                     val active by remember(cam.id) { derivedStateOf { hasMotion(cam.id, wallTime) } }
                     val shape = RoundedCornerShape(12.dp)
-                    // As the web UI's camera options: Motion Search on this camera over the range shown.
+                    // As the web UI's camera options: Motion Search on this camera over the range shown;
+                    // and a span of this camera to save.
                     val canSearch = cam.conn.client?.servesMotionSearch == true
+                    val picked = clipCamId == cam.id
                     var menu by remember(cam.id) { mutableStateOf(false) }
                     val openSearch = {
                         menu = false
@@ -268,8 +331,13 @@ fun MotionReviewPane(
                             .aspectRatio(cam.camera.aspectRatio)
                             .clip(shape)
                             .background(Color.Black)
-                            .border(if (active) 3.dp else 1.dp, if (active) Palette.status.motion else MaterialTheme.colorScheme.outlineVariant, shape)
-                            .combinedClickable(onLongClick = if (canSearch) ({ menu = true }) else null) {
+                            .border(if (active || picked) 3.dp else 1.dp,
+                                when {
+                                    picked -> MaterialTheme.colorScheme.primary
+                                    active -> Palette.status.motion
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }, shape)
+                            .combinedClickable(onLongClick = { menu = true }) {
                                 val t = wallTime
                                 playing = false
                                 val day = Calendar.getInstance().apply {
@@ -294,7 +362,7 @@ fun MotionReviewPane(
                             Text(cam.camera.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                         }
-                        if (canSearch) Box(Modifier.align(Alignment.BottomEnd)) {
+                        Box(Modifier.align(Alignment.BottomEnd)) {
                             IconButton(onClick = { menu = true }, Modifier.size(44.dp)) {
                                 Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Filled.MoreVert, stringResource(R.string.motion_search_camera_options), Modifier.size(18.dp), tint = Color.White)
@@ -302,6 +370,11 @@ fun MotionReviewPane(
                             }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.playback_export_ellipsis)) },
+                                    leadingIcon = { Icon(Icons.Outlined.VideoLibrary, null) },
+                                    onClick = { menu = false; startClip(cam) },
+                                )
+                                if (canSearch) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.motion_search)) },
                                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                                     onClick = openSearch,
@@ -311,23 +384,26 @@ fun MotionReviewPane(
                     }
                 }
             }
-            // The same round buttons as the playback screens.
-            val size = if (wide) 56.dp else 44.dp
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OverlayButton(Icons.Filled.Replay10, stringResource(R.string.playback_back_10), size) { move(wallTime - 10) }
-                OverlayButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    stringResource(if (playing) R.string.playback_pause else R.string.playback_play), if (wide) 64.dp else 44.dp) {
-                    // At the end: start ten minutes back.
-                    if (!playing && wallTime >= rangeEnd - 5) move(rangeEnd - 600)
-                    playing = !playing
+            // The same bar as under the video on the recording screens, without sound (previews have
+            // none) and fast by default: this runs through hours of previews.
+            if (picking == null) ControlCard(Modifier.padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 16.dp else 12.dp, bottom = 10.dp)
+                .then(if (wide) Modifier.align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())) {
+                PlaybackBarButtons(
+                    playing = playing, rate = rate.toFloat(),
+                    onSkip = { move(wallTime + it) },
+                    onTogglePlay = {
+                        // At the end: start ten minutes back.
+                        if (!playing && wallTime >= rangeEnd - 5) move(rangeEnd - 600)
+                        playing = !playing
+                    },
+                    onRate = { rate = it.toDouble() },
+                    spread = !wide, gap = false, sound = false,
+                    rates = listOf(4f, 8f, 12f, 16f), rateTitle = { "${it.toInt()}x" },
+                ) {
+                    // Every camera's recordings over a span, to Frigate's exports.
+                    BarButton(Icons.Outlined.Download, stringResource(R.string.playback_export_ellipsis), !wide,
+                        enabled = !exporter.isWorking && cams.isNotEmpty()) { startClip(null) }
                 }
-                OverlayButton(Icons.Filled.Forward10, stringResource(R.string.playback_forward_10), size) { move(wallTime + 10) }
-                OverlayMenuButton("${rate.toInt()}x", stringResource(R.string.playback_speed), listOf(4.0, 8.0, 12.0, 16.0), rate,
-                    { "${it.toInt()}x" }, size) { rate = it }
             }
         }
         Box(
@@ -344,10 +420,62 @@ fun MotionReviewPane(
                 onScrubEnd = { t, _ -> move(t) },
                 modifier = Modifier.fillMaxSize(),
                 compact = !wide,
+                clipRange = clipRange, onClipChange = { clipRange = it },
+                clipBounds = rangeStart..max(rangeStart + 1, rangeEnd),
+                // A handle is moving: every preview shows its moment; the timeline stays where it is.
+                onClipMove = { t -> for ((id, p) in previews) if (id in visible) p.show(t) },
             )
             if (loading && combined.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     }
+    if (picking != null) {
+        val r = picking
+        ClipRangeBar(
+            r, exporter.isWorking, onCancel = ::endClip, onSaveLocal = {}, onSaveToFrigate = {}, onShare = {},
+            modifier = Modifier.padding(horizontal = if (wide) 16.dp else 12.dp, vertical = 10.dp)
+                .then(if (wide) Modifier.width(560.dp).align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())
+                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) { close ->
+            val cam = cams.firstOrNull { it.id == clipCamId }
+            if (cam != null) {
+                // One camera: to the gallery, to Frigate or to share.
+                val client = cam.conn.client
+                DropdownMenuItem(text = { Text(stringResource(R.string.playback_to_gallery)) },
+                    leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) }, onClick = {
+                        close()
+                        val (s, e) = clamp(r)
+                        if (client != null) AppModel.scope.launch { exporter.saveToGallery(client, cam.camera.name, s, e) }
+                        endClip()
+                    })
+                DropdownMenuItem(text = { Text(stringResource(R.string.playback_save_to_frigate)) },
+                    leadingIcon = { Icon(Icons.Outlined.Storage, null) },
+                    onClick = { close(); exportSpan(cam.conn, r, only = cam); endClip() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.review_share)) },
+                    leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = {
+                        close()
+                        val (s, e) = clamp(r)
+                        if (client != null) scope.launch { exporter.share(context, client, cam.camera.name, s, e) }
+                        endClip()
+                    })
+            } else {
+                // Every camera: Frigate's Export dialog, per server.
+                servers.forEachIndexed { i, conn ->
+                    if (servers.size > 1) {
+                        if (i > 0) HorizontalDivider()
+                        Text(conn.server.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.playback_save_to_frigate)) },
+                        leadingIcon = { Icon(Icons.Outlined.Storage, null) },
+                        onClick = { close(); exportSpan(conn, r); endClip() })
+                }
+            }
+        }
+    }
+    }
+    ExportToast(exporter, Modifier.align(Alignment.TopCenter))
+    }
+    saveRequest?.let { SaveToFrigateSheet(it, exporter) { saveRequest = null } }
 }
 
 /**

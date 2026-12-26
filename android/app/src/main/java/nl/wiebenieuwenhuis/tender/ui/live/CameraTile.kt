@@ -29,11 +29,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +91,7 @@ fun CameraTile(conn: ServerConnection, camera: CameraConfig, modifier: Modifier 
     val detectOff = online && !conn.isDetectEnabled(camera)
     val recordOff = online && conn.isRecordSwitchedOff(camera)
     var autoLiveOn by remember { mutableStateOf(false) }
+    var livePlaying by remember(conn.id, camera.name) { mutableStateOf(false) }
     var widthPx by remember { mutableIntStateOf(0) }
 
     // Automatic live view: go live on activity and stay live a little after it ends.
@@ -118,11 +121,15 @@ fun CameraTile(conn: ServerConnection, camera: CameraConfig, modifier: Modifier 
                 if (client != null) {
                     val factor = if (AppModel.isExpensiveNetwork) 2.5 else 1.0
                     val refresh = if (online) ((if (objects.isEmpty()) 6 else 2) * factor * 1000).toLong() else 0L
+                    val liveStream = tileStream(conn, camera, widthPx)?.takeIf {
+                        online && (wall || AppModel.showsLiveGrid || (AppModel.autoLive && autoLiveOn))
+                    }
                     RefreshingImage(client.latestImageUrl(camera.name, 270), refresh, Modifier.fillMaxSize().alpha(if (online) 1f else 0.4f),
-                        contentScale = if (fits) ContentScale.Fit else ContentScale.Crop)
-                    val stream = tileStream(conn, camera, widthPx)
-                    if (online && stream != null && (wall || AppModel.showsLiveGrid || (AppModel.autoLive && autoLiveOn))) {
-                        TileLivePlayer(conn, client, camera, stream.name, Modifier.fillMaxSize(), fill = !fits)
+                        contentScale = if (fits) ContentScale.Fit else ContentScale.Crop,
+                        paused = liveStream != null && livePlaying)
+                    if (liveStream != null) {
+                        TileLivePlayer(conn, client, camera, liveStream.name, Modifier.fillMaxSize(), fill = !fits,
+                            onPlayingChange = { livePlaying = it })
                     }
                 }
             }
@@ -188,15 +195,21 @@ private fun tileStream(conn: ServerConnection, camera: CameraConfig, widthPx: In
 /** Live video for a tile, muted unless its sound was turned on in the tile menu; the picture underneath
  *  stays visible until the video plays. */
 @Composable
-fun TileLivePlayer(conn: ServerConnection, client: FrigateClient, camera: CameraConfig, stream: String, modifier: Modifier = Modifier, fill: Boolean = true) {
+fun TileLivePlayer(
+    conn: ServerConnection, client: FrigateClient, camera: CameraConfig, stream: String,
+    modifier: Modifier = Modifier, fill: Boolean = true, onPlayingChange: (Boolean) -> Unit = {},
+) {
     // MSE, unless another type was picked for the camera in its live view (an H.265 stream that
     // only plays over WebRTC, say).
     val mode = LiveMode.saved(conn.id, camera.name).takeIf { it != LiveMode.Auto } ?: LiveMode.Mse
     val sound = AppModel.hasTileSound(conn.id, camera.name)
     val state = remember(stream, mode) { LivePlayerState(stream, mode, muted = !sound) }
+    val playingChange by rememberUpdatedState(onPlayingChange)
     LaunchedEffect(state, sound) { if (state.muted == sound) state.setMutedNow(!sound) }
     // A stream this device cannot decode is remembered; the tile then picks another one (tileStream).
     LaunchedEffect(state.mseInfo) { state.mseInfo?.let { StreamSupport.check(conn.id, stream, it) } }
+    LaunchedEffect(state, state.playing) { playingChange(state.playing) }
+    DisposableEffect(Unit) { onDispose { playingChange(false) } }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     state.suspended = !lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     LivePlayerView(client, camera.name, state, modifier.alpha(if (state.playing) 1f else 0f), fill = fill)

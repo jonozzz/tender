@@ -21,8 +21,8 @@ struct ReviewFilterBar: View {
     @Binding var filter: ReviewFilter
     /// Items used to offer the labels and zones that actually occur.
     let reviews: [ReviewItem]
-    /// Zones configured on the camera, offered even when nothing happened there yet.
-    var zones: [String] = []
+    /// The items' camera: its zones are offered even when nothing happened there yet.
+    let camera: CameraConfig?
 
     private var labelOptions: [String] {
         var set = Set(reviews.flatMap(\.labels))
@@ -32,10 +32,12 @@ struct ReviewFilterBar: View {
 
     private var zoneOptions: [String] {
         var set = Set(reviews.flatMap { $0.data.zones ?? [] })
-        set.formUnion(zones)
+        set.formUnion(camera?.zones?.keys.map { $0 } ?? [])
         set.formUnion(filter.zones)
-        return set.sorted()
+        return set.sorted { zoneName($0).localizedStandardCompare(zoneName($1)) == .orderedAscending }
     }
+
+    private func zoneName(_ zone: String) -> String { camera?.zoneName(zone) ?? FrigateFormat.prettyName(zone) }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -61,10 +63,10 @@ struct ReviewFilterBar: View {
                 Menu {
                     option(L("All zones"), filter.zones.isEmpty) { filter.zones = [] }
                     ForEach(zoneOptions, id: \.self) { z in
-                        option(FrigateFormat.prettyName(z), filter.zones.contains(z)) { toggle(&filter.zones, z) }
+                        option(zoneName(z), filter.zones.contains(z)) { toggle(&filter.zones, z) }
                     }
                 } label: {
-                    Chip(title: filter.zones.isEmpty ? L("Zones") : filter.zones.map(FrigateFormat.prettyName).sorted().joined(separator: ", "),
+                    Chip(title: filter.zones.isEmpty ? L("Zones") : filter.zones.map(zoneName).sorted().joined(separator: ", "),
                          outlined: !filter.zones.isEmpty, trailingChevron: true)
                 }
                 .disabled(zoneOptions.isEmpty)

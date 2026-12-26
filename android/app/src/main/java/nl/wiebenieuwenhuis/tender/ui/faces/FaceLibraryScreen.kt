@@ -74,6 +74,7 @@ import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.ClassificationAttempt
 import nl.wiebenieuwenhuis.tender.api.ClassificationNames
 import nl.wiebenieuwenhuis.tender.api.FrigateClient
+import nl.wiebenieuwenhuis.tender.api.FrigateException
 import nl.wiebenieuwenhuis.tender.api.L
 import nl.wiebenieuwenhuis.tender.api.createFace
 import nl.wiebenieuwenhuis.tender.api.deleteFaces
@@ -468,7 +469,7 @@ fun FaceLibraryScreen(showsBack: Boolean = true) {
             onDismiss = { opened = null },
             onDone = { message ->
                 opened = null
-                if (message != null) notice = message
+                notice = message
                 scope.launch { load() }
             },
         )
@@ -556,7 +557,14 @@ private fun FaceSheet(
     suspend fun assign(name: String) {
         val cl = client ?: return
         for (file in target.files.filter { it in picked }) {
-            if (target.name != null) cl.reclassifyFace(file, target.name, name) else cl.trainFace(file, name)
+            if (target.name != null) {
+                cl.reclassifyFace(file, target.name, name)
+            } else {
+                try { cl.trainFace(file, name) } catch (e: FrigateException.Http) {
+                    // Already moved (a second tap, or Frigate pruned it): nothing left to do for this one.
+                    if (e.code != 404) throw e
+                }
+            }
         }
         // Frigate moves a trained try into the name's images; the tries not ticked stay, as on its page.
         onDone(L(if (target.name == null) R.string.faces_trained else R.string.faces_reclassified))

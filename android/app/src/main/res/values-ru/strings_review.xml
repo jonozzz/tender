@@ -3,6 +3,7 @@
 <resources>
     <string name="review_title">Обзор</string>
     <string name="review_mark_all_reviewed">Пометить просмотренными</string>
+    <string name="review_list">Список</string>
     <string name="review_alerts">Тревоги</string>
     <string name="review_detections">Обнаружения</string>
     <string name="review_motion">Движение</string>
@@ -96,11 +97,7 @@
     <string name="review_show_snapshot">Показать снимок</string>
     <string name="review_play_from">Воспроизвести с %1$s</string>
     <string name="review_play">Воспроизвести</string>
-    <string name="review_pause">Пауза</string>
-    <string name="review_back_10">Назад на 10 секунд</string>
-    <string name="review_forward_10">Вперёд на 10 секунд</string>
     <string name="review_full_screen">Полноэкранный режим</string>
-    <string name="review_exit_full_screen">Выйти из полноэкранного режима</string>
     <string name="review_lc_detected">Обнаружение: %1$s</string>
     <string name="review_lc_entered_zone">Вход в зону: %1$s</string>
     <string name="review_lc_entered">Вход в %2$s: %1$s</string>

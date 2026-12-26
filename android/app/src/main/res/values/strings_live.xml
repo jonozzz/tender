@@ -2,6 +2,8 @@
 <resources>
     <string name="detect_and_record_off">Detect and record off</string>
     <string name="detect_off">Detect off</string>
+    <string name="not_recording">Not recording</string>
+    <string name="switch_detection_on">Switch detection on</string>
     <string name="recording_off">Recording off</string>
     <string name="now">Now</string>
     <string name="all">All</string>
@@ -62,7 +64,6 @@
     <string name="record">Record</string>
     <string name="ptz">PTZ</string>
     <string name="fullscreen">Fullscreen</string>
-    <string name="exit_fullscreen">Exit full screen</string>
     <string name="microphone_failed">The microphone could not be used (%1$s).</string>
     <string name="no_activity_today">No activity today</string>
     <string name="today_failed">Couldn\'t load today\'s activity</string>
@@ -79,6 +80,15 @@
     <string name="switch_on">Switch on</string>
     <string name="pan_tilt_zoom">Pan, tilt and zoom</string>
     <string name="zoom">Zoom</string>
+    <string name="ptz_move_up">Move up</string>
+    <string name="ptz_move_down">Move down</string>
+    <string name="ptz_move_left">Move left</string>
+    <string name="ptz_move_right">Move right</string>
+    <string name="ptz_pan_and_tilt">Pan and tilt</string>
+    <string name="ptz_zoom_in">Zoom in</string>
+    <string name="ptz_zoom_out">Zoom out</string>
+    <string name="ptz_focus_in">Focus in</string>
+    <string name="ptz_focus_out">Focus out</string>
     <string name="debug_bbox">Bounding boxes</string>
     <string name="debug_bbox_info">Show bounding boxes around tracked objects</string>
     <string name="debug_timestamp">Timestamp</string>
@@ -106,6 +116,15 @@
     <string name="switch_recording_on">Switch recording on</string>
     <string name="local_network_off">Local network access is off</string>
     <string name="local_network_off_info">No connection to %1$s on your home network. Allow Nearby devices for Tender in Settings.</string>
+    <string name="arrange">Arrange</string>
+    <string name="arrange_cameras">Arrange cameras</string>
+    <string name="reset">Reset</string>
+    <string name="reset_arrangement">Reset arrangement?</string>
+    <string name="reset_arrangement_message">The cameras go back to Frigate\'s order and their automatic size, on this device only.</string>
+    <string name="arrange_hint">Drag a camera to move it. Drag its corner to change its size.</string>
+    <string name="arrange_hint_order">Drag a camera to move it.</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
     <string name="tile_size">Tile size</string>
     <string name="tile_size_small">Small</string>
     <string name="tile_size_wide">Wide</string>

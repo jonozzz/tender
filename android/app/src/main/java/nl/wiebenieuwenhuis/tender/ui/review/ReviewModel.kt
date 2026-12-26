@@ -23,6 +23,17 @@ import nl.wiebenieuwenhuis.tender.app.ServerConnection
 import java.util.Calendar
 import kotlin.coroutines.cancellation.CancellationException
 
+/** Phones: Review as a list, or as pictures two per row (#73). Kept between launches. Tablets always show a grid. */
+object ReviewPrefs {
+    var grid by mutableStateOf(Prefs.bool("reviewGrid", false))
+        private set
+
+    fun toggleGrid() {
+        grid = !grid
+        Prefs.setBool("reviewGrid", grid)
+    }
+}
+
 /** The period Review shows: like Frigate, the last 24 hours by default, or one day (local midnight, epoch ms). */
 sealed class ReviewRange {
     data object Last24Hours : ReviewRange()

@@ -61,6 +61,20 @@ struct FrigateApp: App {
     }
 }
 
+/// iOS 26 and later: the tab bar shrinks to the open tab's icon while scrolling down, and comes
+/// back at the top of the list or on a tap, so a list of cameras or events has more of the screen.
+/// All of it is the system's own: bringing the bar back on any scroll up was tried and dropped, as
+/// the system has no animation for it.
+private struct MinimizingTabBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -97,6 +111,7 @@ struct RootView: View {
                         .tabItem { Label("More", systemImage: "ellipsis") }
                         .tag(AppModel.Tab.more)
                 }
+                .modifier(MinimizingTabBar())
                 // Links and menus may ask for one of those directly: open it inside More.
                 .onChange(of: model.tab, initial: true) { _, tab in
                     let route: MoreRoute? = switch tab {

@@ -695,7 +695,7 @@ struct ZonesMasksView: View {
         func add(_ node: Any?, _ kind: Shape.Kind, label: String? = nil) {
             for (name, value) in (node as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
                 guard let item = value as? [String: Any] else { continue }
-                let title = (item["friendly_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? FrigateFormat.prettyName(name)
+                let title = FrigateNames.friendly(item["friendly_name"] as? String, name)
                 out.append(Shape(kind: kind, name: name, title: title, points: Self.points(item["coordinates"], size: size),
                                  enabled: item["enabled"] as? Bool ?? true, objects: item["objects"] as? [String] ?? [],
                                  inertia: (item["inertia"] as? NSNumber)?.doubleValue ?? 3,
@@ -832,6 +832,8 @@ struct CameraOrderView: View {
         do {
             try await client.setConfig(["cameras": data], requiresRestart: false, updateTopic: nil)
             await conn.refresh(reloadConfig: true)
+            // The order set here is the one to show, not one arranged in Live before.
+            model.setTileOrder(nil, server: serverID, group: nil)
             closePresented(dismiss)
         } catch { errorMessage = error.localizedDescription }
     }
@@ -1289,7 +1291,7 @@ struct AddUserSheet: View {
                 Button("Cancel") { closePresented(dismiss) }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(PromptButtonStyle(primary: false))
-                Button("Add", action: onAdd)
+                Button("Add") { onAdd(); closePresented(dismiss) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(PromptButtonStyle(primary: true))
                     .disabled(!ready)

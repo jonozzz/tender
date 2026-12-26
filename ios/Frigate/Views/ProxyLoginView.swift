@@ -21,7 +21,7 @@ struct ProxyLoginView: View {
         NavigationStack {
             LoginWebView(serverID: serverID, address: address, choice: choice, page: page) {
                 done(true)
-                dismiss()
+                closePresented(dismiss)
             }
             .ignoresSafeArea(edges: .bottom)
             .overlay {
@@ -35,7 +35,7 @@ struct ProxyLoginView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { done(false); dismiss() }.plainBarButton()
+                    Button("Cancel") { done(false); closePresented(dismiss) }.plainBarButton()
                 }
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {

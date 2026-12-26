@@ -12,6 +12,8 @@ struct PlaybackDetailList: View {
     let annotationOffset: Double
     let client: FrigateClient?
     let serverID: UUID
+    /// Names the zones in the lifecycle rows.
+    let camera: CameraConfig?
     let actions: ReviewActions
     var compact = false
     /// Plays from a moment in recording time.
@@ -36,7 +38,7 @@ struct PlaybackDetailList: View {
                         PlaybackDetailCard(review: r, open: open, loading: pendingID == r.id, playing: playingID == r.id,
                                            data: data,
                                            highlight: open ? data?.entryIndex(at: wallTime - annotationOffset) : nil,
-                                           compact: compact, client: client,
+                                           compact: compact, client: client, camera: camera,
                                            onHeader: { tapHeader(r, proxy: proxy) },
                                            onEntry: { onJump($0 + annotationOffset - 1) })
                             .equatable()
@@ -145,12 +147,13 @@ private struct PlaybackDetailCard: View, Equatable {
     let highlight: Int?
     let compact: Bool
     let client: FrigateClient?
+    let camera: CameraConfig?
     let onHeader: () -> Void
     let onEntry: (Double) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
         a.review == b.review && a.open == b.open && a.loading == b.loading && a.playing == b.playing && a.data == b.data
-            && a.highlight == b.highlight && a.compact == b.compact
+            && a.highlight == b.highlight && a.compact == b.compact && (a.camera == nil) == (b.camera == nil)
     }
 
     var body: some View {
@@ -212,7 +215,7 @@ private struct PlaybackDetailCard: View, Equatable {
                             let lit = highlight.map { data.entries[$0] == e } ?? false
                             Button { onEntry(e.timestamp) } label: {
                                 HStack(spacing: 8) {
-                                    Text(e.description).font(.system(size: 13)).lineLimit(2)
+                                    Text(e.description(camera: camera)).font(.system(size: 13)).lineLimit(2)
                                     Spacer(minLength: 6)
                                     Text(FrigateFormat.time(Date(timeIntervalSince1970: e.timestamp), seconds: true))
                                         .font(.system(size: 12).monospacedDigit())

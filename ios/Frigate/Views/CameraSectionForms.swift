@@ -5,7 +5,6 @@ import SwiftUI
 
 enum CameraSections {
     private static let label: (String) -> String = { FrigateFormat.labelName($0).capitalizedFirst }
-    private static let zoneName: (String) -> String = { FrigateFormat.prettyName($0) }
 
     /// When a camera shows in Birdseye. Frigate 0.18 has one mode; later versions a list of activities.
     private static func birdseyeMode(_ config: [String: Any]) -> ConfigField {
@@ -99,7 +98,7 @@ enum CameraSections {
                     ConfigField(path: "autotracking.track", title: L("Track"),
                                 kind: .labels(options: ServerSections.objectLabels(config), display: label), shownWhen: on),
                     ConfigField(path: "autotracking.required_zones", title: L("Start in zones"),
-                                kind: .labels(options: zones, display: zoneName),
+                                kind: .labels(options: zones, display: ServerSections.zoneName(config, camera: camera)),
                                 footer: zones.isEmpty ? L("Autotracking needs a zone to start in: add one under Zones and masks.")
                                                       : L("Following starts once an object enters one of these zones."),
                                 shownWhen: on),

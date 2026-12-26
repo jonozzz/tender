@@ -210,7 +210,6 @@ object ServerSections {
         camera?.let { config["cameras"][it]["zones"].obj()?.keys?.toList() } ?: emptyList()
 
     private val label: (String) -> String = { Format.labelName(it) }
-    private val zoneName: (String) -> String = { Format.prettyName(it) }
 
     // Frigate sets no upper limit on keeping days or post-capture seconds: only a large sane maximum here.
     private fun days(path: String, title: String, default: Double? = null, max: Double = 36_500.0) =
@@ -293,9 +292,9 @@ object ServerSections {
             val detections = mutableListOf(ConfigField("detections.enabled", L(R.string.settings_detections), FieldKind.Toggle))
             val zones = zones(config, camera)
             if (zones.isNotEmpty()) {
-                alerts.add(ConfigField("alerts.required_zones", L(R.string.settings_only_in_zones), FieldKind.Labels(zones, zoneName),
+                alerts.add(ConfigField("alerts.required_zones", L(R.string.settings_only_in_zones), FieldKind.Labels(zones) { Format.zoneName(config, camera, it) },
                     footer = L(R.string.settings_zones_footer), shownWhen = "alerts.enabled"))
-                detections.add(ConfigField("detections.required_zones", L(R.string.settings_only_in_zones), FieldKind.Labels(zones, zoneName),
+                detections.add(ConfigField("detections.required_zones", L(R.string.settings_only_in_zones), FieldKind.Labels(zones) { Format.zoneName(config, camera, it) },
                     shownWhen = "detections.enabled"))
             }
             listOf(ConfigGroup(L(R.string.settings_alerts), alerts), ConfigGroup(L(R.string.settings_detections), detections))

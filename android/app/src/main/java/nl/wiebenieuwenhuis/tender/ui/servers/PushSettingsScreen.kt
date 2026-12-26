@@ -151,10 +151,10 @@ private fun ServerPushCard(conn: ServerConnection, onToggle: (Boolean) -> Unit, 
             Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
-        if (on && PushManager.needsRestart[id] == true) {
+        if (on && PushManager.needsRestart(id)) {
             Text(stringResource(R.string.push_restart_note), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-            TextButton(onClick = onRestart, enabled = !busy, modifier = Modifier.padding(horizontal = 4.dp)) {
+            TextButton(onClick = onRestart, enabled = !busy && conn.client != null, modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(stringResource(R.string.settings_restart_frigate))
             }
         } else if (on) {

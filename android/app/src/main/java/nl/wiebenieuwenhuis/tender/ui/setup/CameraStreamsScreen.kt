@@ -147,7 +147,7 @@ private fun parseStreams(raw: JsonObject, config: JsonObject, yaml: String, came
     val users = mutableMapOf<String, MutableList<String>>()
     for ((name, other) in cameras) {
         if (name == camera) continue
-        val title = other["friendly_name"].str() ?: Format.prettyName(name)
+        val title = other["friendly_name"].str()?.takeIf { it.isNotBlank() } ?: Format.prettyName(name)
         val names = mutableSetOf<String>()
         for (input in other["ffmpeg"]["inputs"].arr() ?: emptyList()) {
             input["path"].str()?.let { StreamAddress.restreamName(it) }?.let { names.add(it) }

@@ -76,9 +76,10 @@ its image loader and the web views that play live video.
 
 ## Notifications
 
-As in the iOS app, there are no push notifications: Frigate sends Web Push, which only browsers
-receive, and Tender has no relay server of its own. The camera menus can pause and resume
-Frigate's own notifications per camera, as Frigate's web UI does.
+Frigate's own notifications arrive as native push notifications, as in the iOS app, through the
+Tender relay — see [Push notifications](../README.md#push-notifications) in the README. A
+notification names its camera and zones by their friendly names, as in Frigate. The camera menus
+can pause and resume Frigate's notifications per camera, as Frigate's web UI does.
 
 ## Project layout
 

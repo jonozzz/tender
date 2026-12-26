@@ -94,6 +94,8 @@ data class SaveToFrigateRequest(
     val end: Double,
     val name: String,
     val cameras: List<CameraConfig> = emptyList(),
+    /** Starts with several cameras, these ones ticked (motion review: those that moved in the span). */
+    val preselected: Set<String>? = null,
 )
 
 private const val NEW_CASE = "\u0001new"
@@ -114,10 +116,15 @@ fun SaveToFrigateSheet(request: SaveToFrigateRequest, exporter: ClipExporter, on
     var newCase by remember { mutableStateOf("") }
     var start by remember { mutableDoubleStateOf(request.start) }
     var end by remember { mutableDoubleStateOf(request.end) }
-    var multi by remember { mutableStateOf(false) }
-    val selected = remember { mutableStateMapOf(request.camera to true) }
-    /** Picked by hand: no longer follows what was active in the span. */
-    var touched by remember { mutableStateOf(false) }
+    val several = request.preselected != null && client.servesCases && request.cameras.size > 1
+    var multi by remember { mutableStateOf(several) }
+    val selected = remember {
+        val ticked = request.preselected.orEmpty()
+        if (several && ticked.isNotEmpty()) mutableStateMapOf(*ticked.map { it to true }.toTypedArray())
+        else mutableStateMapOf(request.camera to true)
+    }
+    /** Picked by hand (or by the caller): no longer follows what was active in the span. */
+    var touched by remember { mutableStateOf(several) }
     var activity by remember { mutableStateOf<Map<String, CamActivity>>(emptyMap()) }
     var loadingActivity by remember { mutableStateOf(false) }
     /** Which stream to export, for cameras that record their sub stream (Frigate 0.19). */

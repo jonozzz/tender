@@ -598,6 +598,26 @@ struct HeaderTextLabel: View {
     }
 }
 
+/// The title in the middle of a screen's top bar, as on the playback screen: the name, and a
+/// second line (a date, a server) under it. One line each, cut short before the round buttons.
+struct HeaderTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.textSecondary)
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .multilineTextAlignment(.center)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A button in a screen's top bar beside the back button: the same raised square on iPad and
 /// Mac, a bare icon on the phone.
 struct HeaderIconLabel: View {
@@ -828,6 +848,22 @@ func closePresented(_ dismiss: DismissAction) {
     }
     #endif
     dismiss()
+}
+
+/// Waits until a sheet that is closing (a text prompt) is gone, so `closePresented` right after it
+/// reaches the sheet below. Only needed on the Mac; elsewhere it returns at once.
+@MainActor
+func presentedSettled() async {
+    #if targetEnvironment(macCatalyst)
+    for _ in 0..<20 {
+        var top = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .first
+        while let next = top?.presentedViewController { top = next }
+        guard top?.isBeingDismissed == true else { return }
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    #endif
 }
 
 /// The Mac window's own full screen (green button). Catalyst has no API for it, so it goes

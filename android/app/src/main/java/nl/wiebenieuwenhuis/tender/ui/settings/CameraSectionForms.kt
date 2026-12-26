@@ -11,7 +11,6 @@ import nl.wiebenieuwenhuis.tender.api.get
 
 object CameraSections {
     private val label: (String) -> String = { Format.labelName(it) }
-    private val zoneName: (String) -> String = { Format.prettyName(it) }
 
     /** When a camera shows in Birdseye. Frigate 0.18 has one mode; later versions a list of activities. */
     private fun birdseyeMode(config: JsonObject): ConfigField {
@@ -88,7 +87,7 @@ object CameraSections {
                 ConfigGroup(L(R.string.cam_autotracking), listOf(
                     ConfigField(on, L(R.string.cam_autotracking), FieldKind.Toggle, footer = L(R.string.cam_autotracking_footer)),
                     ConfigField("autotracking.track", L(R.string.settings_track), FieldKind.Labels(ServerSections.objectLabels(config), label), shownWhen = on),
-                    ConfigField("autotracking.required_zones", L(R.string.cam_start_zones), FieldKind.Labels(zones, zoneName),
+                    ConfigField("autotracking.required_zones", L(R.string.cam_start_zones), FieldKind.Labels(zones) { Format.zoneName(config, camera, it) },
                         footer = L(if (zones.isEmpty()) R.string.cam_start_zones_none else R.string.cam_start_zones_footer), shownWhen = on),
                     ConfigField("autotracking.zooming", L(R.string.zoom), FieldKind.Choice(listOf(
                         "disabled" to L(R.string.settings_off), "absolute" to L(R.string.cam_absolute), "relative" to L(R.string.cam_relative))),

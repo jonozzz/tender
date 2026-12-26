@@ -1132,5 +1132,6 @@ struct DeleteCameraSheet: View {
         }
         await conn.refresh(reloadConfig: true)
         onDeleted()
+        closePresented(dismiss)
     }
 }

@@ -64,14 +64,14 @@ fun LiveSettingsScreen() {
                     RowDivider()
                     SwitchRow(stringResource(R.string.tile_whole_picture), AppModel.tileWholePicture, { AppModel.updateTileWholePicture(it) },
                         subtitle = stringResource(R.string.tile_whole_picture_info))
+                    RowDivider()
+                    SwitchRow(stringResource(R.string.live_labels), AppModel.liveLabels, { AppModel.updateLiveLabels(it) },
+                        subtitle = stringResource(R.string.live_labels_info))
                 }
                 SectionLabel(stringResource(R.string.live_video), Modifier.padding(top = 14.dp))
                 SectionCard {
-                    SwitchRow(stringResource(R.string.live_labels), AppModel.liveLabels, { AppModel.updateLiveLabels(it) },
-                        subtitle = stringResource(R.string.live_labels_info))
-                    RowDivider()
-                    SwitchRow(stringResource(R.string.keep_screen_on), AppModel.keepScreenOn, { AppModel.updateKeepScreenOn(it) },
-                        subtitle = stringResource(R.string.keep_screen_on_info))
+                    SwitchRow(stringResource(R.string.auto_pip), AppModel.autoPip, { AppModel.updateAutoPip(it) },
+                        subtitle = stringResource(R.string.auto_pip_info))
                 }
                 SectionLabel(stringResource(R.string.alerts), Modifier.padding(top = 14.dp))
                 SectionCard {

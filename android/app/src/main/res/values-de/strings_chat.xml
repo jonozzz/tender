@@ -23,4 +23,13 @@
     <string name="chat_approved">Genehmigt</string>
     <string name="chat_rejected">Abgelehnt</string>
     <string name="chat_pending_placeholder">Genehmige oder lehne die offene Aktion ab, um fortzufahren</string>
+    <string name="chat_attachment_label">%1$s auf %2$s</string>
+    <string name="chat_remove_attachment">Anhang entfernen</string>
+    <string name="chat_open_in_explore">In Erkunden öffnen</string>
+    <string name="chat_reply_similar">Ähnliche Sichtungen finden</string>
+    <string name="chat_reply_similar_text">Finde ähnliche Sichtungen.</string>
+    <string name="chat_reply_more">Erzähl mir mehr darüber</string>
+    <string name="chat_reply_more_text">Erzähl mir mehr darüber.</string>
+    <string name="chat_reply_when">Wann wurde es sonst noch gesehen?</string>
+    <string name="chat_reply_when_text">Wann gab es das sonst noch?</string>
 </resources>

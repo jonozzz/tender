@@ -243,6 +243,11 @@ struct CameraGroupEditor: View {
             do {
                 try await client.setConfig(["camera_groups": groups], requiresRestart: false, updateTopic: nil)
                 await conn.refresh(reloadConfig: true)
+                if let old = target.name, old != newName { model.renameArrangement(server: conn.server.id, from: old, to: newName) }
+                // A new order set here is the one to show, not one arranged in Live before.
+                if let was = had?.cameras, was.filter(members.contains) != members.filter(was.contains) {
+                    model.setTileOrder(nil, server: conn.server.id, group: newName)
+                }
             } catch {
                 errorMessage = L("\(conn.server.name): \(error.localizedDescription)")
                 return

@@ -135,9 +135,9 @@ of them.
 | Screen | What it does |
 | --- | --- |
 | Live | Camera grid with refreshing snapshots, live objects and last activity from Frigate's websocket; red outline while an object moves and a dot for motion, automatic live view on activity, recent alerts as looping clips at the top (like Frigate's web UI); one or two columns |
-| Camera groups | Frigate's camera groups with its Lucide icons; one group can span all your servers (same name and icon on each); add, edit and delete, and drag its cameras into your own order; per group a size for each tile (small, wide, tall or large, from the tile's menu, kept on the device); "Now active" shows the cameras where something moves, for as long as Birdseye's inactivity threshold |
-| Camera | Live stream through go2rtc (MSE, with WebRTC and MJPEG as fallbacks), audio, two-way talk for cameras with a speaker, snapshot, manual recording, PTZ (ONVIF cameras), full screen, Frigate's switches, today's events, debug view (boxes, zones, masks, motion, regions, object list) |
-| Review | Alerts and detections across servers, as a grid with a timeline on iPad, Mac and tablets; filter by camera, label, zone, unreviewed and date (last 24 hours by default); mark reviewed; GenAI summaries with threat level |
+| Camera groups | Frigate's camera groups with its Lucide icons; one group can span all your servers (same name and icon on each); add, edit and delete, and drag its cameras into your own order; arrange the grid yourself per group: drag a camera to move it, drag its corner to make it small, wide, tall or large (Arrange cameras in the tile's menu, kept on the device); "Now active" shows the cameras where something moves, for as long as Birdseye's inactivity threshold |
+| Camera | Live stream through go2rtc (MSE, with WebRTC and MJPEG as fallbacks), audio, two-way talk for cameras with a speaker, snapshot, manual recording, PTZ (ONVIF cameras; also with the arrow keys, + and -, and 1 to 9 for the presets), full screen, Frigate's switches, today's events, debug view (boxes, zones, masks, motion, regions, object list) |
+| Review | Alerts and detections across servers, as a grid with a timeline on iPad, Mac and tablets, as a list or two per row on phones; filter by camera, label, zone, unreviewed and date (last 24 hours by default); mark reviewed; GenAI summaries with threat level |
 | Motion | Every camera's preview at one moment with a motion timeline beside them; drag or play fast (4× to 16×), cameras with motion get a border, tap one to open its recording there; Motion Search (Frigate 0.18, also from playback): draw a region on a camera, pick a time range and jump to each moment it changed |
 | Event | Clip playback with the event range highlighted, score, zones, object lifecycle, AI analysis, save to Frigate or the device, share, delete |
 | Explore | Tracked objects per label (like Frigate's Explore page), one search field for semantic search and license plates, Find similar, two or three tiles per row in the grid on phones, filters by camera, label, zone, sub label and date, object details with snapshot, lifecycle and GenAI description (edit, regenerate) |
@@ -145,7 +145,7 @@ of them.
 | Exports | Frigate's exports and cases: play, share, save, rename, move between cases, delete |
 | Face Library | Recent recognitions and known faces: train, reclassify, upload, rename, delete |
 | Classification | Frigate's custom classification models: examples, training and the new-model wizard |
-| Notifications | Frigate's own notifications as native push notifications (iPhone, iPad and Android), switched on per server: the camera, what it saw, who and the zones, in your language, with a thumbnail; a newer notification for the same review replaces the earlier one, and tapping one opens it. A sound of your choice tells them apart from other notifications. Frigate's notifications can also be paused and resumed per camera |
+| Notifications | Frigate's own notifications as native push notifications (iPhone, iPad and Android), switched on per server: the camera and its zones (by their friendly names, as in Frigate), what it saw and who, in your language, with a thumbnail; a newer notification for the same review replaces the earlier one, and tapping one opens it. A sound of your choice tells them apart from other notifications. Frigate's notifications can also be paused and resumed per camera |
 | Chat | Ask Frigate's GenAI chat about your cameras and events, with streamed answers (when a server has a GenAI provider with the chat role, Frigate 0.18+) |
 | Settings | Servers (add, edit, remove, reorder; login, a remote address, a client certificate and custom headers), Live settings, and per server Frigate's own settings: cameras, record, detect, objects, motion, review, audio, enrichments, profiles, users, zones and masks (with an editor), streams, camera address, add-camera wizard, system status and logs, config editor, Frigate's web interface, restart |
 | Android TV | Runs on Android TV with the remote: Live as a camera wall that fills the screen when you leave the remote alone, panels instead of menus, hold OK for more on a card, horizontal timelines, and the screen stays on while Live plays |
@@ -229,6 +229,11 @@ Frigate 0.18 only sends to a public HTTPS address on port 443, needs an email ad
 notification settings and reads new registrations when it starts; the app sets the email and
 Frigate's notifications up and offers the restart.
 
+A notification names its camera and zones as Frigate does: the `friendly_name` from the config
+(`cameras.<camera>.friendly_name` and `cameras.<camera>.zones.<zone>.friendly_name`), falling
+back to the name tidied up (`side_yard` becomes "Side Yard"). The names are resolved when the app
+makes or refreshes the subscription and stored with it.
+
 ## Not yet implemented
 
 - Push notifications on the Mac.
@@ -278,6 +283,15 @@ Play Console. Setup: [docs/android-testing.md](docs/android-testing.md).
 Contributions are welcome, also when made with an AI coding agent. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs: both apps, Dutch, German, Hungarian and Russian strings, the UX
 rules, and what was tested.
+
+## Translating
+
+The Android app is translated on [Weblate](https://hosted.weblate.org/engage/tender-for-frigate/),
+in the browser and without any code. Pick a language, or start a new one; Weblate sends the
+translations here as a pull request. The iOS app does not use Weblate yet: its translations are in
+[`ios/Frigate/Localizable.xcstrings`](ios/Frigate/Localizable.xcstrings).
+
+[![Translation status](https://hosted.weblate.org/widget/tender-for-frigate/multi-auto.svg)](https://hosted.weblate.org/engage/tender-for-frigate/)
 
 ## Repository layout
 

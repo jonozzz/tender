@@ -83,6 +83,8 @@ private fun Modifier.wrapCenter(max: Dp) = this.then(Modifier.widthIn(max = max)
 /**
  * A pushed screen: a top bar with the back arrow and a title, actions on the right.
  * Every pushed screen uses this, so the back button looks and sits the same everywhere.
+ * `compactTitle`: the video screens' header (an event, an export): the name in 17 sp with the
+ * date under it, one line each.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +98,7 @@ fun ScreenScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    compactTitle: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val nav = LocalNav.current
@@ -105,7 +108,9 @@ fun ScreenScaffold(
             TopAppBar(
                 title = {
                     Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = if (compactTitle) MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            else androidx.compose.material3.LocalTextStyle.current)
                         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

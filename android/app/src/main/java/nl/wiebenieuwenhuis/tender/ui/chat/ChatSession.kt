@@ -20,6 +20,7 @@ import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import nl.wiebenieuwenhuis.tender.R
 import nl.wiebenieuwenhuis.tender.api.FrigateClient
@@ -31,9 +32,9 @@ import nl.wiebenieuwenhuis.tender.api.obj
 import nl.wiebenieuwenhuis.tender.api.str
 import nl.wiebenieuwenhuis.tender.app.AppModel
 
-/** A line of the conversation as shown: a question, an answer, or the tools the model used. */
-data class ChatLine(val id: Int, val kind: Kind, val text: String) {
-    enum class Kind { User, Assistant, Tools }
+/** A line of the conversation as shown: a question, an answer, the tools the model used, or the objects they found. */
+data class ChatLine(val id: Int, val kind: Kind, val text: String, val objectIds: List<String> = emptyList()) {
+    enum class Kind { User, Assistant, Tools, Objects }
 }
 
 /**
@@ -51,6 +52,11 @@ class ChatSession {
     val decisions = mutableStateMapOf<String, Boolean>()
     /** Every answer given in this conversation, to label the tools line. */
     private val resolved = mutableStateMapOf<String, Boolean>()
+    /**
+     * A tracked object to ask about, sent along with the next question (tap one in the objects a
+     * search found), as in Frigate's web chat.
+     */
+    var attached by mutableStateOf<String?>(null)
     /** Answer text arriving while Frigate streams. */
     var streaming by mutableStateOf(""); private set
     var busy by mutableStateOf(false); private set
@@ -63,11 +69,17 @@ class ChatSession {
     val lines: List<ChatLine>
         get() {
             val out = mutableListOf<ChatLine>()
+            // Tool results by call id, to show the objects a search found.
+            val results = chain.filter { it["role"].str() == "tool" }
+                .mapNotNull { m -> m["tool_call_id"].str()?.let { id -> m["content"].str()?.let { id to it } } }.toMap()
             chain.forEachIndexed { i, msg ->
                 val content = msg["content"].str() ?: ""
                 when (msg["role"].str()) {
                     // Frigate adds camera frames for the model as user messages without text; skip those.
-                    "user" -> if (content.isNotBlank()) out.add(ChatLine(i * 1000, ChatLine.Kind.User, content))
+                    "user" -> if (content.isNotBlank()) {
+                        val (attachment, body) = attachment(content)
+                        out.add(ChatLine(i * 1000, ChatLine.Kind.User, body, listOfNotNull(attachment)))
+                    }
                     "assistant" -> {
                         val calls = msg["tool_calls"].arr() ?: emptyList()
                         val names = calls.mapNotNull { it["function"]["name"].str() }
@@ -86,6 +98,8 @@ class ChatSession {
                                 if (c > 1) "${toolName(n)} ×$c" else toolName(n)
                             }
                             out.add(ChatLine(i * 1000, ChatLine.Kind.Tools, text))
+                            val found = objectIds(calls, results)
+                            if (found.isNotEmpty()) out.add(ChatLine(i * 1000 + 2, ChatLine.Kind.Objects, "", found))
                         }
                         if (content.isNotBlank()) out.add(ChatLine(i * 1000 + 1, ChatLine.Kind.Assistant, content))
                     }
@@ -97,7 +111,9 @@ class ChatSession {
     fun send(text: String, client: FrigateClient) {
         val question = text.trim()
         if (question.isEmpty() || busy) return
-        chain.add(jsonOf(mapOf("role" to "user", "content" to question)))
+        val wire = attached?.let { "[attached_event:$it]\n\n$question" } ?: question
+        attached = null
+        chain.add(jsonOf(mapOf("role" to "user", "content" to wire)))
         run(client, null)
     }
 
@@ -155,6 +171,7 @@ class ChatSession {
     fun reset() {
         job?.cancel()
         chain.clear()
+        attached = null
         pending = emptyList()
         decisions.clear()
         resolved.clear()
@@ -164,6 +181,32 @@ class ChatSession {
     }
 
     companion object {
+        /**
+         * The tracked objects in the results of search_objects, get_event_image and
+         * find_similar_objects, in order and once each, as Frigate's web chat shows them.
+         */
+        fun objectIds(calls: List<JsonElement>, results: Map<String, String>): List<String> {
+            val ids = LinkedHashSet<String>()
+            fun add(item: JsonElement?) { item?.get("id")?.str()?.let { ids.add(it) } }
+            for (call in calls) {
+                val result = call["id"].str()?.let { results[it] } ?: continue
+                val parsed = runCatching { Json.parseToJsonElement(result) }.getOrNull() ?: continue
+                when (call["function"]["name"].str()) {
+                    "search_objects", "get_event_image" -> parsed.arr()?.forEach { add(it) } ?: add(parsed)
+                    "find_similar_objects" -> parsed["results"].arr()?.forEach { add(it) }
+                }
+            }
+            return ids.toList()
+        }
+
+        private val attachedMarker = Regex("""^\[attached_event:([A-Za-z0-9._-]+)]\s*\n?""")
+
+        /** Frigate's web chat sends an attached object as a marker before the question. */
+        fun attachment(content: String): Pair<String?, String> {
+            val m = attachedMarker.find(content) ?: return null to content
+            return m.groupValues[1] to content.substring(m.range.last + 1).trimStart('\n')
+        }
+
         fun toolName(raw: String): String = raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }
@@ -180,21 +223,11 @@ object ChatSessions {
 private val markdownLink = Regex("""^\[([^\]\n]+)]\(((?:[a-zA-Z][a-zA-Z0-9+.-]*://|mailto:)[^\s)]+)\)""")
 
 /**
- * Markdown from the model: bold, italics, code and links inline; lists and headings turned into
- * plain lines. Links are tappable and drawn in `linkColor`, underlined.
+ * Inline Markdown from the model within one block (see [ChatMarkdown]): bold, italics,
+ * strikethrough, code and links. Links are tappable and drawn in `linkColor`, underlined.
  */
-fun chatMarkdown(text: String, linkColor: Color = Color.Unspecified): AnnotatedString {
+fun chatMarkdown(s: String, linkColor: Color = Color.Unspecified): AnnotatedString {
     val linkStyles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-    val lines = text.split("\n").map { raw ->
-        val trimmed = raw.trimStart()
-        val indent = (raw.length - trimmed.length) / 2
-        when {
-            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "  ".repeat(indent) + "• " + trimmed.drop(2)
-            trimmed.startsWith("#") -> "**" + trimmed.trimStart('#').trim() + "**"
-            else -> raw
-        }
-    }
-    val s = lines.joinToString("\n")
     return buildAnnotatedString {
         var i = 0
         while (i < s.length) {
@@ -217,6 +250,7 @@ fun chatMarkdown(text: String, linkColor: Color = Color.Unspecified): AnnotatedS
             }
             if (span("**", SpanStyle(fontWeight = FontWeight.Bold))) continue
             if (span("__", SpanStyle(fontWeight = FontWeight.Bold))) continue
+            if (span("~~", SpanStyle(textDecoration = TextDecoration.LineThrough))) continue
             if (span("`", SpanStyle(fontFamily = FontFamily.Monospace))) continue
             if (span("*", SpanStyle(fontStyle = FontStyle.Italic))) continue
             append(s[i])

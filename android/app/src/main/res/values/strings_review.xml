@@ -3,6 +3,7 @@
 <resources>
     <string name="review_title">Review</string>
     <string name="review_mark_all_reviewed">Mark all reviewed</string>
+    <string name="review_list">List</string>
     <string name="review_alerts">Alerts</string>
     <string name="review_detections">Detections</string>
     <string name="review_motion">Motion</string>
@@ -90,11 +91,7 @@
     <string name="review_show_snapshot">Show snapshot</string>
     <string name="review_play_from">Play from %1$s</string>
     <string name="review_play">Play</string>
-    <string name="review_pause">Pause</string>
-    <string name="review_back_10">Back 10 seconds</string>
-    <string name="review_forward_10">Forward 10 seconds</string>
     <string name="review_full_screen">Full screen</string>
-    <string name="review_exit_full_screen">Exit full screen</string>
     <string name="review_lc_detected">%1$s detected</string>
     <string name="review_lc_entered_zone">%1$s entered a zone</string>
     <string name="review_lc_entered">%1$s entered %2$s</string>

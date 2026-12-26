@@ -2,6 +2,8 @@
 <resources>
     <string name="detect_and_record_off">Erkennung und Aufnahme aus</string>
     <string name="detect_off">Erkennung aus</string>
+    <string name="not_recording">Keine Aufnahme</string>
+    <string name="switch_detection_on">Erkennung einschalten</string>
     <string name="recording_off">Aufnahme aus</string>
     <string name="now">Jetzt</string>
     <string name="all">Alle</string>
@@ -62,7 +64,6 @@
     <string name="record">Aufnehmen</string>
     <string name="ptz">PTZ</string>
     <string name="fullscreen">Vollbild</string>
-    <string name="exit_fullscreen">Vollbild beenden</string>
     <string name="microphone_failed">Das Mikrofon konnte nicht verwendet werden (%1$s).</string>
     <string name="no_activity_today">Heute keine Aktivität</string>
     <string name="today_failed">Die heutige Aktivität konnte nicht geladen werden</string>
@@ -79,6 +80,15 @@
     <string name="switch_on">Einschalten</string>
     <string name="pan_tilt_zoom">Schwenken, Neigen und Zoomen</string>
     <string name="zoom">Zoom</string>
+    <string name="ptz_move_up">Nach oben bewegen</string>
+    <string name="ptz_move_down">Nach unten bewegen</string>
+    <string name="ptz_move_left">Nach links bewegen</string>
+    <string name="ptz_move_right">Nach rechts bewegen</string>
+    <string name="ptz_pan_and_tilt">Schwenken und Neigen</string>
+    <string name="ptz_zoom_in">Vergrößern</string>
+    <string name="ptz_zoom_out">Verkleinern</string>
+    <string name="ptz_focus_in">Näher fokussieren</string>
+    <string name="ptz_focus_out">Weiter weg fokussieren</string>
     <string name="debug_bbox">Begrenzungsrahmen</string>
     <string name="debug_bbox_info">Begrenzungsrahmen um verfolgte Objekte anzeigen</string>
     <string name="debug_timestamp">Zeitstempel</string>
@@ -106,6 +116,15 @@
     <string name="switch_recording_on">Aufnahme einschalten</string>
     <string name="local_network_off">Zugriff aufs lokale Netzwerk ist aus</string>
     <string name="local_network_off_info">Keine Verbindung zu %1$s in deinem Heimnetzwerk. Erlaube Tender „Geräte in der Nähe“ in den Einstellungen.</string>
+    <string name="arrange">Anordnen</string>
+    <string name="arrange_cameras">Kameras anordnen</string>
+    <string name="reset">Zurücksetzen</string>
+    <string name="reset_arrangement">Anordnung zurücksetzen?</string>
+    <string name="reset_arrangement_message">Die Kameras bekommen wieder die Reihenfolge von Frigate und ihre automatische Größe, nur auf diesem Gerät.</string>
+    <string name="arrange_hint">Ziehe eine Kamera, um sie zu verschieben. Ziehe an der Ecke, um die Größe zu ändern.</string>
+    <string name="arrange_hint_order">Ziehe eine Kamera, um sie zu verschieben.</string>
+    <string name="move_earlier">Nach vorne verschieben</string>
+    <string name="move_later">Nach hinten verschieben</string>
     <string name="tile_size">Kachelgröße</string>
     <string name="tile_size_small">Klein</string>
     <string name="tile_size_wide">Breit</string>

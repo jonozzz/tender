@@ -72,12 +72,12 @@ data class EventDetailData(val objects: List<FrigateEvent>, val entries: List<Ti
 }
 
 /** A lifecycle row in words: "Person entered Driveway". */
-fun TimelineEntry.describe(): String {
+fun TimelineEntry.describe(zoneTitle: (String) -> String = { Format.prettyName(it) }): String {
     val l = Format.labelName(label ?: "object")
     return when (classType) {
         "visible" -> L(R.string.playback_life_detected, l)
         "entered_zone" -> {
-            val z = zones.joinToString(", ") { Format.prettyName(it) }
+            val z = zones.joinToString(", ") { zoneTitle(it) }
             if (z.isEmpty()) L(R.string.playback_life_entered_zone, l) else L(R.string.playback_life_entered, l, z)
         }
         "active" -> L(R.string.playback_life_active, l)
@@ -105,6 +105,7 @@ fun PlaybackDetailList(
     client: FrigateClient?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    zoneTitle: (String) -> String = { Format.prettyName(it) },
     /** The long-press menu of a card, drawn on that card: the item, whether it is open, and how to close it. */
     menu: (@Composable (ReviewItem, Boolean, () -> Unit) -> Unit)? = null,
     onJump: (Double) -> Unit,
@@ -174,6 +175,7 @@ fun PlaybackDetailList(
                 r, open, pendingId == r.id, playingId == r.id, data,
                 highlight = if (open && data != null) data.entryIndex(wallTime() - annotationOffset) else null,
                 compact = compact,
+                zoneTitle = zoneTitle,
                 onHeader = {
                     if (openId == r.id) openId = null
                     else {
@@ -191,7 +193,7 @@ fun PlaybackDetailList(
 @Composable
 private fun DetailCard(
     review: ReviewItem, open: Boolean, loading: Boolean, playing: Boolean, data: EventDetailData?, highlight: Int?, compact: Boolean,
-    onHeader: () -> Unit, menu: (@Composable (Boolean, () -> Unit) -> Unit)?, onEntry: (Double) -> Unit,
+    zoneTitle: (String) -> String, onHeader: () -> Unit, menu: (@Composable (Boolean, () -> Unit) -> Unit)?, onEntry: (Double) -> Unit,
 ) {
     val s = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
@@ -252,7 +254,7 @@ private fun DetailCard(
                                         Modifier.fillMaxWidth().heightIn(min = 30.dp).clickable { onEntry(e.timestamp) },
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(e.describe(), Modifier.weight(1f), fontSize = 13.sp, color = color, maxLines = 2)
+                                        Text(e.describe(zoneTitle), Modifier.weight(1f), fontSize = 13.sp, color = color, maxLines = 2)
                                         Spacer(Modifier.width(6.dp))
                                         Text(Format.time(e.timestamp, seconds = true), fontSize = 12.sp, style = MonoDigits,
                                             color = if (lit) s.primary else s.onSurfaceVariant, maxLines = 1)

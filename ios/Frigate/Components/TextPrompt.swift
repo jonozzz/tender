@@ -30,7 +30,7 @@ private struct TextPromptModifier: ViewModifier {
         if isMac {
             content.sheet(isPresented: $isPresented) {
                 TextPromptSheet(title: title, text: $text, placeholder: placeholder, secure: secure, message: message,
-                                confirm: confirm) { isPresented = false; action() }
+                                confirm: confirm) { action(); isPresented = false }
             }
         } else {
             content.alert(title, isPresented: $isPresented) {
@@ -65,13 +65,13 @@ struct TextPromptSheet: View {
             Text(title).font(.system(size: 17, weight: .semibold))
             if let message { Text(message).font(.system(size: 13)).foregroundStyle(Theme.textSecondary) }
             PromptField(placeholder: placeholder, text: $text, secure: secure, focused: $focused)
-                .onSubmit { if !text.trimmingCharacters(in: .whitespaces).isEmpty { action() } }
+                .onSubmit { if !text.trimmingCharacters(in: .whitespaces).isEmpty { submit() } }
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel") { closePresented(dismiss) }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(PromptButtonStyle(primary: false))
-                Button(confirm, action: action)
+                Button(confirm, action: submit)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(PromptButtonStyle(primary: true))
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -83,6 +83,11 @@ struct TextPromptSheet: View {
         .presentationBackground(Theme.card)
         .fittedSheet()
         .onAppear { focused = true }
+    }
+
+    private func submit() {
+        action()
+        closePresented(dismiss)
     }
 }
 

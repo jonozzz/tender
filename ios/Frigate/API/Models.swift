@@ -150,7 +150,7 @@ struct CameraConfig: Decodable {
     var audio: Toggle?
     var live: Live?
     var ui: UI?
-    var zones: [String: AnyJSON]?
+    var zones: [String: Zone]?
     var onvif: Onvif?
     var ffmpeg: Ffmpeg?
     /// License plate recognition on this camera.
@@ -210,6 +210,11 @@ struct CameraConfig: Decodable {
         }
     }
     struct Live: Decodable { var streams: [String: String]? }
+    /// Only what the app reads of a zone: its name as Frigate shows it.
+    struct Zone: Decodable {
+        var friendlyName: String?
+        enum CodingKeys: String, CodingKey { case friendlyName = "friendly_name" }
+    }
     struct UI: Decodable { var order: Int?; var dashboard: Bool? }
     struct Onvif: Decodable { var host: String? }
     struct Ffmpeg: Decodable {
@@ -227,7 +232,9 @@ struct CameraConfig: Decodable {
     /// The server can switch this camera off and on (Frigate 0.16+, and on in the config).
     var canSwitchOff: Bool { enabledInConfig == true }
 
-    var displayName: String { friendlyName ?? FrigateFormat.prettyName(name) }
+    var displayName: String { FrigateNames.friendly(friendlyName, name) }
+    /// A zone's friendly name, or its name tidied up.
+    func zoneName(_ zone: String) -> String { FrigateNames.friendly(zones?[zone]?.friendlyName, zone) }
     var aspectRatio: Double {
         guard let w = detect?.width, let h = detect?.height, w > 0, h > 0 else { return 16.0 / 9.0 }
         return Double(w) / Double(h)
@@ -357,6 +364,30 @@ struct FrigateStats: Decodable {
         case cameras, service, detectors
         case cpuUsages = "cpu_usages"
         case gpuUsages = "gpu_usages"
+    }
+}
+
+/// A zone to filter on: its name in the config and what to call it.
+struct ZoneOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+
+    /// The zones of these cameras as one list, by name: zones that share a name get their camera
+    /// behind it, "Front door (Doorbell)", as they are filtered on separately.
+    static func list(_ cameras: [CameraConfig]) -> [ZoneOption] {
+        var names: [String: String] = [:]
+        for zone in Set(cameras.flatMap { $0.zones?.keys.map { $0 } ?? [] }) {
+            // The first camera that gives the zone a name of its own.
+            let friendly = cameras.compactMap { $0.zones?[zone]?.friendlyName }.first { !$0.allSatisfy(\.isWhitespace) }
+            names[zone] = FrigateNames.friendly(friendly, zone)
+        }
+        let uses = Dictionary(grouping: names.values) { $0.lowercased() }
+        return names.map { zone, name in
+            guard (uses[name.lowercased()]?.count ?? 0) > 1 else { return ZoneOption(id: zone, name: name) }
+            let cams = cameras.filter { $0.zones?[zone] != nil }.map(\.displayName).joined(separator: ", ")
+            return ZoneOption(id: zone, name: "\(name) (\(cams))")
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
 
@@ -588,12 +619,13 @@ struct TimelineEntry: Decodable, Hashable {
         case classType = "class_type"
     }
 
-    var description: String {
+    /// "Person entered Driveway", as Frigate's lifecycle lines. `camera` names the zones.
+    func description(camera: CameraConfig?) -> String {
         let label = FrigateFormat.labelName(data?.label ?? "object").capitalizedFirst
         switch classType {
         case "visible": return L("\(label) detected")
         case "entered_zone":
-            let z = (data?.zones ?? []).map(FrigateFormat.prettyName).joined(separator: ", ")
+            let z = FrigateFormat.zoneNames(data?.zones, camera).joined(separator: ", ")
             return z.isEmpty ? L("\(label) entered a zone") : L("\(label) entered \(z)")
         case "active": return L("\(label) became active")
         case "stationary": return L("\(label) became stationary")
@@ -761,6 +793,17 @@ struct RecordingSegment: Decodable, Hashable {
 
 enum FrigateFormat {
     static func prettyName(_ raw: String) -> String { FrigateNames.pretty(raw) }
+
+    /// Zones of an event in words: their friendly names from the camera's config, or the names tidied up.
+    static func zoneNames(_ zones: [String]?, _ camera: CameraConfig?) -> [String] {
+        (zones ?? []).map { camera?.zoneName($0) ?? prettyName($0) }
+    }
+
+    /// The chosen zones in words, named as in the first of these lists that has them.
+    static func zonesTitle(_ zones: Set<String>, _ lists: [[ZoneOption]]) -> String {
+        zones.map { z in lists.lazy.compactMap { $0.first { $0.id == z }?.name }.first ?? prettyName(z) }
+            .sorted().joined(separator: ", ")
+    }
 
     /// Frigate object label in the user's language (table Labels.xcstrings), e.g. person -> persoon.
     static func labelName(_ raw: String) -> String { FrigateNames.label(raw) }

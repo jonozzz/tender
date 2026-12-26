@@ -110,7 +110,7 @@ class PushService : FirebaseMessagingService() {
         if (text.isEmpty()) text = getString(if (review["severity"].str() == "detection") R.string.review_detection else R.string.review_alert)
         val subLabels = (data["sub_labels"].strings() ?: emptyList()).filter { it.isNotEmpty() }.distinct()
         if (subLabels.isNotEmpty()) text += " (${subLabels.joinToString(", ")})"
-        val zones = (data["zones"].strings() ?: emptyList()).filter { it.isNotEmpty() }.distinct().map { Format.prettyName(it) }
+        val zones = (data["zones"].strings() ?: emptyList()).filter { it.isNotEmpty() }.distinct().map { sub.zoneNames[camera]?.get(it) ?: Format.prettyName(it) }
         if (zones.isNotEmpty()) text += " · " + zones.joinToString(", ")
         return (sub.cameraNames[camera] ?: Format.prettyName(camera)) to text
     }
@@ -135,6 +135,9 @@ class PushService : FirebaseMessagingService() {
             link: String, tag: String, group: String? = null, actions: List<NotificationCompat.Action> = emptyList(),
         ) {
             createChannel(context)
+            // Only a review's first notification makes a sound or pops up: its updates and its end
+            // stay quiet, also when the first one was already opened or swiped away.
+            val quiet = alertedBefore(context, tag)
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
             val open = PendingIntent.getActivity(context, tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val builder = NotificationCompat.Builder(context, channel)
@@ -145,6 +148,7 @@ class PushService : FirebaseMessagingService() {
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
+                .setSilent(quiet)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_EVENT)
             actions.forEach { builder.addAction(it) }
@@ -167,6 +171,7 @@ class PushService : FirebaseMessagingService() {
                         .setGroupSummary(true)
                         .setAutoCancel(true)
                         .setOnlyAlertOnce(true)
+                        .setSilent(quiet)
                         .build())
                 } else {
                     manager.notify(tag, 1, builder.build())
@@ -174,6 +179,18 @@ class PushService : FirebaseMessagingService() {
             } catch (e: SecurityException) {
                 // Notifications not allowed.
             }
+        }
+
+        /** Whether a notification with this tag already alerted in the last hour; remembers it if not. */
+        private fun alertedBefore(context: Context, tag: String): Boolean {
+            val prefs = context.getSharedPreferences("push_alerted", Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val editor = prefs.edit()
+            prefs.all.forEach { (key, at) -> if (now - ((at as? Long) ?: 0L) > 3_600_000L) editor.remove(key) }
+            val before = prefs.getLong(tag, 0L).let { it != 0L && now - it <= 3_600_000L }
+            if (!before) editor.putLong(tag, now)
+            editor.apply()
+            return before
         }
     }
 }

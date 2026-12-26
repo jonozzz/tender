@@ -23,4 +23,13 @@
     <string name="chat_approved">Goedgekeurd</string>
     <string name="chat_rejected">Geweigerd</string>
     <string name="chat_pending_placeholder">Keur de actie goed of weiger hem om verder te gaan</string>
+    <string name="chat_attachment_label">%1$s op %2$s</string>
+    <string name="chat_remove_attachment">Verwijder bijlage</string>
+    <string name="chat_open_in_explore">Openen in Verkennen</string>
+    <string name="chat_reply_similar">Vind vergelijkbare waarnemingen</string>
+    <string name="chat_reply_similar_text">Vind vergelijkbare waarnemingen hiervan.</string>
+    <string name="chat_reply_more">Vertel me hier meer over</string>
+    <string name="chat_reply_more_text">Vertel me meer over deze.</string>
+    <string name="chat_reply_when">Wanneer was het nog meer te zien?</string>
+    <string name="chat_reply_when_text">Wanneer was dit nog meer te zien?</string>
 </resources>

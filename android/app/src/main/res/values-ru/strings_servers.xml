@@ -52,6 +52,7 @@
     <string name="off">Выкл.</string>
     <string name="stream">Поток</string>
     <string name="automatic">Авто</string>
+    <string name="playback_method">Способ воспроизведения</string>
     <string name="main_stream">Основной поток</string>
     <string name="sub_stream">Дополнительный поток</string>
     <string name="tile_stream_auto_info">Основной поток для крупных плиток по Wi-Fi, иначе более лёгкий дополнительный поток.</string>
@@ -64,10 +65,10 @@
     <string name="also_on_mobile_data_info">Иначе на мобильных данных плитки переходят в эфир только при активности.</string>
     <string name="tile_whole_picture">Целиком</string>
     <string name="tile_whole_picture_info">Плитки сохраняют собственные пропорции камеры, а не обрезаются до одного размера. Широкие камеры занимают два столбца, вертикальные — две строки, как в Frigate.</string>
-    <string name="live_labels">Метки на живом видео</string>
-    <string name="live_labels_info">Часы, статус записи, чипы отключённых функций, значки объектов и точка движения поверх живого изображения — на плитках и в эфире камеры. Время на самом изображении приходит с камеры.</string>
-    <string name="keep_screen_on">Не выключать экран</string>
-    <string name="keep_screen_on_info">Экран не гаснет и не блокируется, пока открыт Эфир или эфир камеры.</string>
+    <string name="live_labels">Метки на плитках</string>
+    <string name="live_labels_info">Значки объектов, точка движения и чипы отключённых функций поверх плиток. В эфире камеры они появляются и исчезают вместе с элементами управления.</string>
+    <string name="auto_pip">Картинка в картинке при выходе из приложения</string>
+    <string name="auto_pip_info">Эфир камеры продолжается в маленьком окне, если вы выходите из приложения во время воспроизведения. Иначе окно открывается, только когда вы его запросите.</string>
     <string name="alerts">Тревоги</string>
     <string name="show_recent_alerts">Показывать последние тревоги</string>
     <string name="show_recent_alerts_info">Показывает непросмотренные тревоги за последний день в верхней части эфира.</string>

@@ -17,6 +17,8 @@
 
     <string name="playback_back_10">10 seconden terug</string>
     <string name="playback_forward_10">10 seconden vooruit</string>
+    <string name="playback_event_position">Positie in gebeurtenis</string>
+    <string name="playback_event_position_value">%1$s van %2$s</string>
     <string name="playback_play">Afspelen</string>
     <string name="playback_pause">Pauze</string>
     <string name="playback_playing">Speelt af</string>
@@ -77,20 +79,10 @@
 
     <string name="playback_save_video">Video bewaren</string>
     <string name="playback_export_ellipsis">Exporteren…</string>
-    <string name="playback_save_event_gallery">Gebeurtenis bewaren in galerij</string>
-    <string name="playback_save_event_frigate">Bewaar gebeurtenis in Frigate</string>
-    <string name="playback_share_event">Deel gebeurtenis</string>
-    <string name="playback_delete_event">Verwijder gebeurtenis</string>
     <string name="playback_save_picture_gallery">Foto bewaren in galerij</string>
     <string name="playback_saving_picture">Foto bewaren…</string>
     <string name="playback_from_playhead">Vanaf de afspeelpositie</string>
-    <string name="playback_save_seconds">%1$d seconden opslaan</string>
-    <plurals name="playback_save_minutes">
-        <item quantity="one">%1$d minuut opslaan</item>
-        <item quantity="other">%1$d minuten opslaan</item>
-    </plurals>
-    <string name="playback_to_gallery">In de galerij</string>
-    <string name="playback_to_frigate_exports">Bij de exports in Frigate</string>
+    <string name="playback_to_gallery">Bewaar in galerij</string>
     <string name="playback_delete_title">Dit item en de opnames verwijderen?</string>
     <string name="playback_deleting">Verwijderen…</string>
     <string name="playback_something_wrong">Er ging iets mis</string>

@@ -60,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -80,7 +82,8 @@ import nl.wiebenieuwenhuis.tender.ui.components.LabelIcon
 import nl.wiebenieuwenhuis.tender.ui.components.MessageDialog
 import nl.wiebenieuwenhuis.tender.ui.components.RemoteImage
 import nl.wiebenieuwenhuis.tender.ui.components.SmallSpinner
-import nl.wiebenieuwenhuis.tender.ui.components.VideoSurface
+import nl.wiebenieuwenhuis.tender.ui.components.PlayerTexture
+import nl.wiebenieuwenhuis.tender.ui.components.SMALL_BUFFER
 import nl.wiebenieuwenhuis.tender.ui.components.load
 import nl.wiebenieuwenhuis.tender.ui.components.rememberVideoPlayer
 import nl.wiebenieuwenhuis.tender.ui.theme.Palette
@@ -365,15 +368,19 @@ fun AlertPreviewTile(serverId: String, item: ReviewItem, modifier: Modifier = Mo
 /** Muted video that loops, shown only once it has a frame, so the picture below stays until then. */
 @Composable
 fun LoopingVideo(url: String, modifier: Modifier = Modifier) {
-    val player = rememberVideoPlayer()
+    val player = rememberVideoPlayer(SMALL_BUFFER)
+    var aspect by remember { mutableFloatStateOf(0f) }
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(url) {
         player.volume = 0f
         player.repeatMode = Player.REPEAT_MODE_ALL
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { ready = true }
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+            }
         })
         player.load(url)
     }
-    VideoSurface(player, modifier.alpha(if (ready) 1f else 0f), fill = true)
+    PlayerTexture(player, aspect, modifier.alpha(if (ready) 1f else 0f), fill = true)
 }

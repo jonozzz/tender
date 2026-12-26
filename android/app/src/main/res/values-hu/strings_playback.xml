@@ -20,6 +20,7 @@
     <string name="playback_forward_10">Előre 10 másodpercet</string>
     <string name="playback_event_position">Pozíció az eseményben</string>
     <string name="playback_other_cameras">Más kamerák</string>
+    <string name="playback_share_event">Esemény megosztása</string>
     <string name="playback_event_position_value">%1$s / %2$s</string>
     <string name="playback_play">Lejátszás</string>
     <string name="playback_pause">Szünet</string>

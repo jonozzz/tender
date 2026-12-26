@@ -27,6 +27,7 @@
     <string name="playback_unmute">Geluid aan</string>
     <string name="playback_fullscreen">Volledig scherm</string>
     <string name="playback_other_cameras">Andere camera\'s</string>
+    <string name="playback_share_event">Gebeurtenis delen</string>
     <string name="playback_exit_fullscreen">Volledig scherm sluiten</string>
     <string name="playback_zoom_in">Inzoomen</string>
     <string name="playback_zoom_out">Uitzoomen</string>

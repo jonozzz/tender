@@ -20,6 +20,7 @@
     <string name="playback_forward_10">Вперёд на 10 секунд</string>
     <string name="playback_event_position">Позиция в событии</string>
     <string name="playback_other_cameras">Другие камеры</string>
+    <string name="playback_share_event">Поделиться событием</string>
     <string name="playback_event_position_value">%1$s из %2$s</string>
     <string name="playback_play">Воспроизвести</string>
     <string name="playback_pause">Пауза</string>

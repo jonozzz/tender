@@ -27,6 +27,7 @@
     <string name="playback_unmute">Ton an</string>
     <string name="playback_fullscreen">Vollbild</string>
     <string name="playback_other_cameras">Andere Kameras</string>
+    <string name="playback_share_event">Ereignis teilen</string>
     <string name="playback_exit_fullscreen">Vollbild beenden</string>
     <string name="playback_zoom_in">Vergrößern</string>
     <string name="playback_zoom_out">Verkleinern</string>
